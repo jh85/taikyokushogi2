@@ -1103,6 +1103,171 @@ static void testGenerateLegalFor() {
     CHECK(checked > 300 && moves > 100000);
 }
 
+// Game::seen against a plain list of the positions since the last capture or promotion.
+struct SeenReference {
+    std::vector<std::string> keys;   // positions, the present one last
+    std::vector<int> mover;          // ply i was made from position i by mover[i] ...
+    std::vector<bool> check;         // ... and gave check or not
+    static std::string keyOf(const Position& p) { return boardSfen(p) + (p.stm == SENTE ? " b" : " w"); }
+    void start(const Position& p) {
+        keys.assign(1, keyOf(p));
+        mover.clear();
+        check.clear();
+    }
+    void played(const Position& after, Side by, bool gaveCheck, bool irreversible) {
+        if (irreversible) {
+            start(after);
+            return;
+        }
+        mover.push_back(by);
+        check.push_back(gaveCheck);
+        keys.push_back(keyOf(after));
+    }
+    Game::Seen seen(const Position& p) const {
+        Game::Seen r;
+        const std::string k = keyOf(p);
+        size_t first = keys.size();
+        for (size_t i = keys.size(); i-- > 0;)
+            if (keys[i] == k) {
+                ++r.count;
+                first = i;
+            }
+        for (size_t i = first; i < mover.size(); ++i)
+            if (!check[i]) r.allChecks[mover[i]] = false;
+        return r;
+    }
+};
+
+static void checkSeen(Game& game, const SeenReference& ref, long& lookahead, long& repeats) {
+    auto same = [](const Game::Seen& a, const Game::Seen& b) {
+        return a.count == b.count && a.allChecks[0] == b.allChecks[0] && a.allChecks[1] == b.allChecks[1];
+    };
+    const Game::Seen now = game.seen(game.pos);
+    CHECK(same(now, ref.seen(game.pos)));
+    CHECK(now.count >= 1);
+    // the rule: the fourth occurrence ends the game, with the outcome the flags give
+    const Status st = game.status();
+    const bool royalsLeft = game.pos.royals[0] > 0 && game.pos.royals[1] > 0;
+    if (royalsLeft) {
+        const bool byRepetition = st.over && (st.reason == EndReason::RepetitionDraw || st.reason == EndReason::PerpetualCheck ||
+                                              st.reason == EndReason::MutualPerpetualDraw);
+        CHECK_EQ(byRepetition, now.count >= 4);
+        if (byRepetition) {
+            ++repeats;
+            const bool s = now.allChecks[SENTE], g = now.allChecks[GOTE];
+            CHECK_EQ(st.reason == EndReason::MutualPerpetualDraw, s && g);
+            CHECK_EQ(st.reason == EndReason::RepetitionDraw, !s && !g);
+            if (s != g) CHECK(st.reason == EndReason::PerpetualCheck && st.winner == (s ? GOTE : SENTE));
+        }
+    }
+    // one ply ahead: a search asks about positions the game has not reached
+    MoveList legal;
+    generateLegal(game.pos, legal);
+    Position pos = game.pos;
+    Undo u;
+    const uint64_t comparisonsBefore = game.comparisons();
+    for (size_t i = 0; i < legal.size(); i += 1 + legal.size() / 12) {
+        const Move& m = legal[i];
+        makeMove(pos, m, legal.capsOf(m), u);
+        const Game::Seen ahead = game.seen(pos);
+        CHECK(same(ahead, ref.seen(pos)));
+        if (!(m.ncap || m.promote)) CHECK_EQ(ahead.count, game.occurrencesAfter(m, legal.capsOf(m)));
+        unmakeMove(pos, u);
+        ++lookahead;
+    }
+    CHECK(game.comparisons() >= comparisonsBefore);
+    CHECK(samePosition(pos, game.pos));
+}
+
+static void testSeen() {
+    long lookahead = 0, repeats = 0, plies = 0, withEarlier = 0;
+    const Game::HashFn hooks[] = {nullptr, hashThreeValues};
+    // 1. The cycles of the end-of-game tests, ply by ply.
+    const Position lions = build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"18c", "LI"}, {"5t", "li"}});
+    const Position mutual = build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"18c", "LI"}, {"19hh", "li"}});
+    Position start;
+    loadSfen(kStartSfen, start);
+    struct Line {
+        const Position* from;
+        std::vector<const char*> moves;
+    };
+    const Line lines[] = {
+        {&start, times({"11y11x", "11l11m", "11x11y", "11m11l"}, 3)},
+        {&lions, times({"18c17c18c", "5t5s5t"}, 3)},
+        {&lions, times({"18c18d", "5t5s5t", "18d18c", "5t5s5t"}, 3)},
+        {&mutual, times({"18c17c18c", "19hh18hh19hh"}, 3)},
+    };
+    for (Game::HashFn hook : hooks) {
+        for (const Line& line : lines) {
+            Game game(*line.from, hook);
+            SeenReference ref;
+            ref.start(game.pos);
+            checkSeen(game, ref, lookahead, repeats);
+            for (const char* text : line.moves) {
+                MoveList legal;
+                std::vector<Alias> aliases;
+                generateLegal(game.pos, legal, &aliases);
+                const int i = findMove(legal, aliases, text);
+                CHECK(i >= 0);
+                if (i < 0) break;
+                const Side by = game.pos.stm;
+                const bool irreversible = legal[i].ncap || legal[i].promote;
+                game.play(legal[i], legal.capsOf(legal[i]));
+                ref.played(game.pos, by, game.lastGaveCheck(), irreversible);
+                checkSeen(game, ref, lookahead, repeats);
+                ++plies;
+            }
+            CHECK(game.status().over);
+        }
+    }
+    // 2. Shuffles: few pieces, moves without capture or promotion, half of them straight back.
+    Rng rng(4004);
+    for (int g = 0; g < 60; ++g) {
+        Position pos;
+        const int area = 4 + int(rng.below(4));
+        auto freeSquare = [&]() {
+            while (true) {
+                const Sq s = makeSq(int(rng.below(uint64_t(area))), 14 + int(rng.below(uint64_t(area))));   // outside both zones
+                if (!pos.board[s]) return s;
+            }
+        };
+        pos.put(freeSquare(), pieceFromToken("KI"));
+        pos.put(freeSquare(), pieceFromToken("ki"));
+        const char* extra[] = {"RO", "ro", "LI", "li", "GG", "gg", "DE", "de"};
+        for (int k = 0; k < 2 + int(rng.below(3)); ++k) pos.put(freeSquare(), pieceFromToken(extra[rng.below(8)]));
+        pos.stm = Side(rng.below(2));
+        pos.hash = pos.computeHash();
+        Game game(pos, hooks[g % 2]);
+        SeenReference ref;
+        ref.start(game.pos);
+        std::string last[2];
+        MoveList legal;
+        for (int ply = 0; ply < 120; ++ply) {
+            checkSeen(game, ref, lookahead, repeats);
+            generateLegal(game.pos, legal);
+            if (game.status(legal.size() ? 1 : 0).over) break;
+            std::vector<int> quiet;
+            int back = -1;
+            const Side by = game.pos.stm;
+            for (size_t i = 0; i < legal.size(); ++i) {
+                if (legal[i].ncap || legal[i].promote) continue;
+                quiet.push_back(int(i));
+                const std::string name = moveString(legal[i]);
+                if (!last[by].empty() && legal[i].nLand == 1 && name == squareName(legal[i].from) + last[by]) back = int(i);
+            }
+            if (quiet.empty()) break;
+            const int i = back >= 0 && rng.below(2) ? back : quiet[rng.below(quiet.size())];
+            last[by] = legal[i].nLand == 1 ? squareName(legal[i].from) : std::string();
+            if (game.seen(game.pos).count > 1) ++withEarlier;
+            game.play(legal[i], legal.capsOf(legal[i]));
+            ref.played(game.pos, by, game.lastGaveCheck(), false);
+            ++plies;
+        }
+    }
+    CHECK(repeats >= 8 && withEarlier > 200 && lookahead > 20000);
+    std::printf("seen: %ld plies, %ld positions one ply ahead, %ld games ended by repetition\n", plies, lookahead, repeats);
+}
+
 int main() {
     initTables();
     testTables();
@@ -1119,6 +1284,7 @@ int main() {
     testTrainingValue();
     testBareRoyalTableBasics();
     testGenerateLegalFor();
+    testSeen();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

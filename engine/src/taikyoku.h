@@ -215,6 +215,18 @@ public:
     // Number of earlier occurrences of the position that `m` leads to. Exact.
     int occurrencesAfter(const Move& m, const Sq* caps);
 
+    // Read-only query for a search that goes on from this game and keeps its own path.
+    // The positions of this game that can still occur again are those since the last capture or
+    // promotion, the present one included. `count` is how many of them equal `p` (side to move and
+    // whole board). allChecks[s] says whether every ply of side s gave check, from the oldest of
+    // them up to the present position (true if s made no ply there, or if count is 0).
+    // status() ends the game by repetition exactly if seen(pos).count is 4.
+    struct Seen {
+        int count = 0;
+        bool allChecks[2] = {true, true};
+    };
+    Seen seen(const Position& p) const;
+
     // Number of positions kept: those before each ply since the last capture or promotion.
     size_t keptPositions() const { return kept_.size(); }
     // Number of full position comparisons made so far.

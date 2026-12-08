@@ -2,6 +2,7 @@
 #include "taikyoku.h"
 
 #include <bit>
+#include <cstring>
 
 namespace tk {
 
@@ -62,6 +63,19 @@ Status Game::status(int hasMove) const {
     if (hasMove < 0) hasMove = hasAnyMove(pos) ? 1 : 0;
     if (!hasMove) return Status{true, other(x), EndReason::NoLegalMove};
     return Status{};
+}
+
+Game::Seen Game::seen(const Position& p) const {
+    Seen r;
+    int32_t first = -1;
+    r.count = occurrences(p, &first);
+    for (size_t i = first < 0 ? kept_.size() : size_t(first); i < kept_.size(); ++i)
+        if (!kept_[i].gaveCheck) r.allChecks[kept_[i].stm] = false;
+    // The present position is not among the kept ones; no ply has been made from it.
+    if (p.stm == pos.stm && p.pieces[SENTE] == pos.pieces[SENTE] && p.pieces[GOTE] == pos.pieces[GOTE] &&
+        std::memcmp(p.board, pos.board, sizeof(p.board)) == 0)
+        ++r.count;
+    return r;
 }
 
 void Game::play(const Move& m, const Sq* caps) {
