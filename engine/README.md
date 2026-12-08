@@ -65,6 +65,8 @@ engine/build/taikyoku-engine genpos --games 70 --every 25 --max-plies 4000 --see
 python3 engine/scripts/compare_lean.py golden positions.sfen
 python3 engine/scripts/compare_lean.py strings positions.sfen
 python3 engine/scripts/compare_lean.py game games.txt
+python3 engine/scripts/check_perft4.py            # perft 3 after 13 first moves, about 5 minutes
+python3 engine/scripts/check_perft4.py --all      # after all 282: the whole of perft 4
 ```
 
 ## The experiment
@@ -122,5 +124,6 @@ mean_legal_moves, pieces_sente, pieces_gote, seconds, adjudicate_bare_royals`. `
 | `tests/test_engine.cpp` | unit tests |
 | `scripts/gen_tables.py` | JSON to `piece_data.inc` |
 | `scripts/compare_lean.py` | byte-for-byte comparison with the Lean executable |
+| `scripts/check_perft4.py` | perft 4 of the initial position against Lean: perft 3 after a sample of first moves, or after all of them |
 | `scripts/run_experiment.sh`, `scripts/run_extras.sh`, `scripts/analyze_games.py` | data generation and statistics |
 | `scripts/run_adjudication.sh`, `scripts/compare_runs.py` | the run with `--adjudicate-bare-royals` and its comparison with the run without |

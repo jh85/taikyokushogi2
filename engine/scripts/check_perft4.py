@@ -11,8 +11,9 @@ count perft 3 of that position (`taikyoku perft FILE 3`), and compares
     its own perft 4 run (`taikyoku-engine perft START 4`, line `divide 4 MOVE N`).
 
 Usage (from the project root, after building both programs):
-    python3 engine/scripts/check_perft4.py [--threads N] [MOVE ...]
-Exit status 0 if everything agrees.
+    python3 engine/scripts/check_perft4.py [--threads N] [--all | MOVE ...]
+Without moves it checks the sample below; --all checks all 282 first moves, which is the
+whole of perft 4 (Lean needs about 40 minutes on 64 threads). Exit status 0 if everything agrees.
 """
 import argparse
 import concurrent.futures
@@ -46,6 +47,7 @@ DEFAULT_MOVES = [
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("moves", nargs="*")
+    ap.add_argument("--all", action="store_true", help="check all 282 first moves")
     ap.add_argument("--threads", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--lean", default=os.path.join(ROOT, ".lake", "build", "bin", "taikyoku"))
     ap.add_argument("--engine", default=os.path.join(ROOT, "engine", "build", "taikyoku-engine"))
@@ -68,6 +70,8 @@ def main():
             if len(p) == 8 and p[0][0].isdigit():
                 child[p[0]] = " ".join(p[4:8])
         assert len(child) == 282, len(child)
+        if args.all:
+            moves = list(child)
 
         # The engine's perft 4 with the count below every first move.
         t0 = time.time()
@@ -98,6 +102,7 @@ def main():
 
         bad = 0
         total = 0
+        lean_start = time.time()
         lean_total = 0.0
         print("| first move | piece | perft 3 after it (Lean) | moves after it | Lean = engine, whole output | "
               "= engine's `divide 4` | Lean (s) | engine (s) |")
@@ -112,9 +117,10 @@ def main():
                 lean_total += ls
         print()
         print("Engine: perft 4 = %s in %.1f s on %d threads. Checked with Lean: %d of 282 first moves, %s of the "
-              "nodes (%.2f %%). Lean time: %.0f s in all (one process per move, run in parallel). Disagreements: %d."
+              "nodes (%.2f %%). Lean time: %.0f s in all (one process per move, run in parallel), %.0f s from "
+              "the first start to the last end. Disagreements: %d."
               % ("{:,}".format(perft4), engine_seconds, args.threads, len(moves), "{:,}".format(total),
-                 100.0 * total / perft4, lean_total, bad))
+                 100.0 * total / perft4, lean_total, time.time() - lean_start, bad))
         return 1 if bad else 0
 
 
