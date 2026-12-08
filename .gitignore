@@ -3,6 +3,10 @@
 
 # C++ build output
 engine/build/
+az/measure/build/
+
+# Python virtual environment (PyTorch for az/)
+.venv/
 
 # Python caches
 __pycache__/
