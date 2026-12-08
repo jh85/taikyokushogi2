@@ -52,6 +52,9 @@ public:
     int choose(Game& game, const MoveList& legal, Rng& rng, BaselineInfo* info);
     // The scores of step 2 for every legal move (the mate checker is not asked).
     void score(Position& pos, const MoveList& legal, std::vector<float>& out);
+    // The moves of step 2 with the best score (indices into `legal`): the player plays one of them
+    // at random. Returns the best score.
+    float bestSet(Position& pos, const MoveList& legal, std::vector<uint32_t>& out);
 
 private:
     const PieceValues& v_;

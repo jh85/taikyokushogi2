@@ -183,6 +183,17 @@ void BaselinePlayer::score(Position& pos, const MoveList& legal, std::vector<flo
     }
 }
 
+float BaselinePlayer::bestSet(Position& pos, const MoveList& legal, std::vector<uint32_t>& out) {
+    score(pos, legal, scores_);
+    float best = -kNone;
+    for (float s : scores_) best = std::max(best, s);
+    out.clear();
+    const float eps = 1e-4f * std::max(1.0f, std::abs(best));
+    for (size_t k = 0; k < scores_.size(); ++k)
+        if (scores_[k] >= best - eps) out.push_back(uint32_t(k));
+    return best;
+}
+
 int BaselinePlayer::choose(Game& game, const MoveList& legal, Rng& rng, BaselineInfo* info) {
     Position& pos = game.pos;
     if (info) *info = BaselineInfo{};
@@ -195,13 +206,7 @@ int BaselinePlayer::choose(Game& game, const MoveList& legal, Rng& rng, Baseline
         if (info) info->mate = true;
         return i;
     }
-    score(pos, legal, scores_);
-    float best = -kNone;
-    for (float s : scores_) best = std::max(best, s);
-    bestMoves_.clear();
-    const float eps = 1e-4f * std::max(1.0f, std::abs(best));
-    for (size_t k = 0; k < scores_.size(); ++k)
-        if (scores_[k] >= best - eps) bestMoves_.push_back(uint32_t(k));
+    const float best = bestSet(pos, legal, bestMoves_);
     if (info) {
         info->best = best;
         info->candidates = int(bestMoves_.size());

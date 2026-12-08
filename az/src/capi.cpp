@@ -1,6 +1,8 @@
 // The C interface of the encoder, for Python (ctypes): az/python/tkaz/lib.py.
+#include "players.h"
 #include "samples.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <memory>
@@ -120,6 +122,54 @@ long tkaz_batch_encode(void* h, const void* samples, long n, long stride, long* 
     }
     if (caps) *caps = pairs;
     return moves;
+}
+
+// The moves the baseline player scores best on each of n sample positions (its step 2: the mate
+// checker is not asked), as indices of the encoder's sorted move list, ascending. begin gets n + 1
+// offsets into out. Returns the number of indices of all positions together; if that is more
+// than `cap`, nothing is written to out and the call is to be repeated with more room.
+long tkaz_baseline_best(const void* samples, long n, long stride, int threads, int64_t* begin, int32_t* out, long cap) {
+    std::vector<std::vector<int32_t>> sets{size_t(n)};
+    std::atomic<long> next{0};
+    auto work = [&]() {
+        Encoder enc(g_values);
+        BaselinePlayer player(g_values);
+        Position pos;
+        Context ctx;
+        Sample s;
+        MoveList legal;
+        Encoded e;
+        std::vector<uint32_t> best;
+        std::vector<int32_t> sortedIndex;
+        while (true) {
+            const long i = next.fetch_add(1);
+            if (i >= n) return;
+            std::memcpy(&s, static_cast<const char*>(samples) + i * stride, sizeof(Sample));
+            sampleToPosition(s, pos, ctx);
+            generateLegal(pos, legal);
+            if (legal.size() == 0) continue;
+            enc.sortMoves(pos, legal, e);
+            sortedIndex.resize(legal.size());
+            for (size_t q = 0; q < legal.size(); ++q) sortedIndex[e.order[q]] = int32_t(q);
+            player.bestSet(pos, legal, best);
+            std::vector<int32_t>& set = sets[size_t(i)];
+            for (uint32_t k : best) set.push_back(sortedIndex[k]);
+            std::sort(set.begin(), set.end());
+        }
+    };
+    const int count = int(std::min<long>(threads < 1 ? 1 : threads, n));
+    std::vector<std::thread> pool;
+    for (int t = 0; t < count; ++t) pool.emplace_back(work);
+    for (std::thread& th : pool) th.join();
+    long total = 0;
+    for (long i = 0; i < n; ++i) {
+        begin[i] = total;
+        total += long(sets[size_t(i)].size());
+    }
+    begin[n] = total;
+    if (total > cap) return total;
+    for (long i = 0; i < n; ++i) std::memcpy(out + begin[i], sets[size_t(i)].data(), sets[size_t(i)].size() * sizeof(int32_t));
+    return total;
 }
 
 // Copies the last batch out. board: n * 1296 uint16; planes: n * kPlanes * 1296 uint8; global:

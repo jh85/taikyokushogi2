@@ -53,6 +53,9 @@ class Encoder:
                                              ctypes.POINTER(ctypes.c_long)]
         self.c.tkaz_batch_fetch.argtypes = [ctypes.c_void_p] * 14
         self.c.tkaz_sample_from_sfen.argtypes = [ctypes.c_char_p, ctypes.c_void_p]
+        self.c.tkaz_baseline_best.restype = ctypes.c_long
+        self.c.tkaz_baseline_best.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_long, ctypes.c_int, ctypes.c_void_p,
+                                              ctypes.c_void_p, ctypes.c_long]
         if self.c.tkaz_init(values.encode()) != 0:
             raise RuntimeError(self.c.tkaz_error().decode())
         self.tokens, self.desc, self.planes, self.globals, sample_size = (self.c.tkaz_info(i) for i in range(5))
@@ -86,6 +89,21 @@ class Encoder:
         out = np.zeros(self.tokens, np.int32)
         self.c.tkaz_promotion_table(out.ctypes.data_as(ctypes.c_void_p))
         return out
+
+    def baseline_best(self, samples, threads=1):
+        """The moves the baseline player scores best on each sample position, as indices of the sorted
+        move list. Returns (begin, indices): the set of position i is indices[begin[i]:begin[i + 1]]."""
+        samples = np.ascontiguousarray(samples)
+        n = len(samples)
+        begin = np.zeros(n + 1, np.int64)
+        cap = 64 * n + 1024
+        while True:
+            out = np.zeros(cap, np.int32)
+            total = self.c.tkaz_baseline_best(samples.ctypes.data_as(ctypes.c_void_p), n, SAMPLE.itemsize, threads,
+                                              begin.ctypes.data_as(ctypes.c_void_p), out.ctypes.data_as(ctypes.c_void_p), cap)
+            if total <= cap:
+                return begin, out[:total].copy()
+            cap = total
 
     def sample_from_sfen(self, sfen):
         s = np.zeros(1, SAMPLE)
