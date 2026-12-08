@@ -1,0 +1,304 @@
+# Piece values refitted on games of the baseline player. Made by az/scripts/refit_values.py.
+# 134584 positions of 2949 decided games (az/data/samples/baseline_train.bin). Cross-entropy: 0.6931 guessing, 0.4961 with the mobility values and one scale, 0.4768 refitted.
+# A second royal is worth 65.2 Pawns by the same regression (the table in use says 367.2); having the move, -0.03.
+# Correlation of log value with the mobility table over the 299 kinds that are not royals: 0.737.
+kind	value_refit	value_mobility	sum_of_count_differences
+Hook mover	122.029	122.396	45348
+Great general	55.282	51.777	36992
+Heavenly tetrarch king	54.959	54.813	28205
+Great elephant	36.145	36.356	7823
+Flying crocodile	34.026	33.973	11493
+Tengu	31.036	31.830	87919
+Free stag	27.747	28.891	43487
+Ancient dragon	27.643	28.011	23969
+Treasure turtle	27.487	27.665	2386
+Spirit turtle	27.036	27.370	3240
+Strong eagle	26.646	27.246	24098
+Mountain crane	26.504	27.121	23932
+Free fire	25.833	25.692	14824
+Free dragon	25.410	25.098	18171
+Capricorn	24.579	22.979	13275
+Free tiger	24.321	24.684	30655
+Great dream-eater	23.896	24.043	6226
+Rook general	22.207	21.110	21748
+Free bear	21.964	22.538	24441
+Great hawk	21.354	21.353	26
+Great eagle	21.117	21.321	10674
+Free leopard	20.914	20.947	13838
+Lion dog	20.760	20.909	6823
+Soaring eagle	20.629	21.182	46649
+Strong bear	20.297	20.671	9475
+Strong chariot	19.439	20.199	20578
+Fire ox	19.388	20.791	19451
+Vice general	19.342	18.854	15891
+Horned falcon	18.727	21.501	48338
+Fierce dragon	17.635	19.325	48075
+Free eagle	17.006	16.904	8145
+Free serpent	16.886	16.370	11056
+Cavalier	16.884	17.919	39708
+Roaring dog	16.743	16.990	3956
+Free dog	15.854	16.090	23334
+Bishop general	15.744	17.611	54550
+Stone peng	15.576	16.013	22362
+Free bird	15.047	15.330	10176
+Great standard	14.491	14.960	12299
+Cannon chariot	14.350	14.399	18024
+Great foal	13.781	13.993	21401
+Great master	13.608	13.500	8619
+Divine dragon	13.223	13.581	12043
+Kirin master	13.075	13.799	44540
+Longbow general	13.071	13.178	11815
+Copper elephant	12.957	12.763	16891
+Divine sparrow	12.814	13.140	13425
+Free king	12.776	5.081	79056
+Lion hawk	12.174	12.443	14670
+Great tiger	12.051	12.127	5646
+Phoenix master	11.689	11.579	44569
+Plodding ox	11.408	11.304	11204
+Left iron chariot	10.285	10.654	8913
+Reed bird	10.101	9.711	7818
+Right iron chariot	10.084	10.323	8110
+Buddhist spirit	9.872	9.872	0
+Peng master	9.829	9.811	12301
+Rain demon	9.809	9.791	212
+Gold bird	9.658	10.012	16054
+Center master	9.617	9.856	10882
+Front standard	9.490	9.148	42070
+Running tile	9.478	9.229	8174
+King of teachings	9.471	9.471	0
+Thunder runner	9.357	9.137	13589
+Divine tiger	9.277	9.422	4650
+Treacherous fox	9.067	9.488	46379
+Running dragon	8.922	8.746	16609
+Little turtle	8.809	8.986	9750
+Great dragon	8.755	8.600	68560
+Peacock	8.616	6.331	48463
+Free wolf	8.563	8.722	12830
+Great turtle	8.471	8.730	10413
+Running ox	8.330	8.624	11110
+Running boar	7.979	8.382	16492
+Great whale	7.647	7.436	9287
+Huai river	7.617	7.556	251
+Fierce wind	7.574	7.556	248
+Flying ox	7.564	7.369	50504
+Dragon king	7.559	8.133	42672
+Great shark	7.470	7.503	144
+Cannon general	7.328	7.345	2766
+Dragon horse	7.274	7.790	40443
+Free boar	7.154	7.154	0
+Free dream-eater	7.104	3.423	71543
+Wizard stork	7.093	7.093	5
+Running leopard	7.046	7.265	8958
+Wooden dove	6.920	4.855	54723
+Beast bird	6.878	6.812	361
+Fowl	6.803	6.812	81
+Gliding swallow	6.741	6.741	0
+Woodland demon	6.711	7.435	40374
+Free chicken	6.484	6.448	322
+Rear standard	6.482	3.063	72433
+Free ox	6.381	6.330	520
+Free horse	6.359	6.330	150
+Great leopard	6.329	6.317	4840
+Mountain witch	6.316	6.316	0
+Free pig	6.271	6.330	706
+Boar soldier	6.211	7.093	22573
+Great stag	6.126	5.066	63614
+Mount Tai	6.068	6.064	281
+Ox soldier	6.042	6.187	23127
+Coiled dragon	5.944	5.944	0
+Mocking bird	5.944	5.944	0
+Multi general	5.937	5.944	53
+Playful parrot	5.917	5.609	8333
+Longbow soldier	5.874	6.383	24759
+Cannon soldier	5.767	5.437	23482
+Elephant king	5.682	5.644	88
+Water dragon	5.676	4.535	61092
+Leopard soldier	5.589	6.178	20206
+Free demon	5.444	3.061	78023
+Horse soldier	5.384	6.016	31853
+Flying hawk	5.164	5.164	0
+Walking heron	5.067	4.831	11052
+Right army	5.041	5.041	0
+Left army	5.041	5.041	0
+Spear general	4.956	5.188	5400
+Chariot soldier	4.945	3.714	32342
+Goose wing	4.907	4.976	13738
+Great bear	4.900	4.900	0
+Divine turtle	4.819	4.589	4600
+Lion	4.764	4.934	68455
+Flying stag	4.695	4.695	0
+Fire dragon	4.669	5.577	60290
+Rain dragon	4.648	2.436	73393
+Wind snapping turtle	4.609	4.537	7815
+Water buffalo	4.563	3.781	33078
+Earth dragon	4.480	1.050	74012
+Right mountain eagle	4.478	3.603	44578
+Tiger soldier	4.441	4.130	11606
+Running bear	4.345	1.969	58674
+Leopard king	4.319	4.260	904
+Fire demon	4.204	3.023	76084
+Running tiger	4.146	1.749	60043
+Dark spirit	4.130	2.854	42818
+Crossbow general	4.126	4.125	1
+Ceramic dove	4.029	2.806	44456
+Crossbow soldier	4.027	5.079	28602
+Bear soldier	4.015	4.727	17417
+Left dog	3.896	3.834	5281
+Great dove	3.869	3.202	61474
+Fowl cadet	3.839	3.381	65451
+Heavenly tetrarch	3.799	3.730	428
+Furious fiend	3.784	3.784	0
+Right dog	3.776	3.834	4724
+Beast cadet	3.674	1.688	81551
+Silver general	3.653	1.399	62077
+Copper general	3.638	1.683	64155
+Spear soldier	3.627	4.057	25134
+Running horse	3.619	2.128	73800
+Gold general	3.525	1.139	75919
+Square mover	3.520	4.376	46032
+Chinese cock	3.486	1.559	63874
+Left mountain eagle	3.469	3.638	44760
+Coiled serpent	3.430	1.641	78850
+Fire general	3.321	2.011	67401
+Horseman	3.319	3.892	31289
+Buddhist devil	3.319	1.837	33673
+Right general	3.286	1.200	42495
+Little standard	3.268	3.842	64092
+Mountain hawk	3.205	4.547	42086
+Side mover	3.204	1.596	82627
+Water general	3.194	1.790	73201
+Drunk elephant	3.174	1.730	50130
+Free pup	3.168	3.050	56579
+Ferocious leopard	3.154	2.180	73151
+Wrestler	3.151	1.676	32735
+Neighboring king	3.143	1.734	35186
+Left chariot	3.115	2.674	29476
+Fowl officer	3.113	2.711	61368
+Heavenly horse	3.111	3.053	1018
+Vertical leopard	3.092	2.771	27675
+Side wolf	3.092	2.216	66566
+Raiding hawk	3.069	3.069	1
+Old kite	3.054	1.738	57873
+Side monkey	3.045	2.239	45892
+Flying goose	3.036	1.282	64282
+Rushing bird	3.017	1.621	54991
+Southern barbarian	3.011	2.326	40309
+Cloud dragon	2.999	3.669	60453
+Center standard	2.958	4.309	66336
+Running stag	2.875	2.143	59234
+Fierce wolf	2.872	2.088	69118
+Violent ox	2.865	2.983	55996
+Bishop	2.845	2.035	65500
+Kirin	2.785	2.810	47531
+She-devil	2.775	1.413	30517
+Poisonous serpent	2.762	2.110	71282
+Running wolf	2.757	3.010	63497
+Blind bear	2.746	2.103	72754
+Vertical horse	2.742	3.056	30715
+Flying horse	2.740	2.189	64421
+Whale	2.707	1.230	78270
+Old monkey	2.682	1.719	63568
+Western barbarian	2.678	1.981	43337
+Running rabbit	2.643	2.561	66435
+Eastern barbarian	2.634	2.247	39920
+Guardian of the Gods	2.631	1.502	31706
+Gold chariot	2.616	1.185	50054
+Rook	2.596	3.320	56559
+Side serpent	2.584	1.414	50925
+Old rat	2.567	1.244	75869
+Blind dog	2.566	1.471	66226
+Running chariot	2.551	3.075	60076
+Flying cat	2.539	1.770	43008
+Left tiger	2.507	2.268	43949
+Right chariot	2.442	2.796	29206
+Blue dragon	2.421	2.389	28078
+Phoenix	2.408	2.577	46442
+Side soldier	2.382	1.702	51533
+Fragrant elephant	2.374	1.478	45395
+Left general	2.359	1.248	41137
+Flying chicken	2.339	1.524	63054
+Side ox	2.330	1.522	56231
+Vertical mover	2.327	2.345	32741
+Vertical bear	2.284	1.032	52571
+Side flier	2.280	2.934	72463
+Prancing stag	2.234	2.279	67161
+Deva	2.230	2.652	42850
+Fierce stag	2.205	1.658	65829
+Soldier	2.191	2.859	62613
+White tiger	2.177	1.639	45857
+Evil wolf	2.167	1.777	67502
+Vertical pup	2.167	1.588	25337
+Vertical soldier	2.155	1.811	29861
+Silver rabbit	2.138	1.522	58539
+Running pup	2.137	1.506	59381
+Blind monkey	2.123	2.045	71317
+Gold stag	2.116	2.347	63875
+Copper chariot	2.114	2.346	61299
+Right dragon	2.101	1.828	34689
+Ram's-head soldier	2.074	2.371	59102
+Turtle dove	2.069	1.529	60148
+Swooping owl	2.045	1.202	64380
+Mountain general	2.038	1.448	33700
+White horse	1.952	2.015	36779
+Right tiger	1.892	2.311	45333
+Flying swallow	1.882	3.598	72096
+Wind dragon	1.855	2.677	61971
+Forest demon	1.852	2.853	64427
+Angry boar	1.850	2.322	72626
+Vermillion sparrow	1.841	2.226	30689
+Beast officer	1.840	2.238	56506
+River general	1.826	1.986	57080
+Wind general	1.822	1.639	55479
+Fierce tiger	1.803	1.932	30154
+Enchanted badger	1.766	1.316	59642
+Side dragon	1.757	1.381	45720
+Mountain stag	1.756	1.843	65942
+Strutting crow	1.744	1.016	65376
+Left dragon	1.702	1.795	35827
+Flying dragon	1.691	1.293	64942
+Fierce bear	1.682	1.360	38793
+Poisonous wolf	1.612	1.612	0
+Bear's eyes	1.612	1.612	0
+Northern barbarian	1.610	1.888	44384
+Donkey	1.605	1.715	61307
+Side boar	1.602	2.277	70279
+Tile general	1.589	1.333	70120
+Knight	1.563	0.824	55918
+Swallow's wings	1.514	2.216	71120
+Rushing boar	1.486	1.486	0
+Cloud eagle	1.474	1.745	37829
+Dog	1.450	2.036	54258
+White elephant	1.446	1.432	44967
+Horse general	1.438	1.873	69170
+Sword general	1.437	1.437	0
+Cat sword	1.437	1.733	74664
+Vertical tiger	1.415	1.790	60809
+Wood general	1.376	1.679	52903
+Running serpent	1.347	1.439	60400
+Chicken general	1.338	1.378	61881
+Howling dog (right)	1.283	0.981	33049
+Silver chariot	1.271	1.170	26656
+Pig general	1.249	1.455	58523
+Howling dog (left)	1.129	0.974	34171
+Climbing monkey	1.089	0.897	27966
+Sword soldier	1.006	1.445	64384
+Tile chariot	0.957	1.128	17184
+Pup general	0.947	0.644	22145
+Stone chariot	0.922	1.193	21986
+Turtle-snake	0.919	1.498	45074
+Reclining dragon	0.834	1.525	77716
+Earth chariot	0.771	1.348	21182
+Wood chariot	0.764	0.998	18151
+Vertical wolf	0.763	1.237	29611
+Reverse chariot	0.650	0.776	20662
+Ox chariot	0.556	1.704	59364
+Go-between	0.538	1.286	55953
+Lance	0.511	0.640	34731
+Blind tiger	0.411	1.067	59570
+Iron general	0.173	1.431	49349
+Ox general	0.007	1.569	68423
+Wind horse	-0.027	0.985	39804
+Fierce eagle	-0.496	1.276	62415
+Earth general	-0.511	0.629	51149
+Stone general	-0.665	1.253	64573
+Pawn	-2.140	1.000	351040

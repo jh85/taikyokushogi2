@@ -27,6 +27,29 @@ az/build/tk-az mobility --games 2000 --every 20 --seed 20261208 > az/data/mobili
 python3 az/scripts/make_values.py az/data/mobility_random.tsv        # writes az/data/piece_values.tsv
 ```
 
+### Refit on games of the baseline player
+
+`az/scripts/refit_values.py` fits a logistic regression of the winner of a decided game on the
+difference in the number of pieces of every kind, with the weights held near the mobility
+values (`az/data/piece_values_refit.tsv`; 134,584 positions of 2,949 games). What it says:
+
+- One scale on the mobility table already predicts the winner with a cross-entropy of 0.496
+  (guessing: 0.693); freeing all 299 kinds gains little (0.477).
+- The strong pieces stay where mobility put them. Twelve kinds worth more than 3 Pawns move
+  by more than a quarter, most of them up (Free king 5.1 to 12.8, Free dream-eater 3.4 to 7.1,
+  Rear standard 3.1 to 6.5).
+- Five front-line kinds come out at or below zero (Pawn, Stone general, Earth general,
+  Fierce eagle, Wind horse). That is not a value: the side that attacks loses these pieces
+  while it wins. A regression on results cannot separate the two.
+- A second royal is worth 65 Pawns by this regression, against 367 in the table.
+
+The table in use is unchanged. The refit is a second opinion to look at again when there are
+self-play games, where the design's order (mobility, baseline games, self-play) ends.
+
+```sh
+.venv/bin/python az/scripts/refit_values.py       # needs az/data/samples/baseline_train.bin
+```
+
 ## The baseline player
 
 A player without a network: one ply, the engine's exact knowledge and the piece values. It
