@@ -1,0 +1,117 @@
+"""The C++ encoder, through ctypes (az/src/capi.cpp, built as az/build/libtkaz_c.so)."""
+import ctypes
+import os
+
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+NSQ = 1296
+NNOT = 404
+NO_SQUARE = NSQ            # start and end of a move that returns to its start without promoting
+
+FLAG_PROMOTE, FLAG_RETURNING, FLAG_PASS, FLAG_CHECK, FLAG_LANDINGS_SHIFT = 1, 2, 4, 8, 4
+
+PLANES = ["threat_mover", "threat_opp", "cheap_mover", "cheap_opp", "reach_mover", "reach_opp", "def_mover",
+          "def_value_mover", "def_opp", "def_value_opp", "last_from", "last_to", "last_captured", "value"]
+
+# One record of a sample file: az/src/samples.h.
+SAMPLE = np.dtype([
+    ("board", "<u2", (NSQ,)), ("stm", "u1"), ("occurrences", "u1"), ("since_irreversible", "<u2"), ("ply", "<u4"),
+    ("game", "<u4"), ("last_known", "u1"), ("last_ncap", "u1"), ("last_from", "<u2"), ("last_to", "<u2"),
+    ("last_captured", "<u2", (36,)), ("result", "i1"), ("end_kind", "u1"), ("plies_to_end", "<u4"),
+    ("mover_player", "u1"), ("stratum", "u1"), ("played", "<i2"), ("legal", "<u2"), ("win1", "u1"), ("win3", "u1"),
+    ("win3_count", "u1"), ("reserved", "u1"), ("win3_moves", "<i2", (8,)), ("material", "<f4", (2,)),
+    ("mover_loses_royal", "u1", (2,)), ("opp_loses_royal", "u1", (2,)), ("horizon_reached", "u1", (2,)),
+    ("pad", "u1", (2,))])
+
+
+def read_samples(path):
+    """The records of a sample file as a read-only memory map."""
+    with open(path, "rb") as f:
+        head = f.read(24)
+    if head[:8] != b"TKSAMP01":
+        raise ValueError("%s is not a sample file" % path)
+    size = int.from_bytes(head[8:12], "little")
+    count = int.from_bytes(head[16:24], "little")
+    if size != SAMPLE.itemsize:
+        raise ValueError("%s has records of %d bytes, this code reads %d" % (path, size, SAMPLE.itemsize))
+    return np.memmap(path, dtype=SAMPLE, mode="r", offset=24, shape=(count,))
+
+
+class Encoder:
+    """Encodes batches of sample records. One instance per thread of Python; the C++ side uses `threads` threads."""
+
+    def __init__(self, values=None, threads=1, library=None):
+        library = library or os.path.join(ROOT, "az", "build", "libtkaz_c.so")
+        values = values or os.path.join(ROOT, "az", "data", "piece_values.tsv")
+        self.c = ctypes.CDLL(library)
+        self.c.tkaz_error.restype = ctypes.c_char_p
+        self.c.tkaz_batch_new.restype = ctypes.c_void_p
+        self.c.tkaz_batch_free.argtypes = [ctypes.c_void_p]
+        self.c.tkaz_batch_encode.restype = ctypes.c_long
+        self.c.tkaz_batch_encode.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long, ctypes.c_long,
+                                             ctypes.POINTER(ctypes.c_long)]
+        self.c.tkaz_batch_fetch.argtypes = [ctypes.c_void_p] * 14
+        self.c.tkaz_sample_from_sfen.argtypes = [ctypes.c_char_p, ctypes.c_void_p]
+        if self.c.tkaz_init(values.encode()) != 0:
+            raise RuntimeError(self.c.tkaz_error().decode())
+        self.tokens, self.desc, self.planes, self.globals, sample_size = (self.c.tkaz_info(i) for i in range(5))
+        if sample_size != SAMPLE.itemsize or self.planes != len(PLANES):
+            raise RuntimeError("the library and tkaz/lib.py disagree about the formats")
+        self.batch = self.c.tkaz_batch_new(threads)
+
+    def __del__(self):
+        if getattr(self, "batch", None):
+            self.c.tkaz_batch_free(self.batch)
+            self.batch = None
+
+    def descriptor_table(self):
+        out = np.zeros((self.tokens, self.desc), np.float32)
+        self.c.tkaz_descriptor_table(out.ctypes.data_as(ctypes.c_void_p))
+        return out
+
+    def leap_offsets(self):
+        out = np.zeros((self.c.tkaz_info(6), 2), np.int8)
+        self.c.tkaz_leap_offsets(out.ctypes.data_as(ctypes.c_void_p))
+        return out
+
+    def value_table(self):
+        """(value of every token, value of a side's last royal)."""
+        out = np.zeros(self.tokens + 1, np.float32)
+        self.c.tkaz_value_table(out.ctypes.data_as(ctypes.c_void_p))
+        return out[:-1].copy(), float(out[-1])
+
+    def promotion_table(self):
+        """For every token, the token it promotes to (0: it cannot promote)."""
+        out = np.zeros(self.tokens, np.int32)
+        self.c.tkaz_promotion_table(out.ctypes.data_as(ctypes.c_void_p))
+        return out
+
+    def sample_from_sfen(self, sfen):
+        s = np.zeros(1, SAMPLE)
+        if self.c.tkaz_sample_from_sfen(sfen.encode(), s.ctypes.data_as(ctypes.c_void_p)) != 0:
+            raise ValueError(self.c.tkaz_error().decode())
+        return s
+
+    def encode(self, samples):
+        """samples: an array of SAMPLE records. Returns a dict of arrays; see tkaz_batch_fetch."""
+        samples = np.ascontiguousarray(samples)
+        n = len(samples)
+        caps = ctypes.c_long(0)
+        moves = self.c.tkaz_batch_encode(self.batch, samples.ctypes.data_as(ctypes.c_void_p), n, SAMPLE.itemsize,
+                                         ctypes.byref(caps))
+        r = {
+            "board": np.empty((n, NSQ), np.uint16),
+            "planes": np.empty((n, self.planes, NSQ), np.uint8),
+            "global": np.empty((n, self.globals), np.float32),
+            "move_begin": np.empty(n + 1, np.int64),
+            "from": np.empty(moves, np.uint16), "to": np.empty(moves, np.uint16),
+            "flags": np.empty(moves, np.uint8), "ncap": np.empty(moves, np.uint8),
+            "royals_captured": np.empty(moves, np.uint8), "royals_after": np.empty(moves, np.uint8),
+            "order": np.empty(moves, np.uint16),
+            "cap_move": np.empty(caps.value, np.int64), "cap_sq": np.empty(caps.value, np.uint16),
+        }
+        names = ["board", "planes", "global", "move_begin", "from", "to", "flags", "ncap", "royals_captured",
+                 "royals_after", "order", "cap_move", "cap_sq"]
+        self.c.tkaz_batch_fetch(self.batch, *[r[k].ctypes.data_as(ctypes.c_void_p) for k in names])
+        return r

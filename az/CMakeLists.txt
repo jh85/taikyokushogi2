@@ -1,5 +1,6 @@
 # The AlphaZero agent's C++ side (docs/az_design_v0.2.md). It links the engine library.
-#   cmake -S az -B az/build -DCMAKE_BUILD_TYPE=Release && cmake --build az/build -j && ctest --test-dir az/build
+#   cmake -S az -B az/build -DCMAKE_BUILD_TYPE=Release && cmake --build az/build -j && ctest --test-dir az/build -R az_
+# (ctest without -R also lists the engine's own tests, which are built and run from engine/build.)
 cmake_minimum_required(VERSION 3.16)
 project(taikyoku_az LANGUAGES CXX)
 
@@ -19,9 +20,15 @@ endif()
 
 add_library(tkaz STATIC
   src/values.cpp
-  src/players.cpp)
+  src/players.cpp
+  src/encode.cpp
+  src/samples.cpp)
 target_include_directories(tkaz PUBLIC src)
 target_link_libraries(tkaz PUBLIC taikyoku)
+
+# The encoder for Python (ctypes): az/python/tkaz/lib.py loads az/build/libtkaz_c.so.
+add_library(tkaz_c SHARED src/capi.cpp)
+target_link_libraries(tkaz_c PRIVATE tkaz)
 
 add_executable(tk-az src/main.cpp)
 target_link_libraries(tk-az PRIVATE tkaz)

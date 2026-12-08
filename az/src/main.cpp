@@ -1,5 +1,6 @@
 // tk-az: tools of the AlphaZero agent that need no network.
 #include "players.h"
+#include "samples.h"
 
 #include <algorithm>
 #include <atomic>
@@ -267,6 +268,54 @@ int matchMain(Args a) {
     return 0;
 }
 
+// ---------------------------------------------------------------- samples
+
+int samplesMain(Args a) {
+    SampleOptions o;
+    o.threads = int(std::thread::hardware_concurrency());
+    std::string out, valuesPath, opt;
+    while (a.next(opt)) {
+        if (opt == "--games") o.games = std::atol(a.value(opt));
+        else if (opt == "--first") o.first = std::atol(a.value(opt));
+        else if (opt == "--seed") o.seed = std::strtoull(a.value(opt), nullptr, 10);
+        else if (opt == "--threads") o.threads = std::atoi(a.value(opt));
+        else if (opt == "--limit") o.limit = std::atoi(a.value(opt));
+        else if (opt == "--a") o.a = a.value(opt);
+        else if (opt == "--b") o.b = a.value(opt);
+        else if (opt == "--rate") o.rate = std::atof(a.value(opt));
+        else if (opt == "--tail") o.tail = std::atoi(a.value(opt));
+        else if (opt == "--tail-rate") o.tailRate = std::atof(a.value(opt));
+        else if (opt == "--tactics") o.tactics = true;
+        else if (opt == "--out") out = a.value(opt);
+        else if (opt == "--values") valuesPath = a.value(opt);
+        else {
+            std::fprintf(stderr, "samples: unknown option %s\n", opt.c_str());
+            return 2;
+        }
+    }
+    if (out.empty()) {
+        std::fprintf(stderr, "samples: --out FILE is required\n");
+        return 2;
+    }
+    PieceValues values;
+    const std::string err = values.load(valuesPath.empty() ? defaultValues() : valuesPath);
+    if (!err.empty()) {
+        std::fprintf(stderr, "%s\n", err.c_str());
+        return 1;
+    }
+    if (!makePlayer(o.a, &values) || !makePlayer(o.b, &values)) {
+        std::fprintf(stderr, "samples: players are random, avoid, nomate, baseline\n");
+        return 2;
+    }
+    const long n = writeSamples(o, values, out);
+    if (n < 0) {
+        std::fprintf(stderr, "samples: cannot write %s\n", out.c_str());
+        return 1;
+    }
+    std::fprintf(stderr, "%ld samples of %zu bytes in %s\n", n, sizeof(Sample), out.c_str());
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -276,6 +325,8 @@ int main(int argc, char** argv) {
                      "usage: tk-az mobility [--games N] [--every K] [--seed S] [--player NAME] [--limit L] [--threads T]\n"
                      "       tk-az match [--a NAME] [--b NAME] [--games N] [--first K] [--seed S] [--limit L] [--threads T]\n"
                      "                   [--csv FILE] [--records FILE] [--values FILE]\n"
+                     "       tk-az samples --out FILE [--a NAME] [--b NAME] [--games N] [--first K] [--seed S] [--limit L]\n"
+                     "                     [--rate R] [--tail T] [--tail-rate R] [--tactics] [--threads T] [--values FILE]\n"
                      "players: random, avoid, nomate, baseline\n");
         return 2;
     }
@@ -283,6 +334,7 @@ int main(int argc, char** argv) {
     Args a{argc - 2, argv + 2};
     if (cmd == "mobility") return mobilityMain(a);
     if (cmd == "match") return matchMain(a);
+    if (cmd == "samples") return samplesMain(a);
     std::fprintf(stderr, "tk-az: unknown command %s\n", cmd.c_str());
     return 2;
 }

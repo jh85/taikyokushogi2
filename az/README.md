@@ -9,7 +9,7 @@ here yet.
 ```sh
 cmake -S az -B az/build -DCMAKE_BUILD_TYPE=Release
 cmake --build az/build -j
-ctest --test-dir az/build
+ctest --test-dir az/build -R az_       # the engine's own tests run from engine/build
 ```
 
 It builds the engine library from `../engine` with it. Run the programs from the repository
@@ -50,14 +50,63 @@ it. The records are in the format of `taikyoku-engine game` (an SFEN line, one m
 a blank line between games), in the order of the CSV. They are not in the repository (20 MB);
 the command above writes the same file again.
 
+## The encoder
+
+`src/encode.h` is the one production encoder: a position as the network gets it (design
+sections 3 and 5.1), in the mover's frame.
+
+- **Square tokens:** 0 for an empty square, 1 to 404 for the mover's pieces, 405 to 808 for the
+  opponent's. `descriptorTable` gives the 239 features of every token: an owner flag, 119
+  features of the piece (slides by direction and limit, special slides, 20 leap offsets,
+  special moves, tier and status) and the same 119 for the piece it promotes to. They come
+  from the engine's own piece tables. 224 movement patterns are told apart, as the design
+  counts.
+- **Planes**, one byte per square: capture threats, the cheapest piece that gets to a square,
+  reach, defences with the cheapest defender (each for both sides), the last move, piece value.
+- **26 global features.**
+- **The legal move list**, sorted by (returning first, start, end, promotion, emptied squares)
+  in the mover's frame, with flags, the royals a move captures, the mover's royals that can be
+  captured after it, and the pooled list of emptied squares. A move that returns to its start
+  without promoting has no start square (1296).
+
+Tests: a position and its rotated twin give the same bytes; the planes and flags against
+their definitions (`tests/test_az.cpp`); and the whole output against a second implementation,
+`python/tkaz/reference_encoder.py`, written from the design on top of the independent Python
+rules of `scripts/crosscheck.py`:
+
+```sh
+.venv/bin/python az/python/tests/test_encoder.py      # 44 positions, 14,291 moves, 40 s
+```
+
+For Python the encoder is in `az/build/libtkaz_c.so` (`src/capi.cpp`), loaded with ctypes by
+`python/tkaz/lib.py`. It encodes batches of sample records on several threads.
+
+## Samples
+
+A sample is a position of a game with what the game says about it: the result, the plies to
+the end, the move played, whether the mover has a win in 3 and with which moves, the change
+of material over the next 16 and 64 plies, and whether a royal of either side is captured
+within them (`src/samples.h`). The files are fixed-size records (2,730 bytes).
+
+```sh
+az/scripts/make_samples.sh       # the files of Phase 0 in az/data/samples/, about 1 GB, 25 minutes on 60 threads
+```
+
 ## Source
 
 | file | content |
 | --- | --- |
 | `src/values.h`, `src/values.cpp` | the piece value table |
 | `src/players.h`, `src/players.cpp` | the baseline player, the random players behind one interface, one game between two players |
-| `src/main.cpp` | `tk-az`: `mobility`, `match` |
+| `src/encode.h`, `src/encode.cpp` | the encoder |
+| `src/samples.h`, `src/samples.cpp` | sample records and their generation from games |
+| `src/capi.cpp` | the C interface of the encoder (`libtkaz_c.so`) |
+| `src/main.cpp` | `tk-az`: `mobility`, `match`, `samples` |
+| `python/tkaz/lib.py` | the encoder and the sample files in Python |
+| `python/tkaz/reference_encoder.py` | the slow second encoder, for the tests |
+| `python/tests/test_encoder.py` | the two encoders compared |
 | `tests/test_az.cpp` | unit tests |
 | `scripts/make_values.py` | mobility table to piece values |
 | `scripts/summarize_games.py` | statistics of a match CSV |
+| `scripts/make_samples.sh` | the sample files of Phase 0 |
 | `measure/` | the measurements behind the design review |
