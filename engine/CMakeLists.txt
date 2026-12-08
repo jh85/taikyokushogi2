@@ -30,6 +30,7 @@ add_library(taikyoku STATIC
   src/tables.cpp
   src/position.cpp
   src/movegen.cpp
+  src/attacks.cpp
   src/game.cpp
   src/mate.cpp
   src/blocks.cpp

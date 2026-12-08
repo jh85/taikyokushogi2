@@ -178,6 +178,25 @@ bool canCaptureAllRoyalsSlow(const Position& pos, Side attacker);
 // Number of royals of `victim` standing on the given squares.
 int royalsAmong(const Position& pos, Side victim, const Sq* sqs, int n);
 
+// ---------------------------------------------------------------- attacks and defences (attacks.cpp)
+// Facts about a position for a search or an encoder. They are not rules, and nothing above uses them.
+
+// The piece of `side` on `from` defends the piece of `side` on `to`: it has a move that would capture
+// on `to` if an enemy piece of the lowest tier (a Pawn) stood there in place of the piece that does.
+// This is what the generator can say without playing an exchange out. It is not a promise of a
+// recapture: the piece that captures on `to` may be of a tier a range capture cannot take, no piece
+// behind the first is seen through, and the capture itself may open or close a line.
+struct Defence {
+    Sq from, to;
+    // If `from` gets there only by a range capture: the least number of other pieces, of either side,
+    // that it would take with it. 0 otherwise.
+    uint8_t jumped;
+};
+// Every such pair of `side`, each once, grouped by `from` in board order. Does not depend on the side to move.
+void generateDefences(const Position& pos, Side side, std::vector<Defence>& out);
+// The same by definition: the square is given to an enemy Pawn and the moves are generated. For tests.
+void generateDefencesSlow(const Position& pos, Side side, std::vector<Defence>& out);
+
 // Finds the move a string denotes (any valid string). Returns its index in `legal`, or -1.
 int findMove(const MoveList& legal, const std::vector<Alias>& aliases, std::string_view text);
 

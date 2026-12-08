@@ -1103,6 +1103,77 @@ static void testGenerateLegalFor() {
     CHECK(checked > 300 && moves > 100000);
 }
 
+static std::vector<std::tuple<int, int, int>> sortedDefences(const std::vector<Defence>& v) {
+    std::vector<std::tuple<int, int, int>> r;
+    for (const Defence& d : v) r.emplace_back(d.from, d.to, d.jumped);
+    std::sort(r.begin(), r.end());
+    return r;
+}
+
+// The generator's report of friendly squares against the definition: give the square to an enemy
+// Pawn and look for a move that captures it.
+static void testDefences() {
+    long positions = 0, pairs = 0, withJump = 0, lists = 0;
+    auto check = [&](const Position& pos) {
+        std::vector<Defence> fast, slow;
+        for (int side = 0; side < 2; ++side) {
+            generateDefences(pos, Side(side), fast);
+            generateDefencesSlow(pos, Side(side), slow);
+            const auto a = sortedDefences(fast), b = sortedDefences(slow);
+            CHECK(a == b);
+            // each pair once, grouped by `from` in board order
+            for (size_t i = 1; i < fast.size(); ++i) CHECK(fast[i - 1].from <= fast[i].from);
+            for (size_t i = 1; i < a.size(); ++i)
+                CHECK(std::get<0>(a[i - 1]) != std::get<0>(a[i]) || std::get<1>(a[i - 1]) != std::get<1>(a[i]));
+            for (const Defence& d : fast) {
+                CHECK(pos.board[d.from] && sideOf(pos.board[d.from]) == Side(side));
+                CHECK(pos.board[d.to] && sideOf(pos.board[d.to]) == Side(side) && d.to != d.from);
+                if (d.jumped) ++withJump;
+            }
+            pairs += long(fast.size());
+            ++lists;
+        }
+        ++positions;
+    };
+    // Dense small boards (many blocked lines), and every special mover next to its own pieces.
+    Rng rng(4002);
+    const char* special[] = {"GG", "VG", "BG", "RG", "ID", "+RG", "FE", "LI", "HM", "CA", "WO", "+de"};
+    for (int i = 0; i < 260; ++i) {
+        const int area = 5 + int(rng.below(9));
+        Position pos = randomPosition(rng, std::min(8 + int(rng.below(60)), area * area / 2), area);
+        for (int k = 0; k < 4; ++k) {
+            const Piece base = pieceFromToken(special[rng.below(sizeof(special) / sizeof(special[0]))]);
+            if (!base) continue;
+            const Piece p = makePiece(Side(rng.below(2)), notationOf(base));
+            const Sq s = makeSq(int(rng.below(uint64_t(area))), int(rng.below(uint64_t(area))));
+            if (!pos.board[s] && !mustPromote(p, s)) pos.put(s, p);
+        }
+        pos.hash = pos.computeHash();
+        check(pos);
+    }
+    for (int i = 0; i < 6; ++i) check(randomPosition(rng, 250, N));
+    Position start;
+    loadSfen(kStartSfen, start);
+    check(start);
+    // Hand-made: Sente's Great general (tier 3) on 19jj looks up file 19 over its own pieces.
+    {
+        const Position pos = build(SENTE, {{"19jj", "GG"}, {"19hh", "PA"}, {"19ff", "VG"}, {"19dd", "KI"}, {"19bb", "PA"},
+                                          {"1a", "ki"}});
+        std::vector<Defence> d;
+        generateDefences(pos, SENTE, d);
+        std::set<std::tuple<std::string, std::string, int>> got;
+        for (const Defence& x : d)
+            if (squareName(x.from) == "19jj") got.insert({squareName(x.from), squareName(x.to), x.jumped});
+        // the Pawn directly, the Vice general over the Pawn, the King over both; nothing behind the King (tier 4)
+        const std::set<std::tuple<std::string, std::string, int>> want = {
+            {"19jj", "19hh", 0}, {"19jj", "19ff", 1}, {"19jj", "19dd", 2}};
+        CHECK(got == want);
+    }
+    CHECK(positions > 260 && pairs > 20000 && withJump > 100);
+    std::printf("defences: %ld positions, %.1f pairs per side, %ld through a range capture over other pieces\n", positions,
+                double(pairs) / double(lists), withJump);
+}
+
 // Game::seen against a plain list of the positions since the last capture or promotion.
 struct SeenReference {
     std::vector<std::string> keys;   // positions, the present one last
@@ -1284,6 +1355,7 @@ int main() {
     testTrainingValue();
     testBareRoyalTableBasics();
     testGenerateLegalFor();
+    testDefences();
     testSeen();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
