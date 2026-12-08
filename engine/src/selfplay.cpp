@@ -18,7 +18,7 @@ int selfplayMain(int argc, char** argv) {
     long first = 0;
     uint64_t seed = 1;
     int threads = int(std::thread::hardware_concurrency());
-    int limit = kDefaultMoveLimit;
+    GameOptions gopt;
     PlayerOptions opt;
     std::string csvPath;
     for (int i = 0; i < argc; ++i) {
@@ -34,7 +34,8 @@ int selfplayMain(int argc, char** argv) {
         else if (a == "--first") first = std::atol(value());
         else if (a == "--seed") seed = std::strtoull(value(), nullptr, 10);
         else if (a == "--threads") threads = std::atoi(value());
-        else if (a == "--limit") limit = std::atoi(value());
+        else if (a == "--limit") gopt.limit = std::atoi(value());
+        else if (a == "--adjudicate-bare-royals") gopt.adjudicateBareRoyals = true;
         else if (a == "--avoid") opt.avoidLoss = true;
         else if (a == "--no-mate") opt.mate = false;
         else if (a == "--csv") csvPath = value();
@@ -49,7 +50,7 @@ int selfplayMain(int argc, char** argv) {
         std::fprintf(stderr, "selfplay: cannot write %s\n", csvPath.c_str());
         return 1;
     }
-    std::fprintf(csv, "game,seed,avoid_loss,limit,plies,end_reason,winner,win_in_1,win_in_3,mean_legal_moves,pieces_sente,pieces_gote,seconds\n");
+    std::fprintf(csv, "game,seed,avoid_loss,limit,plies,end_reason,winner,win_in_1,win_in_3,mean_legal_moves,pieces_sente,pieces_gote,seconds,adjudicate_bare_royals\n");
     std::atomic<long> next{0}, done{0}, pliesDone{0};
     std::mutex mu;
     const auto t0 = std::chrono::steady_clock::now();
@@ -60,11 +61,12 @@ int selfplayMain(int argc, char** argv) {
             const long index = first + k;
             // The seed of a game depends only on the base seed and the game's index.
             const uint64_t gameSeed = splitmix64(seed * 0x9E3779B97F4A7C15ULL + uint64_t(index));
-            const GameRecord g = playGame(gameSeed, limit, opt, false);
+            const GameRecord g = playGame(gameSeed, gopt, opt, false);
             std::lock_guard<std::mutex> lock(mu);
-            std::fprintf(csv, "%ld,%llu,%d,%d,%d,%s,%s,%ld,%ld,%.1f,%d,%d,%.3f\n", index, (unsigned long long)gameSeed,
-                         opt.avoidLoss ? 1 : 0, limit, g.plies, endReasonName(g), winnerName(g), g.win1, g.win3,
-                         g.plies ? double(g.legalMoves) / g.plies : 0.0, g.piecesLeft[SENTE], g.piecesLeft[GOTE], g.seconds);
+            std::fprintf(csv, "%ld,%llu,%d,%d,%d,%s,%s,%ld,%ld,%.1f,%d,%d,%.3f,%d\n", index, (unsigned long long)gameSeed,
+                         opt.avoidLoss ? 1 : 0, gopt.limit, g.plies, endReasonName(g), winnerName(g), g.win1, g.win3,
+                         g.plies ? double(g.legalMoves) / g.plies : 0.0, g.piecesLeft[SENTE], g.piecesLeft[GOTE], g.seconds,
+                         gopt.adjudicateBareRoyals ? 1 : 0);
             std::fflush(csv);
             const long d = ++done;
             pliesDone += g.plies;

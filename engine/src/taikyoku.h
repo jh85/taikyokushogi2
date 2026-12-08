@@ -244,6 +244,13 @@ private:
 // given move record (`game`) has no limit, like the Lean model.
 constexpr int kDefaultMoveLimit = 10000;
 
+// True if neither side has a piece other than royals (and both have a royal). The rules do not
+// end the game here. A training option may: see GameOptions::adjudicateBareRoyals in tools.h.
+inline bool bareRoyals(const Position& pos) {
+    return pos.royals[SENTE] > 0 && pos.royals[GOTE] > 0 && pos.pieces[SENTE] == pos.royals[SENTE] &&
+           pos.pieces[GOTE] == pos.royals[GOTE];
+}
+
 // ---------------------------------------------------------------- mate search (mate.cpp)
 
 // Index of the first legal move that captures all of the opponent's royals, or -1.

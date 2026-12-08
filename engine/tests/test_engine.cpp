@@ -733,9 +733,11 @@ static void testPlayer() {
     for (int avoid = 0; avoid < 2; ++avoid) {
         PlayerOptions opt;
         opt.avoidLoss = avoid != 0;
-        const GameRecord g1 = playGame(2026, 400, opt, true);
-        const GameRecord g2 = playGame(2026, 400, opt, true);
-        const GameRecord g3 = playGame(2027, 400, opt, true);
+        GameOptions gopt;
+        gopt.limit = 400;
+        const GameRecord g1 = playGame(2026, gopt, opt, true);
+        const GameRecord g2 = playGame(2026, gopt, opt, true);
+        const GameRecord g3 = playGame(2027, gopt, opt, true);
         CHECK(g1.moves == g2.moves && g1.finalSfen == g2.finalSfen && g1.plies == g2.plies);
         CHECK(g1.moves != g3.moves);
         CHECK(g1.plies == 400 ? g1.hitLimit : g1.status.over);
@@ -788,6 +790,67 @@ static void testPlayer() {
     }
 }
 
+// The training option that ends a game with only royals left as a draw. Off by default.
+static void testBareRoyalsAdjudication() {
+    CHECK_EQ(GameOptions().limit, 10000);
+    CHECK(!GameOptions().adjudicateBareRoyals);
+    CHECK(bareRoyals(build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}})));
+    CHECK(bareRoyals(build(GOTE, {{"19jj", "KI"}, {"3c", "+DE"}, {"18a", "ki"}, {"9a", "cp"}, {"7m", "+cp"}})));
+    CHECK(!bareRoyals(build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"5m", "PA"}})));
+    CHECK(!bareRoyals(build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"5m", "pa"}})));
+    CHECK(!bareRoyals(build(SENTE, {{"19jj", "KI"}, {"5m", "LA"}})));     // a finished game is not "bare royals"
+    Position start;
+    loadSfen(kStartSfen, start);
+    CHECK(!bareRoyals(start));
+
+    PlayerOptions avoid;
+    avoid.avoidLoss = true;
+    GameOptions off, on;
+    off.limit = on.limit = 300;
+    on.adjudicateBareRoyals = true;
+    // Two Kings far apart: with the option the game is a draw before the first move; without it,
+    // it is played to the limit (with the flag neither King moves into a capture).
+    off.startSfen = on.startSfen = toSfen(build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}}), 1);
+    GameRecord g = playGame(1, on, avoid, true);
+    CHECK(g.adjudicated && !g.hitLimit && g.plies == 0 && !g.status.over);
+    CHECK_EQ(std::string(endReasonName(g)), std::string("bare_royals_adjudicated"));
+    CHECK_EQ(std::string(winnerName(g)), std::string("draw"));
+    g = playGame(1, off, avoid, true);
+    CHECK(!g.adjudicated && g.hitLimit && g.plies == 300);
+    CHECK_EQ(std::string(endReasonName(g)), std::string("move_limit"));
+    // A King and a Pawn against a King: the game goes on while the Pawn is there. With the option
+    // it is the same game move for move, and it stops where the first position with only royals
+    // is reached, if the Pawn is captured.
+    int adjudicated = 0, sameEnd = 0;
+    for (uint64_t seed = 1; seed <= 40; ++seed) {
+        off.startSfen = on.startSfen = toSfen(build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"18c", "PA"}}), 1);
+        const GameRecord a = playGame(seed, off, avoid, true);
+        const GameRecord b = playGame(seed, on, avoid, true);
+        CHECK(b.plies <= a.plies);
+        CHECK(std::equal(b.moves.begin(), b.moves.end(), a.moves.begin()));
+        if (b.adjudicated) {
+            ++adjudicated;
+            CHECK(b.piecesLeft[SENTE] == 1 && b.piecesLeft[GOTE] == 1 && b.plies > 0);
+            // the move before it captured the Pawn: one ply earlier the position was not bare
+            Position p;
+            CHECK(loadSfen(b.finalSfen, p).empty() && bareRoyals(p));
+        } else {
+            ++sameEnd;
+            CHECK(a.plies == b.plies && a.finalSfen == b.finalSfen && a.hitLimit == b.hitLimit &&
+                  a.status.reason == b.status.reason && a.status.winner == b.status.winner);
+        }
+    }
+    CHECK(adjudicated >= 5 && sameEnd >= 5);
+    // The option looks at the pieces only: two Kings next to each other are adjudicated as well,
+    // although the side to move could capture. Without the option the capture is played.
+    on.startSfen = toSfen(build(SENTE, {{"19jj", "KI"}, {"18ii", "ki"}}), 1);
+    g = playGame(3, on, PlayerOptions(), true);
+    CHECK(g.adjudicated && g.plies == 0);
+    on.adjudicateBareRoyals = false;
+    g = playGame(3, on, PlayerOptions(), true);
+    CHECK(!g.adjudicated && g.status.over && g.status.reason == EndReason::RoyalsCaptured && g.plies == 1);
+}
+
 int main() {
     initTables();
     testTables();
@@ -800,6 +863,7 @@ int main() {
     testRandomPlacements();
     testRandomGames();
     testPlayer();
+    testBareRoyalsAdjudication();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

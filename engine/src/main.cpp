@@ -231,14 +231,19 @@ int cmdGenpos(int argc, char** argv) {
 int cmdReplay(int argc, char** argv) {
     if (argc < 1) return 2;
     const uint64_t gameSeed = std::strtoull(argv[0], nullptr, 10);
-    int limit = kDefaultMoveLimit;
+    GameOptions gopt;
     PlayerOptions opt;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--avoid") opt.avoidLoss = true;
-        else if (a == "--limit" && i + 1 < argc) limit = std::atoi(argv[++i]);
+        else if (a == "--adjudicate-bare-royals") gopt.adjudicateBareRoyals = true;
+        else if (a == "--limit" && i + 1 < argc) gopt.limit = std::atoi(argv[++i]);
+        else {
+            std::fprintf(stderr, "replay: unknown option %s\n", a.c_str());
+            return 2;
+        }
     }
-    const GameRecord g = playGame(gameSeed, limit, opt, true);
+    const GameRecord g = playGame(gameSeed, gopt, opt, true);
     // The format `taikyoku game` reads: the starting SFEN, then one move per line.
     std::printf("%s\n", kStartSfen);
     for (const std::string& m : g.moves) std::printf("%s\n", m.c_str());
@@ -255,8 +260,9 @@ int usage() {
                  "       taikyoku-engine mate FILE [--slow]\n"
                  "       taikyoku-engine bench [FILE]\n"
                  "       taikyoku-engine genpos [--games N] [--every K] [--max-plies P] [--seed S] [--mate] [--capture-bias X]\n"
-                 "       taikyoku-engine selfplay [--games N] [--first K] [--seed S] [--threads T] [--limit L] [--avoid] [--csv FILE]\n"
-                 "       taikyoku-engine replay GAME_SEED [--avoid] [--limit L]\n");
+                 "       taikyoku-engine selfplay [--games N] [--first K] [--seed S] [--threads T] [--limit L] [--avoid]\n"
+                 "                                [--adjudicate-bare-royals] [--no-mate] [--csv FILE]\n"
+                 "       taikyoku-engine replay GAME_SEED [--avoid] [--adjudicate-bare-royals] [--limit L]\n");
     return 2;
 }
 

@@ -44,7 +44,8 @@ taikyoku-engine mate FILE [--slow]      win in 1 / win in 3 of every SFEN line (
 taikyoku-engine bench [FILE]            speed on the initial position and on FILE's positions ("name<TAB>SFEN" or SFEN)
 taikyoku-engine genpos [options]        SFENs sampled from random games
 taikyoku-engine selfplay [options]      the game-length experiment, CSV output
-taikyoku-engine replay GAME_SEED [--avoid] [--limit L]   one game of the experiment with all its moves
+taikyoku-engine replay GAME_SEED [--avoid] [--adjudicate-bare-royals] [--limit L]
+                                        one game of the experiment with all its moves
 ```
 
 `golden`, `strings`, `game` and `perft` print exactly what the Lean executable prints for the
@@ -78,7 +79,15 @@ writes `engine/data/games_plain.csv` and `engine/data/games_avoid.csv` (one line
 
 `selfplay` options: `--games N`, `--first K` (number of the first game), `--seed S`, `--threads T`,
 `--limit L` (move limit in plies, default 10000), `--avoid` (the optional flag: avoid moves after
-which the opponent has a win in 1), `--no-mate` (plain random moves, no mate checker), `--csv FILE`.
+which the opponent has a win in 1), `--no-mate` (plain random moves, no mate checker), `--csv FILE`,
+and `--adjudicate-bare-royals`.
+
+`--adjudicate-bare-royals` is a training option, not a rule of the specification, and it is off
+by default. With it, a game in which neither side has any piece other than royals is ended at
+once as a draw (end reason `bare_royals_adjudicated`). By the rules such a game goes on until a
+fourfold repetition. `engine/scripts/run_adjudication.sh` runs the flag variant of the experiment
+with this option at a limit of 10,000 plies and compares it with the run without it
+(`engine/data/summary_adjudicated.md`).
 
 The move limit of the engine is 10,000 plies (`kDefaultMoveLimit`); `selfplay` and `replay` use it
 unless `--limit` is given. The experiment script passes its own limit, 50,000 by default, which is
@@ -89,9 +98,9 @@ A game is determined by its game seed, the limit and the flags. The game seed of
 argument of `replay`. The number of threads does not change the games.
 
 CSV columns: `game, seed, avoid_loss, limit, plies, end_reason, winner, win_in_1, win_in_3,
-mean_legal_moves, pieces_sente, pieces_gote, seconds`. `end_reason` is one of `royals_captured`,
-`repetition_draw`, `perpetual_check_loss`, `mutual_perpetual_check_draw`, `no_legal_move`,
-`move_limit`; `winner` is `sente`, `gote`, `draw` or `none` (limit reached). `win_in_1` and
+mean_legal_moves, pieces_sente, pieces_gote, seconds, adjudicate_bare_royals`. `end_reason` is one of
+`royals_captured`, `repetition_draw`, `perpetual_check_loss`, `mutual_perpetual_check_draw`,
+`no_legal_move`, `bare_royals_adjudicated`, `move_limit`; `winner` is `sente`, `gote`, `draw` or `none` (limit reached). `win_in_1` and
 `win_in_3` count the moves the mate checker chose in that game.
 
 ## Source
@@ -113,4 +122,5 @@ mean_legal_moves, pieces_sente, pieces_gote, seconds`. `end_reason` is one of `r
 | `tests/test_engine.cpp` | unit tests |
 | `scripts/gen_tables.py` | JSON to `piece_data.inc` |
 | `scripts/compare_lean.py` | byte-for-byte comparison with the Lean executable |
-| `scripts/run_experiment.sh`, `scripts/analyze_games.py` | data generation and statistics |
+| `scripts/run_experiment.sh`, `scripts/run_extras.sh`, `scripts/analyze_games.py` | data generation and statistics |
+| `scripts/run_adjudication.sh`, `scripts/compare_runs.py` | the run with `--adjudicate-bare-royals` and its comparison with the run without |

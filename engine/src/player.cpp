@@ -51,11 +51,11 @@ int chooseMove(Game& game, const MoveList& legal, Rng& rng, const PlayerOptions&
     return int(order[0]);
 }
 
-GameRecord playGame(uint64_t seed, int limit, const PlayerOptions& opt, bool recordMoves) {
+GameRecord playGame(uint64_t seed, const GameOptions& gopt, const PlayerOptions& opt, bool recordMoves) {
     GameRecord rec;
     rec.seed = seed;
     Position start;
-    loadSfen(kStartSfen, start);
+    loadSfen(gopt.startSfen.empty() ? std::string_view(kStartSfen) : std::string_view(gopt.startSfen), start);
     Game game(start);
     Rng rng(seed);
     MoveList legal;
@@ -67,7 +67,11 @@ GameRecord playGame(uint64_t seed, int limit, const PlayerOptions& opt, bool rec
             rec.status = st;
             break;
         }
-        if (int(game.plies()) >= limit) {
+        if (gopt.adjudicateBareRoyals && bareRoyals(game.pos)) {
+            rec.adjudicated = true;
+            break;
+        }
+        if (int(game.plies()) >= gopt.limit) {
             rec.hitLimit = true;
             break;
         }
@@ -88,6 +92,7 @@ GameRecord playGame(uint64_t seed, int limit, const PlayerOptions& opt, bool rec
 }
 
 const char* endReasonName(const GameRecord& g) {
+    if (g.adjudicated) return "bare_royals_adjudicated";
     if (g.hitLimit) return "move_limit";
     switch (g.status.reason) {
         case EndReason::RoyalsCaptured: return "royals_captured";
@@ -100,6 +105,7 @@ const char* endReasonName(const GameRecord& g) {
 }
 
 const char* winnerName(const GameRecord& g) {
+    if (g.adjudicated) return "draw";
     if (g.hitLimit) return "none";
     return g.status.winner == SENTE ? "sente" : g.status.winner == GOTE ? "gote" : "draw";
 }

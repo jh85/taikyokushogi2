@@ -19,6 +19,7 @@ REASONS = [
     ("perpetual_check_loss", "fourfold repetition, perpetual check loses"),
     ("mutual_perpetual_check_draw", "fourfold repetition, mutual perpetual check, draw"),
     ("no_legal_move", "no legal move"),
+    ("bare_royals_adjudicated", "only royals left, ended as a draw (training option)"),
     ("move_limit", "move limit reached"),
 ]
 CANDIDATE_LIMITS = [1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000, 30000, 50000]

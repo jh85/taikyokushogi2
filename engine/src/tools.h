@@ -38,11 +38,21 @@ struct PlayerOptions {
 // Chooses a move for the side to move of `game`. `legal` must be its legal moves and not empty.
 int chooseMove(Game& game, const MoveList& legal, Rng& rng, const PlayerOptions& opt, Choice* how = nullptr);
 
+// How a self-play game is run. None of this is a rule of the spec.
+struct GameOptions {
+    int limit = kDefaultMoveLimit;       // move limit in plies; a game that reaches it has no winner
+    // Training option, off by default: a game in which neither side has any piece other than royals
+    // is ended at once as a draw. By the rules such a game goes on (until a fourfold repetition).
+    bool adjudicateBareRoyals = false;
+    std::string startSfen;               // empty: the initial position
+};
+
 struct GameRecord {
     uint64_t seed = 0;
     int plies = 0;
     Status status;
     bool hitLimit = false;
+    bool adjudicated = false;     // ended as a draw by GameOptions::adjudicateBareRoyals
     long win1 = 0, win3 = 0;      // moves chosen as a win in 1 / a win in 3
     long legalMoves = 0;          // summed over the plies played
     double seconds = 0;
@@ -51,8 +61,9 @@ struct GameRecord {
     std::string finalSfen;
 };
 
-// One game from the initial position, both sides played by chooseMove.
-GameRecord playGame(uint64_t seed, int limit, const PlayerOptions& opt, bool recordMoves);
+// One game, both sides played by chooseMove. The rules are applied first (royals captured,
+// repetition, no legal move), then the adjudication if it is on, then the move limit.
+GameRecord playGame(uint64_t seed, const GameOptions& gopt, const PlayerOptions& opt, bool recordMoves);
 const char* endReasonName(const GameRecord& g);
 const char* winnerName(const GameRecord& g);
 
