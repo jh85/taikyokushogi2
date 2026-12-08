@@ -192,23 +192,51 @@ struct Status {
 };
 
 // A game with its history (spec 6). The starting position counts as its first occurrence.
+//
+// Repetition is exact. The Zobrist hash only selects candidates; an earlier position counts as an
+// occurrence of the present one only if the side to move and the whole board are equal. A capture
+// or a promotion cannot be undone, so no position before the last such move can occur again: the
+// game keeps the positions since that move only, and looks back only that far.
 class Game {
 public:
+    // Replaces the hash that selects the candidates. For tests: a bad hash must not change any result.
+    using HashFn = uint64_t (*)(const Position&);
+
     Position pos;
-    explicit Game(const Position& start) : pos(start) {}
+    explicit Game(const Position& start, HashFn hashFn = nullptr) : pos(start), hashFn_(hashFn) {}
     // State of the game. `hasMove`: whether the side to move has a legal move (pass -1 to let it find out).
     Status status(int hasMove = -1) const;
     void play(const Move& m, const Sq* caps);
-    size_t plies() const { return hist_.size(); }
-    bool lastGaveCheck() const { return !hist_.empty() && hist_.back().gaveCheck; }
-    // Number of earlier occurrences of the position that `m` leads to.
+    size_t plies() const { return plies_; }
+    bool lastGaveCheck() const { return lastGaveCheck_; }
+    // Number of earlier occurrences of the position that `m` leads to. Exact.
     int occurrencesAfter(const Move& m, const Sq* caps);
 
+    // Number of positions kept: those before each ply since the last capture or promotion.
+    size_t keptPositions() const { return kept_.size(); }
+    // Number of full position comparisons made so far.
+    uint64_t comparisons() const { return comparisons_; }
+
 private:
-    struct Hist { uint64_t key; uint8_t mover; bool gaveCheck; };
-    struct Seen { int count; int first; };
-    std::vector<Hist> hist_;
-    std::unordered_map<uint64_t, Seen> seen_;
+    struct Kept {
+        uint64_t key;       // hash of the position before the ply
+        int32_t prev;       // the kept position before this one with the same key, or -1
+        uint8_t stm;        // side to move in that position; it made the ply
+        bool gaveCheck;     // the ply gave check
+    };
+    uint64_t keyOf(const Position& p) const { return hashFn_ ? hashFn_(p) : p.hash; }
+    bool sameAsKept(const Position& p, int32_t i) const;
+    // Earlier occurrences of `p` among the kept positions; `first` is the oldest of them.
+    int occurrences(const Position& p, int32_t* first) const;
+
+    HashFn hashFn_;
+    size_t plies_ = 0;
+    bool lastGaveCheck_ = false;
+    int perPosition_ = 0;                          // pieces on the board in the kept positions
+    std::vector<Kept> kept_;
+    std::vector<uint32_t> packed_;                 // perPosition_ entries (square << 16 | piece) per kept position
+    std::unordered_map<uint64_t, int32_t> last_;   // key -> the most recent kept position with it
+    mutable uint64_t comparisons_ = 0;
 };
 
 // ---------------------------------------------------------------- mate search (mate.cpp)

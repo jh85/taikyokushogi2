@@ -285,6 +285,7 @@ static void checkMoveLists(Position& pos, bool every) {
 
 static void testRandomGames() {
     long positions = 0;
+    size_t longestKept = 0;
     for (int g = 0; g < 6; ++g) {
         Position start;
         loadSfen(kStartSfen, start);
@@ -294,6 +295,7 @@ static void testRandomGames() {
         opt.mate = false;
         opt.captureBias = g % 2 ? 0.4 : 0.0;
         MoveList legal;
+        size_t sinceIrreversible = 0;
         for (int ply = 0; ply < 1500; ++ply) {
             generateLegal(game.pos, legal);
             if (game.status(legal.size() ? 1 : 0).over) break;
@@ -302,12 +304,17 @@ static void testRandomGames() {
                 ++positions;
             }
             const int i = chooseMove(game, legal, rng, opt);
+            sinceIrreversible = (legal[i].ncap || legal[i].promote) ? 0 : sinceIrreversible + 1;
             game.play(legal[i], legal.capsOf(legal[i]));
             CHECK_EQ(game.pos.hash, game.pos.computeHash());
             CHECK_EQ(game.lastGaveCheck(), canCaptureAllRoyalsSlow(game.pos, other(game.pos.stm)));
+            // only the positions since the last capture or promotion are kept
+            CHECK_EQ(game.keptPositions(), sinceIrreversible);
+            longestKept = std::max(longestKept, sinceIrreversible);
         }
     }
     CHECK(positions > 60);
+    std::printf("random games: at most %zu positions kept for the repetition test\n", longestKept);
 }
 
 static void testRandomPlacements() {
@@ -370,8 +377,9 @@ static void testAttacksRoyal() {
 
 // ---------------------------------------------------------------- game end
 
-static Status playOut(const Position& start, const std::vector<const char*>& moves, bool* allLegal = nullptr) {
-    Game game(start);
+static Status playOut(const Position& start, const std::vector<const char*>& moves, bool* allLegal = nullptr,
+                      Game::HashFn hashFn = nullptr) {
+    Game game(start, hashFn);
     MoveList legal;
     std::vector<Alias> aliases;
     if (allLegal) *allLegal = true;
@@ -442,6 +450,159 @@ static void testGameEnd() {
     st = Game(stuck).status();
     CHECK(st.over && st.winner == GOTE && st.reason == EndReason::NoLegalMove);
     CHECK(!hasAnyMove(stuck));
+}
+
+// ---------------------------------------------------------------- exact repetition
+
+// Hashes that collide on purpose. With any of them the game must go exactly as with the real hash.
+static uint64_t hashConstant(const Position&) { return 42; }
+static uint64_t hashSideOnly(const Position& p) { return uint64_t(p.stm); }
+static uint64_t hashThreeValues(const Position& p) { return p.hash % 3; }
+
+// Plays a move given as text on a game; returns false if it is not legal.
+static bool playText(Game& game, const char* text) {
+    MoveList legal;
+    std::vector<Alias> aliases;
+    generateLegal(game.pos, legal, &aliases);
+    const int i = game.status().over ? -1 : findMove(legal, aliases, text);
+    if (i < 0) return false;
+    game.play(legal[i], legal.capsOf(legal[i]));
+    return true;
+}
+
+static int occurrencesAfterText(Game& game, const char* text) {
+    MoveList legal;
+    std::vector<Alias> aliases;
+    generateLegal(game.pos, legal, &aliases);
+    const int i = findMove(legal, aliases, text);
+    return i < 0 ? -1 : game.occurrencesAfter(legal[i], legal.capsOf(legal[i]));
+}
+
+static void testExactRepetition() {
+    const Game::HashFn hooks[] = {nullptr, hashConstant, hashSideOnly, hashThreeValues};
+    bool ok;
+
+    // 1. Different positions with the same hash are not a repetition. A King walks along a rank and
+    //    another walks back and forth between new squares: no position occurs twice.
+    for (Game::HashFn hook : hooks) {
+        Game game(build(SENTE, {{"30jj", "KI"}, {"5a", "ki"}}), hook);
+        const char* sente[] = {"30jj29jj", "29jj28jj", "28jj27jj", "27jj26jj", "26jj25jj", "25jj24jj"};
+        const char* gote[] = {"5a6a", "6a7a", "7a8a", "8a9a", "9a10a", "10a11a"};
+        for (int k = 0; k < 6; ++k) {
+            CHECK(playText(game, sente[k]));
+            CHECK(!game.status().over);
+            CHECK(playText(game, gote[k]));
+            CHECK(!game.status().over);
+        }
+        CHECK_EQ(game.keptPositions(), size_t(12));
+        // The colliding hashes did produce candidates, and every one was refused by the comparison.
+        if (hook == hashConstant) CHECK(game.comparisons() >= 12 * 11 / 2);
+        if (hook == nullptr) CHECK_EQ(game.comparisons(), uint64_t(0));
+    }
+
+    // 2. The end-of-game cases of testGameEnd give the same result with every hash.
+    const Position lions = build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"18c", "LI"}, {"5t", "li"}});
+    const Position mutual = build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"18c", "LI"}, {"19hh", "li"}});
+    Position start;
+    loadSfen(kStartSfen, start);
+    for (Game::HashFn hook : hooks) {
+        Status st = playOut(start, times({"11y11x", "11l11m", "11x11y", "11m11l"}, 3), &ok, hook);
+        CHECK(ok && st.over && st.reason == EndReason::RepetitionDraw);
+        st = playOut(start, times({"11y11x", "11l11m", "11x11y", "11m11l"}, 2), &ok, hook);
+        CHECK(ok && !st.over);
+        st = playOut(lions, times({"18c17c18c", "5t5s5t"}, 3), &ok, hook);
+        CHECK(ok && st.over && st.winner == GOTE && st.reason == EndReason::PerpetualCheck);
+        st = playOut(lions, times({"18c18d", "5t5s5t", "18d18c", "5t5s5t"}, 3), &ok, hook);
+        CHECK(ok && st.over && st.winner == -1 && st.reason == EndReason::RepetitionDraw);
+        st = playOut(mutual, times({"18c17c18c", "19hh18hh19hh"}, 3), &ok, hook);
+        CHECK(ok && st.over && st.winner == -1 && st.reason == EndReason::MutualPerpetualDraw);
+    }
+
+    // 3. A capture and a promotion empty the history, and nothing before them is looked at again.
+    //    P = the starting position. Both Lions pass twice: P has occurred three times. Then the Lance
+    //    captures a Pawn. The position Q after Gote's next pass needs its own four occurrences.
+    for (Game::HashFn hook : hooks) {
+        Game game(build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"30t", "LI"}, {"5t", "li"},
+                                {"10x", "LA"}, {"10m", "pa"}, {"25l", "PA"}}), hook);
+        for (int k = 0; k < 2; ++k) {
+            CHECK(playText(game, "30t30s30t"));
+            CHECK(playText(game, "5t5s5t"));
+        }
+        CHECK(!game.status().over);
+        CHECK_EQ(game.keptPositions(), size_t(4));
+        CHECK_EQ(occurrencesAfterText(game, "30t30s30t"), 2);   // the position after the pass occurred twice
+        CHECK_EQ(occurrencesAfterText(game, "10x10m"), 0);      // a capture: a new position by necessity
+        CHECK(playText(game, "10x10m"));
+        CHECK_EQ(game.keptPositions(), size_t(0));
+        const uint64_t before = game.comparisons();
+        CHECK(!game.status().over);
+        CHECK_EQ(game.comparisons(), before);                   // nothing left to compare with
+        // Q' = the position after the capture (Gote to move), first occurrence. Q = after Gote's pass.
+        CHECK(playText(game, "5t5s5t"));                        // Q for the first time
+        CHECK(playText(game, "30t30s30t"));                     // Q' for the second time
+        CHECK(playText(game, "5t5s5t"));                        // Q for the second time
+        CHECK_EQ(occurrencesAfterText(game, "30t30s30t"), 2);
+        CHECK(playText(game, "30t30s30t"));                     // Q' for the third time
+        CHECK_EQ(occurrencesAfterText(game, "5t5s5t"), 2);
+        CHECK(playText(game, "5t5s5t"));                        // Q for the third time
+        CHECK(!game.status().over);
+        CHECK_EQ(occurrencesAfterText(game, "30t30s30t"), 3);   // this pass would be the fourth occurrence of Q'
+        // A promotion instead: the history is emptied again, and the count starts again.
+        CHECK_EQ(occurrencesAfterText(game, "25l25k+"), 0);
+        CHECK_EQ(game.keptPositions(), size_t(5));
+        CHECK(playText(game, "25l25k+"));                       // R', Gote to move: first occurrence
+        CHECK_EQ(game.keptPositions(), size_t(0));
+        for (int k = 0; k < 3; ++k) {
+            CHECK(!game.status().over);
+            CHECK(playText(game, "5t5s5t"));
+            CHECK(!game.status().over);
+            CHECK(playText(game, "30t30s30t"));                 // R' again
+        }
+        const Status st = game.status();
+        CHECK(st.over && st.winner == -1 && st.reason == EndReason::RepetitionDraw);
+        CHECK_EQ(game.plies(), size_t(4 + 1 + 5 + 1 + 6));
+    }
+
+    // 4. Games with many repetitions: moves drawn from the first few legal moves, so that pieces
+    //    shuttle. Four games in step, one per hash; they must agree at every ply.
+    Rng rng(31);
+    long repetitions = 0, endedByRepetition = 0, total = 0;
+    for (int g = 0; g < 40; ++g) {
+        const Position p0 = g % 2 ? lions
+                                  : build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"30t", "LI"}, {"5t", "li"},
+                                                  {"10x", "LA"}, {"10m", "pa"}, {"25l", "PA"}, {"12c", "go"}});
+        Game real(p0), g1(p0, hashConstant), g2(p0, hashSideOnly), g3(p0, hashThreeValues);
+        Game* others[] = {&g1, &g2, &g3};
+        MoveList legal;
+        size_t sinceIrreversible = 0;
+        for (int ply = 0; ply < 400; ++ply) {
+            generateLegal(real.pos, legal);
+            const Status st = real.status(legal.size() ? 1 : 0);
+            for (Game* o : others) {
+                const Status so = o->status(legal.size() ? 1 : 0);
+                CHECK(so.over == st.over && so.winner == st.winner && so.reason == st.reason);
+                CHECK_EQ(o->keptPositions(), real.keptPositions());
+            }
+            CHECK_EQ(real.keptPositions(), sinceIrreversible);
+            if (st.over) {
+                if (st.reason != EndReason::RoyalsCaptured && st.reason != EndReason::NoLegalMove) ++endedByRepetition;
+                break;
+            }
+            const size_t pick = size_t(rng.below(std::min<uint64_t>(legal.size(), 2 + rng.below(2))));
+            const Move m = legal[pick];
+            const int occ = real.occurrencesAfter(m, legal.capsOf(m));
+            for (Game* o : others) CHECK_EQ(o->occurrencesAfter(m, legal.capsOf(m)), occ);
+            if (occ > 0) ++repetitions;
+            sinceIrreversible = (m.ncap || m.promote) ? 0 : sinceIrreversible + 1;
+            real.play(m, legal.capsOf(m));
+            for (Game* o : others) o->play(m, legal.capsOf(m));
+            ++total;
+        }
+        CHECK_EQ(real.comparisons() > 0, true);
+    }
+    std::printf("exact repetition: %ld plies in 40 games, %ld moves to a position seen before, %ld games ended by repetition\n",
+                total, repetitions, endedByRepetition);
+    CHECK(repetitions > 100 && endedByRepetition > 10);   // the comparison is not vacuous
 }
 
 // ---------------------------------------------------------------- mate search
@@ -634,6 +795,7 @@ int main() {
     testStartAndSfen();
     testAttacksRoyal();
     testGameEnd();
+    testExactRepetition();
     testMate();
     testRandomPlacements();
     testRandomGames();
