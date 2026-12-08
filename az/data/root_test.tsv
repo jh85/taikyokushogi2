@@ -1,0 +1,5 @@
+file	drawn_from	positions	moves_tested	unsafe_moves	loss_in_3_moves	positions_with_a_loss_in_3	positions_with_an_unsafe_move	ms_per_position
+az/data/samples/baseline_test.bin	all legal moves	17735	282532	3940	359	70	935	3.523
+az/data/samples/baseline_test.bin	the baseline player's best moves	17735	222194	80	266	67	41	2.784
+az/data/samples/random_test.bin	all legal moves	6343	101488	435	391	52	30	8.116
+az/data/samples/random_test.bin	the baseline player's best moves	6343	13617	40	21	10	23	0.749

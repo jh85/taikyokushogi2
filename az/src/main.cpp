@@ -316,6 +316,130 @@ int samplesMain(Args a) {
     return 0;
 }
 
+// ---------------------------------------------------------------- roottest
+
+// How often does the root test of the design (6.2) fire? On the positions of a sample file, 16 legal
+// moves are drawn, once uniformly and once from the moves the baseline player scores best, and each
+// is tested: does it leave all of the mover's royals capturable (the royal-safety pass), and if not,
+// does the opponent then have a win in 3?
+int rootTestMain(Args a) {
+    std::string in, valuesPath, opt;
+    int threads = 8, sample = 16;
+    long limit = 0;
+    uint64_t seed = 1;
+    while (a.next(opt)) {
+        if (opt == "--samples") in = a.value(opt);
+        else if (opt == "--threads") threads = std::atoi(a.value(opt));
+        else if (opt == "--moves") sample = std::atoi(a.value(opt));
+        else if (opt == "--limit") limit = std::atol(a.value(opt));
+        else if (opt == "--seed") seed = std::strtoull(a.value(opt), nullptr, 10);
+        else if (opt == "--values") valuesPath = a.value(opt);
+        else {
+            std::fprintf(stderr, "roottest: unknown option %s\n", opt.c_str());
+            return 2;
+        }
+    }
+    PieceValues values;
+    const std::string err = values.load(valuesPath.empty() ? defaultValues() : valuesPath);
+    if (!err.empty()) {
+        std::fprintf(stderr, "%s\n", err.c_str());
+        return 1;
+    }
+    std::FILE* f = in.empty() ? nullptr : std::fopen(in.c_str(), "rb");
+    SampleFileHeader head{};
+    if (!f || std::fread(&head, sizeof(head), 1, f) != 1 || std::memcmp(head.magic, kSampleMagic, 8) != 0 ||
+        head.recordSize != sizeof(Sample)) {
+        std::fprintf(stderr, "roottest: --samples FILE must name a sample file\n");
+        return 2;
+    }
+    std::vector<Sample> samples(head.count);
+    const size_t got = std::fread(samples.data(), sizeof(Sample), samples.size(), f);
+    std::fclose(f);
+    samples.resize(got);
+    if (limit > 0 && size_t(limit) < samples.size()) samples.resize(size_t(limit));
+
+    struct Tally {
+        long positions = 0, moves = 0, unsafe = 0, lossIn3 = 0, positionsFired = 0, positionsAllSafe = 0;
+        double seconds = 0;
+    };
+    Tally total[2];
+    std::mutex mu;
+    std::atomic<size_t> next{0};
+    auto work = [&]() {
+        Tally t[2];
+        BaselinePlayer player(values);
+        Position pos;
+        Context ctx;
+        MoveList legal, reply;
+        std::vector<uint32_t> best, pool;
+        while (true) {
+            const size_t i = next.fetch_add(1);
+            if (i >= samples.size()) break;
+            sampleToPosition(samples[i], pos, ctx);
+            generateLegal(pos, legal);
+            if (legal.size() == 0) continue;
+            Rng rng(splitmix64(seed * 0x9E3779B97F4A7C15ull + i));
+            player.bestSet(pos, legal, best);
+            for (int mode = 0; mode < 2; ++mode) {
+                pool.clear();
+                if (mode == 0)
+                    for (size_t k = 0; k < legal.size(); ++k) pool.push_back(uint32_t(k));
+                else
+                    pool = best;
+                const size_t take = std::min(pool.size(), size_t(sample));
+                for (size_t k = 0; k < take; ++k) std::swap(pool[k], pool[k + rng.below(pool.size() - k)]);
+                bool fired = false, anyUnsafe = false;
+                const auto t0 = std::chrono::steady_clock::now();
+                for (size_t k = 0; k < take; ++k) {
+                    const Move& m = legal[pool[k]];
+                    Undo u;
+                    makeMove(pos, m, legal.capsOf(m), u);
+                    ++t[mode].moves;
+                    if (pos.royals[pos.stm] > 0) {      // the move did not end the game
+                        if (canCaptureAllRoyals(pos, pos.stm)) {
+                            ++t[mode].unsafe;
+                            anyUnsafe = true;
+                        } else {
+                            generateLegal(pos, reply);
+                            if (findWinIn3(pos, reply) >= 0) {
+                                ++t[mode].lossIn3;
+                                fired = true;
+                            }
+                        }
+                    }
+                    unmakeMove(pos, u);
+                }
+                t[mode].seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+                ++t[mode].positions;
+                t[mode].positionsFired += fired;
+                t[mode].positionsAllSafe += !anyUnsafe;
+            }
+        }
+        std::lock_guard<std::mutex> lock(mu);
+        for (int mode = 0; mode < 2; ++mode) {
+            total[mode].positions += t[mode].positions;
+            total[mode].moves += t[mode].moves;
+            total[mode].unsafe += t[mode].unsafe;
+            total[mode].lossIn3 += t[mode].lossIn3;
+            total[mode].positionsFired += t[mode].positionsFired;
+            total[mode].positionsAllSafe += t[mode].positionsAllSafe;
+            total[mode].seconds += t[mode].seconds;
+        }
+    };
+    std::vector<std::thread> pool;
+    for (int k = 0; k < std::max(1, threads); ++k) pool.emplace_back(work);
+    for (std::thread& th : pool) th.join();
+    std::printf("file\tdrawn_from\tpositions\tmoves_tested\tunsafe_moves\tloss_in_3_moves\tpositions_with_a_loss_in_3\t"
+                "positions_with_an_unsafe_move\tms_per_position\n");
+    for (int mode = 0; mode < 2; ++mode) {
+        const Tally& t = total[mode];
+        std::printf("%s\t%s\t%ld\t%ld\t%ld\t%ld\t%ld\t%ld\t%.3f\n", in.c_str(), mode == 0 ? "all legal moves" : "the baseline player's best moves",
+                    t.positions, t.moves, t.unsafe, t.lossIn3, t.positionsFired, t.positions - t.positionsAllSafe,
+                    t.positions ? 1e3 * t.seconds / double(t.positions) : 0.0);
+    }
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -327,6 +451,7 @@ int main(int argc, char** argv) {
                      "                   [--csv FILE] [--records FILE] [--values FILE]\n"
                      "       tk-az samples --out FILE [--a NAME] [--b NAME] [--games N] [--first K] [--seed S] [--limit L]\n"
                      "                     [--rate R] [--tail T] [--tail-rate R] [--tactics] [--threads T] [--values FILE]\n"
+                     "       tk-az roottest --samples FILE [--moves K] [--limit N] [--threads T] [--seed S] [--values FILE]\n"
                      "players: random, avoid, nomate, baseline\n");
         return 2;
     }
@@ -335,6 +460,7 @@ int main(int argc, char** argv) {
     if (cmd == "mobility") return mobilityMain(a);
     if (cmd == "match") return matchMain(a);
     if (cmd == "samples") return samplesMain(a);
+    if (cmd == "roottest") return rootTestMain(a);
     std::fprintf(stderr, "tk-az: unknown command %s\n", cmd.c_str());
     return 2;
 }
