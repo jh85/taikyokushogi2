@@ -4,7 +4,8 @@
 //   taikyoku-engine strings FILE           every other valid move string with its canonical string
 //   taikyoku-engine game FILE              replay games (SFEN line, then one move per line; blank line between games)
 //   taikyoku-engine perft FILE DEPTH [T]   perft of the first SFEN line, with the count below every first move
-//   taikyoku-engine verify FILE|- [DEPTH]  check a file of golden/ against the engine (perft up to DEPTH, default 3)
+//   taikyoku-engine verify FILE|- [DEPTH [T]]  check a file of golden/ against the engine (perft up to DEPTH,
+//                                          default 3, on T threads)
 //   taikyoku-engine mate FILE [--slow]     win in 1 / win in 3 of every SFEN line
 //   taikyoku-engine bench [FILE]           speed of move generation and perft (initial position, and FILE's SFENs)
 //   taikyoku-engine genpos ...             SFENs sampled from random games
@@ -64,33 +65,12 @@ int cmdPerft(const char* path, int depth, int threads) {
     std::printf("sfen %s\n", lines[0].c_str());
     for (int d = 1; d < depth; ++d) std::printf("perft %d %llu\n", d, (unsigned long long)perft(pos, d));
     if (depth < 1) return 0;
-    MoveList legal;
-    generateLegal(pos, legal);
-    std::vector<std::pair<std::string, size_t>> order;
-    for (size_t i = 0; i < legal.size(); ++i) order.emplace_back(moveString(legal[i]), i);
-    std::sort(order.begin(), order.end());
-    std::vector<uint64_t> counts(order.size());
-    std::atomic<size_t> next{0};
-    auto worker = [&]() {
-        Position p = pos;
-        Undo u;
-        while (true) {
-            const size_t k = next.fetch_add(1);
-            if (k >= order.size()) return;
-            const Move& m = legal[order[k].second];
-            makeMove(p, m, legal.capsOf(m), u);
-            counts[k] = perft(p, depth - 1);
-            unmakeMove(p, u);
-        }
-    };
-    std::vector<std::thread> pool;
-    for (int t = 0; t < std::max(1, threads); ++t) pool.emplace_back(worker);
-    for (auto& t : pool) t.join();
+    const std::vector<std::pair<std::string, uint64_t>> counts = perftDivide(pos, depth, std::max(1, threads));
     uint64_t total = 0;
-    for (uint64_t c : counts) total += c;
+    for (const auto& c : counts) total += c.second;
     std::printf("perft %d %llu\n", depth, (unsigned long long)total);
-    for (size_t k = 0; k < order.size(); ++k)
-        std::printf("divide %d %s %llu\n", depth, order[k].first.c_str(), (unsigned long long)counts[k]);
+    for (const auto& c : counts)
+        std::printf("divide %d %s %llu\n", depth, c.first.c_str(), (unsigned long long)c.second);
     return 0;
 }
 
@@ -256,7 +236,7 @@ int usage() {
     std::fprintf(stderr,
                  "usage: taikyoku-engine golden|strings|game FILE\n"
                  "       taikyoku-engine perft FILE DEPTH [THREADS]\n"
-                 "       taikyoku-engine verify FILE|- [MAX_PERFT_DEPTH]\n"
+                 "       taikyoku-engine verify FILE|- [MAX_PERFT_DEPTH [THREADS]]\n"
                  "       taikyoku-engine mate FILE [--slow]\n"
                  "       taikyoku-engine bench [FILE]\n"
                  "       taikyoku-engine genpos [--games N] [--every K] [--max-plies P] [--seed S] [--mate] [--capture-bias X]\n"
@@ -299,17 +279,18 @@ int main(int argc, char** argv) {
     if (cmd == "perft" && argc >= 4) return cmdPerft(argv[2], std::atoi(argv[3]), argc >= 5 ? std::atoi(argv[4]) : 1);
     if (cmd == "verify" && argc >= 3) {
         const int depth = argc >= 4 ? std::atoi(argv[3]) : 3;
+        const int threads = argc >= 5 ? std::max(1, std::atoi(argv[4])) : 1;
         VerifyResult r;
         if (std::strcmp(argv[2], "-") == 0) {
             std::ios::sync_with_stdio(false);
-            r = verifyGolden(std::cin, depth, stderr);
+            r = verifyGolden(std::cin, depth, stderr, threads);
         } else {
             std::ifstream in(argv[2]);
             if (!in) {
                 std::fprintf(stderr, "cannot read %s\n", argv[2]);
                 return 1;
             }
-            r = verifyGolden(in, depth, stderr);
+            r = verifyGolden(in, depth, stderr, threads);
         }
         std::printf("positions %ld, moves %ld, alias strings %ld, rejected strings %ld, games %ld, plies %ld, "
                     "sfen strings %ld, perft lines %ld, mismatches %ld\n",

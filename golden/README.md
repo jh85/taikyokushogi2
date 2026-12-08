@@ -8,7 +8,7 @@ Every expected value was printed by the Lean model (`lake exe taikyoku`) and com
 
 | File | Content |
 | --- | --- |
-| `perft.txt` | Perft of the initial position, Sente to move, depths 1 to 3, with the count below every first move |
+| `perft.txt` | Perft of the initial position, Sente to move, depths 1 to 4, with the count below every first move at depths 3 and 4 |
 | `special.txt` | 40 hand-picked positions, one or more for every special rule, with all legal moves, all other valid move strings, and some strings that must be refused |
 | `positions-games-NN.txt.gz` | 476 positions from 17 pseudo-random games, with all legal moves: four games each of 40, 120 and 300 plies, three of 700, and two that ended by royal capture after about 1,150 and 1,350 plies |
 | `positions-random-NN.txt.gz` | 500 positions of randomly placed pieces, with all legal moves |
@@ -123,7 +123,7 @@ perft <depth> <count>
 divide <depth> <move> <count>
 ```
 
-`perft <d> <n>`: the initial position has `n` sequences of `d` legal moves. `divide <d> <move> <n>`: `n` of the sequences of length `d` begin with `<move>`; these lines are given for the largest depth and add up to its count.
+`perft <d> <n>`: the initial position has `n` sequences of `d` legal moves. `divide <d> <move> <n>`: `n` of the sequences of length `d` begin with `<move>`; these lines are given for depths 3 and 4, and for each depth they add up to its count. Lines that begin with `#` are comments.
 
 Definition used: perft(position, 0) = 1. For d ≥ 1, perft(position, d) is 0 if either side has no royal (the game is over), and otherwise the sum of perft(position after m, d − 1) over the legal moves m of the position, each move counted once in the sense of spec 7.5. Repetition is not looked at.
 
@@ -132,6 +132,9 @@ Definition used: perft(position, 0) = 1. For d ≥ 1, perft(position, d) is 0 if
 | 1 | 282 | Lean and Python |
 | 2 | 79,024 | Lean and Python |
 | 3 | 28,435,895 | Lean and Python |
+| 4 | 10,310,258,174 | The C++ engine and Lean, over all 282 first moves; not Python |
+
+Depth 4 was added on 2026-12-08. The C++ engine (`engine/`) counted perft 4 with the count below every first move. The Lean executable counted perft 3 of the position after each of the 282 first moves, one process per move. The 282 pairs of counts agree, and they are the `divide 4` lines. `engine/scripts/check_perft4.py --all --golden golden/perft.txt` repeats the comparison and writes the block (Lean needs about 40 minutes on 64 threads); `scripts/make_golden.py` keeps the block when it writes the file again. No game is over within the first three plies from the initial position (none of the 28,435,895 positions after three plies lacks a royal), so the count does not depend on how an ended game is treated (decision G7).
 
 ## `sfen.txt`
 

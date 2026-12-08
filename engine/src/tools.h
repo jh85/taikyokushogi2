@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <iosfwd>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tk {
@@ -18,12 +19,17 @@ std::vector<std::string> stringsBlock(const std::string& sfenLine);
 // lines[0] is an SFEN, the rest are move strings: start, status, one line per ply, final.
 std::vector<std::string> gameBlock(const std::vector<std::string>& lines);
 
+// perft(pos, depth) for depth >= 1, split by the first move: the canonical string of every legal
+// move in ASCII order, with the count below it. The counts add up to perft(pos, depth).
+std::vector<std::pair<std::string, uint64_t>> perftDivide(const Position& pos, int depth, int threads);
+
 struct VerifyResult {
     long positions = 0, moves = 0, aliases = 0, rejects = 0, games = 0, plies = 0, sfens = 0, perfts = 0;
     long mismatches = 0;
 };
 // Checks a file in one of the formats of golden/ against the engine. Reports mismatches to `err`.
-VerifyResult verifyGolden(std::istream& in, int maxPerftDepth, std::FILE* err);
+// Perft lines deeper than maxPerftDepth are skipped; the counts are made on `threads` threads.
+VerifyResult verifyGolden(std::istream& in, int maxPerftDepth, std::FILE* err, int threads = 1);
 
 // ---------------------------------------------------------------- random player (player.cpp)
 

@@ -39,7 +39,9 @@ taikyoku-engine golden FILE             legal moves of every SFEN line (format: 
 taikyoku-engine strings FILE            every other valid move string with its canonical string
 taikyoku-engine game FILE               replay games: an SFEN line, one move per line, blank line between games
 taikyoku-engine perft FILE DEPTH [T]    perft of the first SFEN line, with the count below every first move; T threads
-taikyoku-engine verify FILE|- [DEPTH]   compare a file of ../golden/ with the engine (perft lines up to DEPTH, default 3)
+taikyoku-engine verify FILE|- [DEPTH [T]]
+                                        compare a file of ../golden/ with the engine (perft lines up to DEPTH,
+                                        default 3, counted on T threads)
 taikyoku-engine mate FILE [--slow]      win in 1 / win in 3 of every SFEN line (--slow: also by brute force)
 taikyoku-engine bench [FILE]            speed on the initial position and on FILE's positions ("name<TAB>SFEN" or SFEN)
 taikyoku-engine genpos [options]        SFENs sampled from random games
@@ -56,6 +58,7 @@ Check against `golden/`:
 ```sh
 for f in special games sfen perft; do engine/build/taikyoku-engine verify golden/$f.txt; done
 gzip -dc golden/positions-*.txt.gz | engine/build/taikyoku-engine verify -
+engine/build/taikyoku-engine verify golden/perft.txt 4 64    # with perft 4: 20 s on 64 threads, 9 minutes on one
 ```
 
 Compare with Lean (after `lake build taikyoku`):

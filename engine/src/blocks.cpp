@@ -2,10 +2,13 @@
 #include "tools.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <istream>
+#include <map>
 #include <numeric>
 #include <sstream>
+#include <thread>
 
 namespace tk {
 
@@ -119,13 +122,54 @@ std::vector<std::string> gameBlock(const std::vector<std::string>& lines) {
     return out;
 }
 
+// ---------------------------------------------------------------- perft by first move
+
+std::vector<std::pair<std::string, uint64_t>> perftDivide(const Position& pos, int depth, int threads) {
+    MoveList legal;
+    generateLegal(pos, legal);
+    std::vector<std::pair<std::string, size_t>> order;
+    for (size_t i = 0; i < legal.size(); ++i) order.emplace_back(moveString(legal[i]), i);
+    std::sort(order.begin(), order.end());
+    std::vector<uint64_t> counts(order.size());
+    std::atomic<size_t> next{0};
+    auto worker = [&]() {
+        Position p = pos;
+        Undo u;
+        while (true) {
+            const size_t k = next.fetch_add(1);
+            if (k >= order.size()) return;
+            const Move& m = legal[order[k].second];
+            makeMove(p, m, legal.capsOf(m), u);
+            counts[k] = perft(p, depth - 1);
+            unmakeMove(p, u);
+        }
+    };
+    std::vector<std::thread> pool;
+    for (int t = 1; t < threads; ++t) pool.emplace_back(worker);
+    worker();
+    for (auto& t : pool) t.join();
+    std::vector<std::pair<std::string, uint64_t>> out;
+    for (size_t k = 0; k < order.size(); ++k) out.emplace_back(order[k].first, counts[k]);
+    return out;
+}
+
 // ---------------------------------------------------------------- checker
 
-VerifyResult verifyGolden(std::istream& in, int maxPerftDepth, std::FILE* err) {
+VerifyResult verifyGolden(std::istream& in, int maxPerftDepth, std::FILE* err, int threads) {
     VerifyResult res;
     std::string line;
     Position perftPos;
     bool havePerftPos = false;
+    // The counts of the perft position by depth and first move, made once per depth.
+    std::map<int, std::map<std::string, uint64_t>> divided;
+    auto dividedAt = [&](int depth) -> const std::map<std::string, uint64_t>& {
+        auto it = divided.find(depth);
+        if (it == divided.end()) {
+            it = divided.emplace(depth, std::map<std::string, uint64_t>()).first;
+            for (const auto& [move, n] : perftDivide(perftPos, depth, threads)) it->second[move] = n;
+        }
+        return it->second;
+    };
     auto fail = [&](const std::string& what) {
         if (++res.mismatches <= 20) std::fprintf(err, "MISMATCH %s\n", what.c_str());
     };
@@ -203,6 +247,7 @@ VerifyResult verifyGolden(std::istream& in, int maxPerftDepth, std::FILE* err) {
             if (e.empty() != accept) fail(std::string(accept ? "refused: " : "accepted: ") + line.substr(7, 60) + " " + e);
         } else if (line.rfind("sfen ", 0) == 0) {
             havePerftPos = loadSfen(line.substr(5), perftPos).empty();
+            divided.clear();
             if (!havePerftPos) fail("perft: cannot read the position");
         } else if (line.rfind("perft ", 0) == 0 || line.rfind("divide ", 0) == 0) {
             const std::vector<std::string> w = words(line);
@@ -210,20 +255,18 @@ VerifyResult verifyGolden(std::istream& in, int maxPerftDepth, std::FILE* err) {
             const int depth = std::stoi(w[1]);
             if (depth > maxPerftDepth) continue;
             ++res.perfts;
+            if (depth < 1) { fail("perft: bad depth in " + line); continue; }
+            const std::map<std::string, uint64_t>& counts = dividedAt(depth);
             if (w[0] == "perft") {
-                const uint64_t n = perft(perftPos, depth);
+                uint64_t n = 0;
+                for (const auto& [move, c] : counts) n += c;
                 if (std::to_string(n) != w[2]) fail("perft " + w[1] + ": expected " + w[2] + ", engine " + std::to_string(n));
             } else {
-                MoveList legal;
-                std::vector<Alias> aliases;
-                generateLegal(perftPos, legal, &aliases);
-                const int idx = findMove(legal, aliases, w[2]);
-                if (idx < 0 || moveString(legal[idx]) != w[2] || w.size() < 4) { fail("divide: " + w[2] + " is not a canonical move"); continue; }
-                Undo u;
-                makeMove(perftPos, legal[idx], legal.capsOf(legal[idx]), u);
-                const uint64_t n = perft(perftPos, depth - 1);
-                unmakeMove(perftPos, u);
-                if (std::to_string(n) != w[3]) fail("divide " + w[2] + ": expected " + w[3] + ", engine " + std::to_string(n));
+                // the keys are the canonical strings of the legal moves, each once
+                const auto it = counts.find(w[2]);
+                if (it == counts.end() || w.size() < 4) { fail("divide: " + w[2] + " is not a canonical move"); continue; }
+                if (std::to_string(it->second) != w[3])
+                    fail("divide " + w[1] + " " + w[2] + ": expected " + w[3] + ", engine " + std::to_string(it->second));
             }
         } else {
             fail("unknown line: " + line.substr(0, 60));

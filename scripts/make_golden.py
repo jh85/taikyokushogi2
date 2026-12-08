@@ -520,9 +520,24 @@ def main():
                 if divide[move] != c:
                     die("perft 3 below %s: Lean %d, Python %d" % (move, divide[move], c))
             verified.append(3)
-        with open(os.path.join(OUT, "perft.txt"), "w", encoding="utf-8") as f:
+        # Depth 4 is not counted here (Lean needs about 40 minutes on 64 threads for it). Its block
+        # is written by engine/scripts/check_perft4.py --all --golden, and the block that is in the
+        # file is kept, as long as it is about the same first moves.
+        perft_path = os.path.join(OUT, "perft.txt")
+        depth4 = []
+        if args.perft_depth < 4 and os.path.exists(perft_path):
+            with open(perft_path, encoding="utf-8") as f:
+                old = f.read().split("\n")
+            for i, ln in enumerate(old):
+                if ln.startswith("# Depth 4."):
+                    depth4 = [x for x in old[i:] if x.strip()]
+                    break
+            if depth4 and sorted(x.split()[2] for x in depth4 if x.startswith("divide 4 ")) != sorted(divide):
+                print("perft.txt: the depth-4 block is about other first moves and was dropped")
+                depth4 = []
+        with open(perft_path, "w", encoding="utf-8") as f:
             f.write("# Perft of the initial position, Sente to move. Format: see README.md.\n")
-            f.write("\n".join(perft_lines) + "\n")
+            f.write("\n".join(perft_lines + depth4) + "\n")
         print("perft.txt: " + ", ".join("perft %d = %d" % (d, counts[d]) for d in sorted(counts))
               + "; recounted in Python: depths %s" % verified)
 

@@ -11,9 +11,13 @@ count perft 3 of that position (`taikyoku perft FILE 3`), and compares
     its own perft 4 run (`taikyoku-engine perft START 4`, line `divide 4 MOVE N`).
 
 Usage (from the project root, after building both programs):
-    python3 engine/scripts/check_perft4.py [--threads N] [--all | MOVE ...]
+    python3 engine/scripts/check_perft4.py [--threads N] [--all [--golden FILE] | MOVE ...]
 Without moves it checks the sample below; --all checks all 282 first moves, which is the
 whole of perft 4 (Lean needs about 40 minutes on 64 threads). Exit status 0 if everything agrees.
+
+With --all --golden golden/perft.txt, and only if all 282 counts agree, the script writes the
+depth-4 block of that file: a comment, `perft 4 N` and the 282 lines `divide 4 MOVE N`.
+A block that is already there is replaced; the rest of the file is kept.
 """
 import argparse
 import concurrent.futures
@@ -44,14 +48,45 @@ DEFAULT_MOVES = [
 ]
 
 
+GOLDEN_MARK = "# Depth 4."
+
+
+def write_golden(path, start_sfen, perft4, divide):
+    """Replaces or appends the depth-4 block of golden/perft.txt."""
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    while lines and not lines[-1]:
+        lines.pop()
+    for i, line in enumerate(lines):
+        if line.startswith(GOLDEN_MARK):
+            lines = lines[:i]
+            break
+    assert "sfen " + start_sfen in lines, "the file is not about the initial position"
+    assert not any(l.startswith(("perft 4 ", "divide 4 ")) for l in lines)
+    # the same moves in the same order as the lines of depth 3
+    order = [l.split()[2] for l in lines if l.startswith("divide 3 ")]
+    assert order == sorted(divide) and sum(divide.values()) == perft4
+    lines += [
+        GOLDEN_MARK + " Counted by the C++ engine (`taikyoku-engine perft`) and by the Lean executable",
+        "# (`taikyoku perft`, depth 3, of the position after each of the 282 first moves). All 282 counts",
+        "# agree. Not recounted in Python. Written by engine/scripts/check_perft4.py --all --golden.",
+        "perft 4 %d" % perft4,
+    ] + ["divide 4 %s %d" % (m, divide[m]) for m in order]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("moves", nargs="*")
     ap.add_argument("--all", action="store_true", help="check all 282 first moves")
+    ap.add_argument("--golden", metavar="FILE", help="with --all: write the depth-4 block of golden/perft.txt")
     ap.add_argument("--threads", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--lean", default=os.path.join(ROOT, ".lake", "build", "bin", "taikyoku"))
     ap.add_argument("--engine", default=os.path.join(ROOT, "engine", "build", "taikyoku-engine"))
     args = ap.parse_args()
+    if args.golden and not args.all:
+        ap.error("--golden needs --all")
     notes = dict(DEFAULT_MOVES)
     moves = args.moves or [m for m, _ in DEFAULT_MOVES]
 
@@ -121,6 +156,9 @@ def main():
               "the first start to the last end. Disagreements: %d."
               % ("{:,}".format(perft4), engine_seconds, args.threads, len(moves), "{:,}".format(total),
                  100.0 * total / perft4, lean_total, time.time() - lean_start, bad))
+        if args.golden and not bad:
+            write_golden(args.golden, start_sfen, perft4, divide)
+            print("Wrote the depth-4 block of %s." % args.golden)
         return 1 if bad else 0
 
 
