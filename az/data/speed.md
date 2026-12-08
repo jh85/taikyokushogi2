@@ -1,0 +1,47 @@
+# Speed with the real request format
+
+NVIDIA GeForce RTX 3090, torch 2.15.0+cu132, one GPU. Positions: 2048 from `az/data/samples/baseline_test.bin` (games of the baseline player), 805 legal moves on average.
+
+## 1. The encoder
+
+| | |
+| --- | --- |
+| one position on one thread, copy to numpy included | 513 µs |
+| legal moves per position | 822 |
+| emptied squares per position, all moves together | 270 |
+| request: board, planes, global features | 2.6 KB + 18.1 KB + 0.1 KB |
+| request: moves (8 bytes each) and emptied squares (4 bytes each) | 7.7 KB |
+| reply: one fp16 logit per move, three value logits | 1.7 KB |
+
+## 2. The network: evaluations per second
+
+Whole network (stem, trunk, value and short-horizon heads, move scorer with move features), random weights,
+inference in fp16 with `channels_last`, batch 256 of the positions above. Compiled: `torch.compile` of the trunk.
+
+| network | parameters | eager | compiled trunk | eager, without the move scorer | peak memory |
+| --- | --- | --- | --- | --- | --- |
+| R, size S | 1.1 M | 6820 | 10696 | 8004 | 0.6 GiB |
+| H, size S, offset bias | 1.2 M | 4041 | 5473 | 4416 | 0.8 GiB |
+| H, size S, position embedding | 1.5 M | 4735 | 7030 | 5261 | 1.0 GiB |
+| T, 128 x 6 | 1.7 M | 3174 | 3997 | 3398 | 1.4 GiB |
+| H, size M, offset bias | 3.3 M | 1945 | 2617 | 2049 | 1.3 GiB |
+| H, size L, offset bias | 7.3 M | 1206 | 1665 | 1251 | 1.7 GiB |
+| R, size L | 6.7 M | 1775 | 2612 | 1876 | 1.3 GiB |
+
+## 3. The path of a request
+
+Encode on C++ threads, convert and copy to the GPU, evaluate (H, size S, offset bias), copy the policy and value
+logits back to the CPU. One Python thread drives it; batches of 256.
+
+| encoder threads | positions per second, whole path | encode | to the GPU | network and reply |
+| --- | --- | --- | --- | --- |
+| 8 | 2786 | 26 ms | 3 ms | 63 ms |
+| 16 | 2965 | 20 ms | 3 ms | 63 ms |
+| 32 | 3058 | 18 ms | 3 ms | 63 ms |
+
+The times are per batch of 256. "To the GPU" includes building the labels of the training code, which a server would not do.
+
+## 4. A loopback socket
+
+A frame of 256 requests is 7.3 MB, its reply 0.42 MB. One round trip over TCP on 127.0.0.1 takes 1.9 ms:
+133746 positions per second through one connection, before any work is done on the frame.
