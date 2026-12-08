@@ -5,3 +5,7 @@ avoid_shortest.txt: game 25502, seed 168336163068797562, 7 plies, royals_capture
 avoid_median.txt: game 119991, seed 7784491865733835293, 1052 plies, royals_captured
 avoid_longest.txt: game 198984, seed 7152301203593350649, 50000 plies, move_limit
 avoid_longest-ended.txt: game 98231, seed 5417376125332610038, 49102 plies, repetition_draw
+adjudicated_shortest.txt: game 25502, seed 168336163068797562, 7 plies, royals_captured
+adjudicated_median.txt: game 119991, seed 7784491865733835293, 1052 plies, royals_captured
+adjudicated_longest.txt: game 197224, seed 15431208201891078796, 10000 plies, move_limit
+adjudicated_longest-ended.txt: game 134661, seed 8246703605883644244, 9966 plies, bare_royals_adjudicated
