@@ -77,8 +77,12 @@ writes `engine/data/games_plain.csv` and `engine/data/games_avoid.csv` (one line
 `engine/data/records/` (move records of the shortest, median and longest games).
 
 `selfplay` options: `--games N`, `--first K` (number of the first game), `--seed S`, `--threads T`,
-`--limit L` (move limit in plies, default 50000), `--avoid` (the optional flag: avoid moves after
+`--limit L` (move limit in plies, default 10000), `--avoid` (the optional flag: avoid moves after
 which the opponent has a win in 1), `--no-mate` (plain random moves, no mate checker), `--csv FILE`.
+
+The move limit of the engine is 10,000 plies (`kDefaultMoveLimit`); `selfplay` and `replay` use it
+unless `--limit` is given. The experiment script passes its own limit, 50,000 by default, which is
+what the published runs used. `game` replays a given record without a limit.
 
 A game is determined by its game seed, the limit and the flags. The game seed of game number
 `k` is `splitmix64(S * 0x9E3779B97F4A7C15 + k)`; it is the `seed` column of the CSV and the

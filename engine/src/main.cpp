@@ -8,7 +8,7 @@
 //   taikyoku-engine mate FILE [--slow]     win in 1 / win in 3 of every SFEN line
 //   taikyoku-engine bench [FILE]           speed of move generation and perft (initial position, and FILE's SFENs)
 //   taikyoku-engine genpos ...             SFENs sampled from random games
-//   taikyoku-engine selfplay ...           the game-length experiment (CSV)
+//   taikyoku-engine selfplay ...           the game-length experiment (CSV); move limit 10,000 plies unless --limit
 //   taikyoku-engine replay SEED ...        one game of the experiment with all its moves
 //
 // The first four print exactly what the Lean executable `taikyoku` prints for the same command.
@@ -231,7 +231,7 @@ int cmdGenpos(int argc, char** argv) {
 int cmdReplay(int argc, char** argv) {
     if (argc < 1) return 2;
     const uint64_t gameSeed = std::strtoull(argv[0], nullptr, 10);
-    int limit = 50000;
+    int limit = kDefaultMoveLimit;
     PlayerOptions opt;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];

@@ -97,7 +97,8 @@ engine/scripts/run_extras.sh 10000 20261207
 The first command writes `games_plain.csv` and `games_avoid.csv`, the summary and the move
 records (about two hours on 64 threads); the second writes `games_avoid_limit_1000000.csv` and
 `games_nomate.csv`. Every column except `seconds` comes out the same. One game can be replayed
-from the `seed` column of its line: `engine/build/taikyoku-engine replay SEED [--avoid]`.
+from the `seed` and `limit` columns of its line:
+`engine/build/taikyoku-engine replay SEED --limit LIMIT [--avoid]`.
 
 ## License
 

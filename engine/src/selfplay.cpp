@@ -18,7 +18,7 @@ int selfplayMain(int argc, char** argv) {
     long first = 0;
     uint64_t seed = 1;
     int threads = int(std::thread::hardware_concurrency());
-    int limit = 50000;
+    int limit = kDefaultMoveLimit;
     PlayerOptions opt;
     std::string csvPath;
     for (int i = 0; i < argc; ++i) {

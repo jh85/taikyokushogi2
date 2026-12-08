@@ -239,6 +239,11 @@ private:
     mutable uint64_t comparisons_ = 0;
 };
 
+// The rule-level move limit in plies: the default wherever the engine plays a game by itself
+// (self-play, replay of a seed). A game that reaches it ends without a winner. The replay of a
+// given move record (`game`) has no limit, like the Lean model.
+constexpr int kDefaultMoveLimit = 10000;
+
 // ---------------------------------------------------------------- mate search (mate.cpp)
 
 // Index of the first legal move that captures all of the opponent's royals, or -1.
