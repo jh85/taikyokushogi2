@@ -851,6 +851,60 @@ static void testBareRoyalsAdjudication() {
     CHECK(!g.adjudicated && g.status.over && g.status.reason == EndReason::RoyalsCaptured && g.plies == 1);
 }
 
+// Decision R8: a game stopped by the move limit is recorded as "move_limit" with winner "none",
+// and training gets a draw for it.
+static void testTrainingValue() {
+    PlayerOptions avoid;
+    avoid.avoidLoss = true;
+    GameOptions gopt;
+    gopt.limit = 120;
+    // Two Kings far apart, with the flag: nobody moves into a capture, the game reaches the limit.
+    gopt.startSfen = toSfen(build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}}), 1);
+    GameRecord g = playGame(5, gopt, avoid, false);
+    CHECK(g.hitLimit && !g.status.over && g.plies == 120);
+    CHECK_EQ(std::string(endReasonName(g)), std::string("move_limit"));
+    CHECK_EQ(std::string(winnerName(g)), std::string("none"));
+    CHECK_EQ(trainingValue(g), 0);
+    CHECK_EQ(trainingValue(g, SENTE), 0);
+    CHECK_EQ(trainingValue(g, GOTE), 0);
+    // The adjudication is a draw in the record and in training.
+    gopt.adjudicateBareRoyals = true;
+    g = playGame(5, gopt, avoid, false);
+    CHECK(g.adjudicated);
+    CHECK_EQ(std::string(winnerName(g)), std::string("draw"));
+    CHECK_EQ(trainingValue(g), 0);
+    gopt.adjudicateBareRoyals = false;
+    // A decided game: the side to move captures the King next to its own.
+    gopt.startSfen = toSfen(build(SENTE, {{"19jj", "KI"}, {"18ii", "ki"}}), 1);
+    g = playGame(5, gopt, PlayerOptions(), false);
+    CHECK(g.status.over && g.status.winner == SENTE && !g.hitLimit);
+    CHECK_EQ(std::string(winnerName(g)), std::string("sente"));
+    CHECK_EQ(trainingValue(g), 1);
+    CHECK_EQ(trainingValue(g, SENTE), 1);
+    CHECK_EQ(trainingValue(g, GOTE), -1);
+    gopt.startSfen = toSfen(build(GOTE, {{"19jj", "KI"}, {"18ii", "ki"}}), 1);
+    g = playGame(5, gopt, PlayerOptions(), false);
+    CHECK(g.status.over && g.status.winner == GOTE);
+    CHECK_EQ(trainingValue(g), -1);
+    CHECK_EQ(trainingValue(g, GOTE), 1);
+    // The other ends of the rules, on records made by hand.
+    GameRecord r;
+    r.status.over = true;
+    r.status.reason = EndReason::RepetitionDraw;
+    CHECK_EQ(trainingValue(r), 0);
+    r.status.reason = EndReason::MutualPerpetualDraw;
+    CHECK_EQ(trainingValue(r), 0);
+    r.status.reason = EndReason::PerpetualCheck;
+    r.status.winner = GOTE;
+    CHECK_EQ(trainingValue(r), -1);
+    r.status.reason = EndReason::NoLegalMove;
+    r.status.winner = SENTE;
+    CHECK_EQ(trainingValue(r), 1);
+    // The limit comes after the rules: a game the rules end on the last ply keeps its result (R4).
+    r.hitLimit = false;
+    CHECK_EQ(std::string(winnerName(r)), std::string("sente"));
+}
+
 int main() {
     initTables();
     testTables();
@@ -864,6 +918,7 @@ int main() {
     testRandomGames();
     testPlayer();
     testBareRoyalsAdjudication();
+    testTrainingValue();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

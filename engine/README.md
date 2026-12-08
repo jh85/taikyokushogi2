@@ -91,6 +91,10 @@ fourfold repetition. `engine/scripts/run_adjudication.sh` runs the flag variant 
 with this option at a limit of 10,000 plies and compares it with the run without it
 (`engine/data/summary_adjudicated.md`).
 
+A game stopped by the move limit is recorded with end reason `move_limit` and winner `none`.
+For training it is a draw: `trainingValue(record)` in `src/tools.h` returns +1, -1 or 0 for
+Sente, and 0 for such a game. The records keep the two apart.
+
 The move limit of the engine is 10,000 plies (`kDefaultMoveLimit`); `selfplay` and `replay` use it
 unless `--limit` is given. The experiment script passes its own limit, 50,000 by default, which is
 what the published runs used. `game` replays a given record without a limit.

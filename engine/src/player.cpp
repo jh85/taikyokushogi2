@@ -110,4 +110,9 @@ const char* winnerName(const GameRecord& g) {
     return g.status.winner == SENTE ? "sente" : g.status.winner == GOTE ? "gote" : "draw";
 }
 
+int trainingValue(const GameRecord& g) {
+    if (g.adjudicated || g.hitLimit) return 0;   // the move limit counts as a draw in training (R8)
+    return g.status.winner == SENTE ? 1 : g.status.winner == GOTE ? -1 : 0;
+}
+
 }  // namespace tk

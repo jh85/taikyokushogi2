@@ -64,8 +64,19 @@ struct GameRecord {
 // One game, both sides played by chooseMove. The rules are applied first (royals captured,
 // repetition, no legal move), then the adjudication if it is on, then the move limit.
 GameRecord playGame(uint64_t seed, const GameOptions& gopt, const PlayerOptions& opt, bool recordMoves);
+// What the records say (CSV, replay): the end reason, and the winner as "sente", "gote", "draw"
+// or, for a game stopped by the move limit, "none". The limit is not a rule, so the records keep
+// it apart from the draws.
 const char* endReasonName(const GameRecord& g);
 const char* winnerName(const GameRecord& g);
+
+// What training gets: the value of the finished game for Sente, +1 (Sente won), -1 (Gote won)
+// or 0 (draw). A game stopped by the move limit counts as a draw here (decision R8), and so does
+// a game ended by GameOptions::adjudicateBareRoyals. The record still tells them apart:
+// endReasonName is "move_limit" and winnerName is "none" for the first.
+int trainingValue(const GameRecord& g);
+// The same for the side given.
+inline int trainingValue(const GameRecord& g, Side side) { return side == SENTE ? trainingValue(g) : -trainingValue(g); }
 
 int selfplayMain(int argc, char** argv);   // the experiment (selfplay.cpp)
 
