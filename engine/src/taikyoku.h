@@ -197,6 +197,38 @@ void generateDefences(const Position& pos, Side side, std::vector<Defence>& out)
 // The same by definition: the square is given to an enemy Pawn and the moves are generated. For tests.
 void generateDefencesSlow(const Position& pos, Side side, std::vector<Defence>& out);
 
+// The royals of `victim` that the other side could capture with one move, each royal by itself (the
+// rules ask for all royals at once: canCaptureAllRoyals). Returns their number; with `out`, their
+// squares in board order (room for pos.royals[victim]). Does not depend on the side to move.
+int attackedRoyals(const Position& pos, Side victim, Sq* out = nullptr);
+// The same through full move generation. For tests.
+int attackedRoyalsSlow(const Position& pos, Side victim, Sq* out = nullptr);
+
+// The same question about many positions that differ from one base position only by moves of
+// `victim`: the pieces of the other side that may reach a royal's square at all are listed once.
+class RoyalWatch {
+public:
+    RoyalWatch() = default;
+    RoyalWatch(const Position& base, Side victim) { reset(base, victim); }
+    void reset(const Position& base, Side victim);
+    int royals() const { return int(squares_.size()); }        // of `victim` in the base position
+    Sq square(int i) const { return squares_[size_t(i)]; }     // in board order
+    bool attacked(int i) const { return attacked_[size_t(i)]; }
+    int attackedNow() const { return attackedNow_; }
+    // `pos` must be the base position after any number of moves of `victim` and none of the other
+    // side. Returns attackedRoyals(pos, victim, out).
+    int attackedIn(const Position& pos, Sq* out = nullptr) const;
+
+private:
+    Side victim_ = SENTE;
+    int attackedNow_ = 0;
+    std::vector<Sq> squares_;
+    std::vector<uint8_t> attacked_;
+    std::vector<uint32_t> begin_;      // candidates of royal i: cand_[begin_[i] .. begin_[i + 1])
+    std::vector<Sq> cand_;
+    int16_t slot_[NSQ];                // index of the royal that stood on a square in the base position, or -1
+};
+
 // Finds the move a string denotes (any valid string). Returns its index in `legal`, or -1.
 int findMove(const MoveList& legal, const std::vector<Alias>& aliases, std::string_view text);
 

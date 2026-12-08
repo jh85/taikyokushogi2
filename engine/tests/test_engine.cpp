@@ -1174,6 +1174,81 @@ static void testDefences() {
                 double(pairs) / double(lists), withJump);
 }
 
+static std::vector<Sq> attackedList(int n, const Sq* sq) { return std::vector<Sq>(sq, sq + n); }
+
+// One royal at a time: the direct test, the test through move generation, and RoyalWatch after
+// every legal move.
+static void testAttackedRoyals() {
+    long positions = 0, attackedCount = 0, afterMoves = 0, newSquare = 0, capturedCandidate = 0, afterAttacked = 0;
+    forTestPositions(4003, 400, 6, [&](Position& pos) {
+        std::vector<Sq> a(NSQ), b(NSQ);
+        for (int side = 0; side < 2; ++side) {
+            const int na = attackedRoyals(pos, Side(side), a.data());
+            const int nb = attackedRoyalsSlow(pos, Side(side), b.data());
+            CHECK_EQ(na, nb);
+            CHECK(attackedList(na, a.data()) == attackedList(nb, b.data()));
+            CHECK_EQ(attackedRoyals(pos, Side(side)), na);
+            attackedCount += na;
+            // all royals at once is not weaker than each by itself when there is one royal
+            if (pos.royals[side] == 1) CHECK_EQ(na == 1, canCaptureAllRoyals(pos, other(Side(side))));
+            if (canCaptureAllRoyals(pos, other(Side(side)))) CHECK_EQ(na, pos.royals[side]);
+        }
+        const Side us = pos.stm;
+        RoyalWatch watch(pos, us);
+        CHECK_EQ(watch.royals(), pos.royals[us]);
+        CHECK_EQ(watch.attackedNow(), attackedRoyals(pos, us, a.data()));
+        int listed = 0;
+        for (int i = 0; i < watch.royals(); ++i) {
+            CHECK(g_info[pos.board[watch.square(i)]].royal && sideOf(pos.board[watch.square(i)]) == us);
+            if (watch.attacked(i)) CHECK_EQ(a[size_t(listed++)], watch.square(i));
+        }
+        CHECK_EQ(listed, watch.attackedNow());
+        CHECK_EQ(watch.attackedIn(pos), watch.attackedNow());
+        MoveList legal;
+        generateLegal(pos, legal);
+        const Position before = pos;
+        Undo u;
+        const size_t step = legal.size() > 600 ? 3 : 1;
+        for (size_t i = 0; i < legal.size(); i += step) {
+            const Move& m = legal[i];
+            const bool royalMoves = g_info[pos.board[m.from]].royal && m.to != m.from;
+            makeMove(pos, m, legal.capsOf(m), u);
+            if (pos.royals[us] > 0) {
+                const int nw = watch.attackedIn(pos, a.data());
+                const int nf = attackedRoyals(pos, us, b.data());
+                CHECK_EQ(nw, nf);
+                CHECK(attackedList(nw, a.data()) == attackedList(nf, b.data()));
+                if (i % 16 == 0) {
+                    const int ns = attackedRoyalsSlow(pos, us, b.data());
+                    CHECK_EQ(nw, ns);
+                    CHECK(attackedList(nw, a.data()) == attackedList(ns, b.data()));
+                }
+                afterAttacked += nw;
+                ++afterMoves;
+                if (royalMoves || pos.royals[us] != before.royals[us]) ++newSquare;
+                if (m.ncap) ++capturedCandidate;
+            }
+            unmakeMove(pos, u);
+        }
+        CHECK(samePosition(pos, before));
+        ++positions;
+    });
+    // a watch can be used again
+    {
+        const Position one = build(SENTE, {{"19jj", "KI"}, {"19a", "ki"}, {"19b", "ro"}, {"5e", "CP"}});
+        RoyalWatch watch(one, SENTE);
+        CHECK_EQ(watch.royals(), 2);
+        CHECK_EQ(watch.attackedNow(), 1);   // the Rook on 19b sees the King down the open file
+        watch.reset(one, GOTE);
+        CHECK_EQ(watch.royals(), 1);
+        CHECK_EQ(watch.attackedNow(), 0);
+    }
+    CHECK(positions > 400 && attackedCount > 100 && afterMoves > 50000 && newSquare > 1000 && capturedCandidate > 1000 &&
+          afterAttacked > 1000);
+    std::printf("attacked royals: %ld positions, %ld positions after a move (%ld with a royal on a new square)\n", positions,
+                afterMoves, newSquare);
+}
+
 // Game::seen against a plain list of the positions since the last capture or promotion.
 struct SeenReference {
     std::vector<std::string> keys;   // positions, the present one last
@@ -1356,6 +1431,7 @@ int main() {
     testBareRoyalTableBasics();
     testGenerateLegalFor();
     testDefences();
+    testAttackedRoyals();
     testSeen();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

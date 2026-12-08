@@ -154,6 +154,29 @@ mean_legal_moves, pieces_sente, pieces_gote, seconds, adjudicate_bare_royals`. `
 `no_legal_move`, `bare_royals_adjudicated`, `move_limit`; `winner` is `sente`, `gote`, `draw` or `none` (limit reached). `win_in_1` and
 `win_in_3` count the moves the mate checker chose in that game.
 
+## Additions for search and encoding
+
+Four interfaces for the AlphaZero agent (`../docs/az_design_v0.2.md`, Phase 0, step 0). They are
+new functions and one compile-time option of the generator. `generateLegal` and everything the
+programs print are what they were: the outputs of all commands and the comparison with Lean
+are byte-identical to those of the engine before the additions.
+
+| interface | what it gives |
+| --- | --- |
+| `generateLegalFor(pos, side, out, aliases)` | the legal move list of either side, as if it were to move. For the side to move it is `generateLegal` |
+| `generateDefences(pos, side, out)` | every pair (`from`, `to`) of pieces of `side` such that `from` could capture on `to` if an enemy Pawn stood there, with the number of pieces a range capture would take on the way |
+| `Game::seen(position)` | read-only: how often a position has occurred among the positions of the game that can still occur again, and whether each side gave check with every ply since the oldest of them. A search adds its own path |
+| `attackedRoyals(pos, victim, out)`, `RoyalWatch` | the royals of a side that can be captured, one at a time. `RoyalWatch` lists the possible attackers of each royal once and answers the question for the position after any move of that side |
+
+`generateDefences` comes from the generator itself: a sink (the consumer of `genPiece`) that
+has a member `friendly(from, to, jumped)` is told every square on which the piece is stopped by
+a piece of its own side. Sinks without that member compile to the code they compiled to before.
+What "defends" means, and what it does not promise, is written at `Defence` in `src/taikyoku.h`.
+
+Each has a reference by definition in the unit tests: the move list of the position with the
+side to move changed; the moves after the square is given to an enemy Pawn; a plain list of
+the positions of the game; the captures in the full move lists.
+
 ## Source
 
 | file | content |
@@ -164,7 +187,8 @@ mean_legal_moves, pieces_sente, pieces_gote, seconds, adjudicate_bare_royals`. `
 | `src/position.cpp` | position, Zobrist hash, make/unmake, SFEN reader and writer, move strings |
 | `src/movegen_impl.h` | the generator of one piece's moves, as a template over the consumer of the moves |
 | `src/movegen.cpp` | legal moves with the grouping of section 7.5, canonical strings, check test, perft |
-| `src/game.cpp` | end of the game: royals captured, fourfold repetition, no legal move |
+| `src/attacks.cpp` | defences, royals that can be captured one at a time, `RoyalWatch` |
+| `src/game.cpp` | end of the game: royals captured, fourfold repetition, no legal move; the repetition query |
 | `src/mate.cpp` | win in 1, win in 3 (and a brute-force version for the tests) |
 | `src/player.cpp` | the random player, one self-play game |
 | `src/selfplay.cpp` | the multi-threaded experiment |
