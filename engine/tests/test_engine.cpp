@@ -1028,6 +1028,81 @@ static void testBareRoyalTableBasics() {
     CHECK_EQ(T::valueOf(3), 3);
 }
 
+// ---------------------------------------------------------------- additions for search and encoding
+
+static bool sameMoves(const MoveList& a, const MoveList& b) {
+    if (a.size() != b.size() || a.caps != b.caps) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        const Move& x = a[i];
+        const Move& y = b[i];
+        if (x.from != y.from || x.to != y.to || x.nLand != y.nLand || x.promote != y.promote || x.ncap != y.ncap ||
+            x.cap != y.cap || moveString(x) != moveString(y))
+            return false;
+    }
+    return true;
+}
+
+static bool sameAliases(const std::vector<Alias>& a, const std::vector<Alias>& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i)
+        if (a[i].canonical != b[i].canonical || moveString(a[i].move) != moveString(b[i].move)) return false;
+    return true;
+}
+
+// A few hundred positions: random placements of every density, and positions of random games.
+template <class F>
+static void forTestPositions(uint64_t seed, int placements, int games, F&& f) {
+    Rng rng(seed);
+    for (int i = 0; i < placements; ++i) {
+        const int area = i % 4 == 0 ? N : 6 + int(rng.below(12));
+        const int count = 5 + int(rng.below(i % 4 == 0 ? 300 : 50));
+        Position pos = randomPosition(rng, std::min(count, area * area / 2), area);   // leave free squares
+        f(pos);
+    }
+    for (int g = 0; g < games; ++g) {
+        Position start;
+        loadSfen(kStartSfen, start);
+        Game game(start);
+        PlayerOptions opt;
+        opt.mate = false;
+        opt.captureBias = g % 2 ? 0.5 : 0.0;
+        MoveList legal;
+        for (int ply = 0; ply < 1200; ++ply) {
+            generateLegal(game.pos, legal);
+            if (game.status(legal.size() ? 1 : 0).over) break;
+            if (ply % 150 == 0) {
+                Position pos = game.pos;
+                f(pos);
+            }
+            const int i = chooseMove(game, legal, rng, opt);
+            game.play(legal[i], legal.capsOf(legal[i]));
+        }
+    }
+}
+
+// generateLegalFor(pos, side) is generateLegal of the position with `side` to move.
+static void testGenerateLegalFor() {
+    long checked = 0, moves = 0;
+    forTestPositions(4001, 300, 4, [&](Position& pos) {
+        MoveList a, b;
+        std::vector<Alias> aa, ab;
+        for (int side = 0; side < 2; ++side) {
+            Position copy = pos;
+            copy.stm = Side(side);
+            copy.hash = copy.computeHash();
+            generateLegal(copy, a, &aa);
+            generateLegalFor(pos, Side(side), b, &ab);
+            CHECK(sameMoves(a, b));
+            CHECK(sameAliases(aa, ab));
+            generateLegalFor(pos, Side(side), b);   // without aliases: the same moves
+            CHECK(sameMoves(a, b));
+            moves += long(a.size());
+        }
+        ++checked;
+    });
+    CHECK(checked > 300 && moves > 100000);
+}
+
 int main() {
     initTables();
     testTables();
@@ -1043,6 +1118,7 @@ int main() {
     testBareRoyalsAdjudication();
     testTrainingValue();
     testBareRoyalTableBasics();
+    testGenerateLegalFor();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

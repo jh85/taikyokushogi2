@@ -197,14 +197,15 @@ bool hasAnyMove(const Position& pos) {
     return false;
 }
 
-void generateLegal(const Position& pos, MoveList& out, std::vector<Alias>* aliases) {
+// The legal moves of `side` in `pos`, as if it were to move.
+static void generateLegalOf(const Position& pos, Side side, MoveList& out, std::vector<Alias>* aliases) {
     out.clear();
     if (aliases) aliases->clear();
     if (pos.gameOver()) return;
     Scratch& sc = t_scratch;
     bool anyMulti = false;
     for (int y = 0; y < N; ++y) {
-        uint64_t bits = pos.occ[pos.stm][y];
+        uint64_t bits = pos.occ[side][y];
         while (bits) {
             const int x = std::countr_zero(bits);
             bits &= bits - 1;
@@ -266,6 +267,14 @@ void generateLegal(const Position& pos, MoveList& out, std::vector<Alias>* alias
             }
         }
     }
+}
+
+void generateLegal(const Position& pos, MoveList& out, std::vector<Alias>* aliases) {
+    generateLegalOf(pos, pos.stm, out, aliases);
+}
+
+void generateLegalFor(const Position& pos, Side side, MoveList& out, std::vector<Alias>* aliases) {
+    generateLegalOf(pos, side, out, aliases);
 }
 
 // Direction index of a step (sx, sy) with components in {-1, 0, 1}; -1 for (0, 0).

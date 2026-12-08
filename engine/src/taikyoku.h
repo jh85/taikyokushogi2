@@ -161,6 +161,9 @@ void unmakeMove(Position& pos, const Undo& u);
 // Empty if the game is over (a side has no royal; decision G7). The order depends only on the position.
 // With `aliases`, also every other valid string and the move it denotes.
 void generateLegal(const Position& pos, MoveList& out, std::vector<Alias>* aliases = nullptr);
+// The same list for `side`, as if it were to move: generateLegal(pos, ...) is generateLegalFor(pos, pos.stm, ...).
+// For the other side it is what generateLegal gives in the position with only the side to move changed.
+void generateLegalFor(const Position& pos, Side side, MoveList& out, std::vector<Alias>* aliases = nullptr);
 // Every valid move of the piece on `s`, route variants and promotion variants included.
 void generatePieceMoves(const Position& pos, Sq s, MoveList& out);
 // True if the side to move has at least one move (it does not look at royals).
