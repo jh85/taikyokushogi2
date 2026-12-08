@@ -1,0 +1,407 @@
+# In-situ mobility: 102707 positions from 2000 games of the player "random" (seed 20261208, every 20 plies).
+# dest: squares other than its own that the piece can move to; empty: the same on an empty board, over all squares.
+token	kind	promoted	royal	samples	dest_mean	empty_mean
+KI	King	0	1	204717	2.4831	15.0154
+CP	Crown prince	0	1	204981	1.4474	7.6698
+GG	Great general	0	0	131317	97.8078	116.0185
+GO	Gold general	0	0	384437	1.2054	5.7793
+RO	Rook	0	0	289419	3.7022	70.0000
+RI	Right general	0	0	190475	1.3229	7.6698
+LE	Left general	0	0	188012	1.4154	7.6698
+RS	Rear standard	0	0	356105	4.1526	77.3488
+CT	Center standard	0	0	259598	6.4406	80.7099
+FK	Free king	0	0	339267	6.0301	116.0185
+FU	Free dream-eater	0	0	333964	5.6266	90.1852
+WD	Wooden dove	0	0	170248	7.3424	53.6852
+CD	Ceramic dove	0	0	177364	4.4322	53.6852
+ED	Earth dragon	0	0	359342	1.0332	27.7886
+RA	Rain dragon	0	0	306144	3.7156	78.3719
+FN	Free demon	0	0	351560	3.9746	90.1852
+UH	Running horse	0	0	343327	2.4386	43.2654
+BC	Beast cadet	0	0	362102	2.2669	13.0988
+BO	Beast officer	0	0	269759	3.3324	17.3765
+TE	Tengu	0	0	330878	35.8667	647.0000
+RM	Right mountain eagle	0	0	159164	5.9756	106.3511
+SE	Soaring eagle	0	0	72294	35.2268	116.0185
+LM	Left mountain eagle	0	0	158511	6.0431	106.3511
+FI	Fire demon	0	0	349295	4.8521	84.8519
+WL	Whale	0	0	369811	1.3382	58.0093
+RR	Running rabbit	0	0	305383	3.9574	43.3719
+TF	Treacherous fox	0	0	152752	14.5694	81.0185
+WT	White tiger	0	0	186660	2.0352	50.3380
+TS	Turtle-snake	0	0	187265	1.7015	28.7886
+LA	Lance	0	0	390572	0.2381	17.5000
+WH	White horse	0	0	311982	2.4541	58.0093
+RC	Reverse chariot	0	0	377662	0.5023	35.0000
+FA	Fragrant elephant	0	0	182044	1.8608	15.0154
+WE	White elephant	0	0	182332	1.7723	15.0154
+TD	Turtle dove	0	0	352199	1.9599	11.3349
+GV	Great dove	0	0	294663	5.1932	57.3519
+YS	Flying swallow	0	0	211547	5.9660	23.9815
+FW	Fowl officer	0	0	328608	4.2491	16.4599
+GD	Great dragon	0	0	204317	10.7560	51.6852
+FM	Forest demon	0	0	305728	4.5237	49.0093
+MS	Mountain stag	0	0	317439	2.5681	13.8827
+GS	Great stag	0	0	236494	8.8078	75.4583
+RP	Running pup	0	0	312646	1.9164	36.9444
+US	Running serpent	0	0	310485	1.7856	36.9444
+SN	Side serpent	0	0	315903	1.7376	38.8056
+UT	Running tiger	0	0	300474	2.3851	38.8333
+RB	Running bear	0	0	292836	2.8120	38.8333
+SD	She-devil	0	0	154118	1.7354	8.5293
+BD	Buddhist devil	0	0	149169	2.5559	8.2716
+GU	Guardian of the Gods	0	0	153070	1.9069	11.3333
+WR	Wrestler	0	0	153221	2.2452	10.7099
+SI	Silver general	0	0	313808	1.7092	4.7531
+VM	Vertical mover	0	0	272003	3.5392	36.9444
+DE	Drunk elephant	0	0	157231	2.3495	6.6975
+NK	Neighboring king	0	0	161280	2.3561	6.6975
+FT	Front standard	0	0	86556	14.6339	80.7099
+GC	Gold chariot	0	0	332119	1.2940	42.6142
+SG	Side dragon	0	0	349561	1.6726	52.5000
+UG	Running stag	0	0	323129	3.1489	59.9259
+RW	Running wolf	0	0	305557	4.7585	58.9815
+BG	Bishop general	0	0	42053	33.0924	46.0185
+RG	Rook general	0	0	52373	39.8668	70.0000
+RT	Right tiger	0	0	129030	3.4730	42.3997
+LT	Left tiger	0	0	131906	3.3897	42.3997
+RN	Right dragon	0	0	136899	2.5393	42.4259
+BL	Blue dragon	0	0	146505	3.5054	50.3380
+LN	Left dragon	0	0	135402	2.4746	42.4259
+VR	Vermillion sparrow	0	0	146247	3.2477	28.7886
+WN	Wind dragon	0	0	263609	4.1825	70.4591
+FP	Free pup	0	0	246942	4.9043	63.7330
+RU	Rushing bird	0	0	265559	2.1383	7.6420
+OK	Old kite	0	0	261714	2.3639	9.2932
+PE	Peacock	0	0	185579	11.2555	423.5864
+WG	Water dragon	0	0	239493	7.7794	80.6096
+PM	Phoenix master	0	0	108471	19.5766	86.6852
+FG	Fire dragon	0	0	230341	9.7965	80.6096
+KM	Kirin master	0	0	99899	23.1159	86.6852
+CO	Copper general	0	0	260533	2.2573	3.8349
+SM	Side mover	0	0	198716	2.0888	36.9444
+SC	Silver chariot	0	0	358248	1.2653	40.5648
+VB	Vertical bear	0	0	284175	0.9979	22.3056
+KN	Knight	0	0	325357	0.5954	1.8364
+SS	Side soldier	0	0	311334	2.2945	37.8889
+PI	Pig general	0	0	310008	1.8158	8.8519
+CK	Chicken general	0	0	294150	1.6670	5.6127
+PU	Pup general	0	0	7704	0.2473	5.6127
+HO	Horse general	0	0	271272	2.6259	5.6960
+OX	Ox general	0	0	269834	2.0377	5.6960
+DB	Side boar	0	0	267821	3.4090	40.7253
+SR	Silver rabbit	0	0	268014	1.9470	26.6836
+GL	Gold stag	0	0	246859	3.5430	26.6836
+LI	Lion	0	0	252426	8.5515	22.3611
+FC	Fowl cadet	0	0	252480	5.5462	19.2099
+ID	Fierce dragon	0	0	70959	36.4105	53.6852
+WM	Woodland demon	0	0	190528	13.3936	65.5170
+VG	Vice general	0	0	34634	35.4997	49.7963
+SH	Stone chariot	0	0	354612	1.3098	40.7238
+CE	Cloud eagle	0	0	330030	2.3776	42.2994
+BI	Bishop	0	0	222069	2.9391	46.0185
+DH	Dragon horse	0	0	156119	12.3029	49.9074
+DK	Dragon king	0	0	113040	13.8152	73.7809
+SW	Side wolf	0	0	267112	3.2909	36.8904
+YC	Flying cat	0	0	35734	2.4266	7.2932
+MH	Mountain hawk	0	0	22521	7.8017	96.6836
+HF	Horned falcon	0	0	18236	24.4522	116.0185
+VT	Vertical tiger	0	0	250899	2.4653	19.4167
+SO	Soldier	0	0	243382	4.5352	70.0000
+LS	Little standard	0	0	240974	6.4385	75.5648
+CR	Cloud dragon	0	0	233731	6.1028	66.4352
+CU	Copper chariot	0	0	233700	3.5412	40.3549
+UC	Running chariot	0	0	229253	4.9538	70.0000
+RL	Ram's-head soldier	0	0	225266	3.5895	23.9815
+VO	Violent ox	0	0	145203	4.7748	24.9537
+FO	Flying ox	0	0	191267	11.3402	81.0185
+GW	Gold bird	0	0	45725	18.3823	69.0309
+DS	Dark spirit	0	0	84265	4.5259	6.7245
+DV	Deva	0	0	38346	4.1331	6.7245
+WC	Wood chariot	0	0	353838	0.9322	36.8904
+HL	Howling dog (left)	0	0	155946	0.8861	18.4722
+HR	Howling dog (right)	0	0	156435	0.8989	18.4722
+PS	Prancing stag	0	0	254784	3.4125	7.6682
+SQ	Square mover	0	0	127768	7.4720	70.0000
+WB	Water buffalo	0	0	32312	6.3198	84.8519
+FL	Ferocious leopard	0	0	243395	3.2205	5.7253
+IE	Fierce eagle	0	0	19682	1.4706	10.2654
+FD	Flying dragon	0	0	244319	1.5038	3.5679
+PN	Poisonous serpent	0	0	227953	3.0847	8.6127
+HM	Hook mover	0	0	69461	199.2654	1295.0000
+YG	Flying goose	0	0	238059	1.4809	3.8349
+SL	Swallow's wings	0	0	213446	3.2908	36.9444
+SU	Strutting crow	0	0	232910	0.9674	2.8627
+BN	Blind dog	0	0	227628	1.8483	4.8071
+IS	Fierce stag	0	0	142951	2.2105	4.7531
+WA	Water general	0	0	149026	2.4662	7.2994
+FR	Fire general	0	0	220117	2.8926	7.5571
+PH	Phoenix	0	0	64413	3.9889	7.4568
+KR	Kirin	0	0	85853	4.4394	7.6142
+LU	Little turtle	0	0	36223	16.3965	84.8519
+GR	Great turtle	0	0	24510	15.9013	86.6852
+CA	Capricorn	0	0	29615	43.4842	647.0000
+TC	Tile chariot	0	0	346743	1.1837	36.8904
+VW	Vertical wolf	0	0	323439	1.3946	22.2778
+SX	Side ox	0	0	303558	1.9465	36.8904
+DN	Donkey	0	0	283797	2.3207	7.6667
+FH	Flying horse	0	0	151800	3.2373	7.3488
+IB	Fierce bear	0	0	29294	1.6335	6.5910
+AB	Angry boar	0	0	220711	3.4961	5.7253
+EW	Evil wolf	0	0	232887	2.4399	4.8071
+WS	Wind horse	0	0	18173	0.9077	21.3071
+YK	Flying chicken	0	0	224387	1.9502	3.8349
+OM	Old monkey	0	0	216138	2.3278	4.7531
+CC	Chinese cock	0	0	217288	2.0185	4.8071
+NB	Northern barbarian	0	0	70247	2.6553	7.6682
+SB	Southern barbarian	0	0	105823	3.5032	7.6682
+WU	Western barbarian	0	0	73146	2.8348	7.6682
+LD	Lion dog	0	0	29758	32.7515	116.0185
+EB	Eastern barbarian	0	0	98424	3.3501	7.6682
+IW	Fierce wolf	0	0	142347	3.0417	5.7793
+CM	Center master	0	0	42204	18.0805	69.0309
+PG	Peng master	0	0	24432	17.9926	75.5941
+EC	Earth chariot	0	0	335356	1.6089	36.9444
+EN	Enchanted badger	0	0	300734	1.5477	7.6667
+HN	Horseman	0	0	235888	6.5339	61.8426
+OW	Swooping owl	0	0	247327	1.3260	2.8627
+CG	Climbing monkey	0	0	16923	0.7370	3.8349
+CS	Cat sword	0	0	219978	2.3549	3.7809
+BM	Blind monkey	0	0	215042	2.9590	5.7253
+BT	Blind tiger	0	0	18498	1.0663	6.6975
+OC	Ox chariot	0	0	193748	2.2997	17.5000
+SF	Side flier	0	0	133848	4.6795	38.7809
+BB	Blind bear	0	0	192959	3.0716	5.7253
+OR	Old rat	0	0	136650	1.4077	2.8627
+CL	Coiled serpent	0	0	185275	2.1772	3.8349
+RD	Reclining dragon	0	0	94285	1.9514	3.8889
+FE	Free eagle	0	0	68180	31.7239	116.0185
+LH	Lion hawk	0	0	48868	23.0884	61.0309
+CH	Chariot soldier	0	0	294382	5.5625	84.8519
+VS	Vertical soldier	0	0	286928	2.5062	22.3056
+WI	Wind general	0	0	269012	2.1722	5.6960
+RV	River general	0	0	233020	2.8444	5.6960
+MO	Mountain general	0	0	23645	1.8023	7.2994
+GT	Great standard	0	0	69865	26.3819	98.3642
+HS	Horse soldier	0	0	152272	10.6459	47.1481
+WO	Wood general	0	0	198239	2.2512	3.6744
+OS	Ox soldier	0	0	144796	10.9777	47.1481
+EA	Earth general	0	0	14440	0.2168	1.9444
+BS	Boar soldier	0	0	123292	12.7321	45.3148
+ST	Stone general	0	0	125156	1.4260	1.8904
+LP	Leopard soldier	0	0	95735	10.9608	45.3148
+TI	Tile general	0	0	176325	1.5805	2.8627
+BR	Bear soldier	0	0	72910	8.1517	45.3148
+IR	Iron general	0	0	175062	1.7705	2.8627
+GM	Great master	0	0	43442	25.1353	75.5941
+RH	Right chariot	0	0	132430	4.4123	41.4815
+LC	Left chariot	0	0	133044	4.1770	41.4815
+SK	Side monkey	0	0	297947	3.3337	37.8627
+LB	Longbow soldier	0	0	164030	11.3561	30.7238
+VP	Vertical pup	0	0	20800	2.0749	20.3627
+VH	Vertical horse	0	0	179325	4.9156	20.3627
+CN	Cannon soldier	0	0	77374	9.5263	21.2793
+KT	Sword soldier	0	0	180798	1.7977	2.8627
+SP	Spear soldier	0	0	129264	6.8530	20.4167
+VL	Vertical leopard	0	0	80688	4.3651	22.3071
+IT	Fierce tiger	0	0	148915	2.7410	17.5000
+CB	Crossbow soldier	0	0	153623	8.8327	16.5772
+RX	Roaring dog	0	0	38521	31.8900	98.3642
+DO	Dog	0	0	169154	2.9407	2.8627
+GB	Go-between	0	0	117620	1.4905	1.9444
+PA	Pawn	0	0	2795952	0.9359	0.9722
++CP	King	1	1	0	0.0000	15.0154
++GO	Rook	1	0	0	0.0000	70.0000
++RO	Dragon king	1	0	5256	34.7365	73.7809
++RI	Right army	1	0	0	0.0000	45.3164
++LE	Left army	1	0	0	0.0000	45.3164
++RS	Center standard	1	0	6650	42.5567	80.7099
++CT	Front standard	1	0	8094	38.8996	80.7099
++FK	Great general	1	0	17370	104.7572	116.0185
++FU	Free king	1	0	15247	55.6329	116.0185
++ED	Rain dragon	1	0	0	0.0000	78.3719
++RA	Great dragon	1	0	0	0.0000	51.6852
++FN	Free king	1	0	4836	58.1791	116.0185
++UH	Free demon	1	0	8290	45.2539	90.1852
++BC	Beast officer	1	0	0	0.0000	17.3765
++BO	Beast bird	1	0	0	0.0000	71.1019
++RM	Soaring eagle	1	0	8300	51.7695	116.0185
++SE	Great eagle	1	0	38861	40.2757	116.0185
++LM	Soaring eagle	1	0	8105	52.9937	116.0185
++FI	Free fire	1	0	6561	48.7362	90.1852
++WL	Great whale	1	0	1841	39.7675	81.0185
++RR	Treacherous fox	1	0	22117	36.6949	81.0185
++TF	Mountain crane	1	0	28132	51.5037	116.0185
++WT	Divine tiger	1	0	2104	17.2410	65.9213
++TS	Divine turtle	1	0	1728	27.4363	39.3480
++LA	White horse	1	0	340	22.6324	58.0093
++WH	Great foal	1	0	11493	26.0896	61.8426
++RC	Whale	1	0	685	24.6949	58.0093
++FA	Elephant king	1	0	0	0.0000	53.6852
++WE	Elephant king	1	0	0	0.0000	53.6852
++TD	Great dove	1	0	47	45.3617	57.3519
++GV	Wooden dove	1	0	7033	33.9842	53.6852
++YS	Rook	1	0	30196	21.9542	70.0000
++FW	Fowl	1	0	0	0.0000	71.1019
++GD	Ancient dragon	1	0	14468	53.2256	81.0185
++FM	Thunder runner	1	0	7224	16.6887	51.6759
++MS	Great stag	1	0	0	0.0000	75.4583
++GS	Free stag	1	0	10325	56.3291	116.0185
++RP	Free leopard	1	0	4251	39.5512	81.0185
++US	Free serpent	1	0	3987	30.6902	58.0093
++SN	Great shark	1	0	0	0.0000	82.0926
++UT	Free tiger	1	0	5794	49.2230	98.5185
++RB	Free bear	1	0	6212	43.6170	81.0185
++SD	Heavenly tetrarch	1	0	0	0.0000	28.7593
++BD	Heavenly tetrarch	1	0	0	0.0000	28.7593
++GU	Heavenly tetrarch	1	0	0	0.0000	28.7593
++WR	Heavenly tetrarch	1	0	0	0.0000	28.7593
++SI	Vertical mover	1	0	0	0.0000	36.9444
++VM	Flying ox	1	0	8831	34.1821	81.0185
++DE	Crown prince	1	1	0	0.0000	7.6698
++NK	Front standard	1	0	0	0.0000	80.7099
++FT	Great standard	1	0	10639	38.3309	98.3642
++GC	Playful parrot	1	0	1056	27.8419	53.1960
++SG	Running dragon	1	0	1931	46.3532	103.1019
++UG	Free stag	1	0	6557	52.7275	116.0185
++RW	Free wolf	1	0	9110	15.8844	75.5093
++BG	Rain demon	1	0	122047	17.9551	50.8503
++RG	Flying crocodile	1	0	148133	64.7685	79.0293
++RT	White tiger	1	0	2017	14.8577	50.3380
++LT	Turtle-snake	1	0	1847	21.9599	28.7886
++RN	Blue dragon	1	0	1060	20.2132	50.3380
++BL	Divine dragon	1	0	8486	25.2915	65.9213
++LN	Vermillion sparrow	1	0	1100	11.4627	28.7886
++VR	Divine sparrow	1	0	6263	24.4372	39.3480
++WN	Free dragon	1	0	5751	47.5875	98.5185
++FP	Free dog	1	0	11874	30.1483	65.5170
++RU	Free demon	1	0	0	0.0000	90.1852
++OK	Tengu	1	0	0	0.0000	647.0000
++PE	Tengu	1	0	48133	230.7825	647.0000
++WG	Phoenix master	1	0	7830	46.9000	86.6852
++FG	Kirin master	1	0	12642	46.2331	86.6852
++CO	Side mover	1	0	0	0.0000	36.9444
++SM	Free boar	1	0	0	0.0000	76.4815
++SC	Goose wing	1	0	1436	22.2897	44.4475
++VB	Free bear	1	0	1066	36.8912	81.0185
++KN	Side soldier	1	0	0	0.0000	37.8889
++SS	Water buffalo	1	0	0	0.0000	84.8519
++PI	Free pig	1	0	0	0.0000	63.7330
++CK	Free chicken	1	0	15	41.5333	65.5170
++PU	Free pup	1	0	0	0.0000	63.7330
++HO	Free horse	1	0	0	0.0000	63.7330
++OX	Free ox	1	0	0	0.0000	63.7330
++DB	Free boar	1	0	0	0.0000	76.4815
++SR	Whale	1	0	0	0.0000	58.0093
++GL	White horse	1	0	8124	19.2233	58.0093
++LI	Furious fiend	1	0	0	0.0000	29.3889
++FC	Fowl officer	1	0	0	0.0000	16.4599
++ID	Great dragon	1	0	105352	23.9967	51.6852
++WM	Stone peng	1	0	31283	30.0000	55.1852
++VG	Great general	1	0	87560	100.2789	116.0185
++SH	Walking heron	1	0	1660	21.0343	42.5077
++CE	Strong eagle	1	0	3688	51.7462	116.0185
++BI	Dragon horse	1	0	8018	29.2269	49.9074
++DH	Horned falcon	1	0	26494	51.2093	116.0185
++DK	Soaring eagle	1	0	12514	51.4078	116.0185
++SW	Free wolf	1	0	0	0.0000	75.5093
++YC	Rook	1	0	0	0.0000	70.0000
++MH	Horned falcon	1	0	1557	49.9274	116.0185
++HF	Great hawk	1	0	6187	40.3367	116.0185
++VT	Free tiger	1	0	5116	44.0248	98.5185
++SO	Cavalier	1	0	7941	36.7543	93.0093
++LS	Rear standard	1	0	8472	37.6013	77.3488
++CR	Great dragon	1	0	8578	29.6377	51.6852
++CU	Copper elephant	1	0	7318	23.7087	40.7253
++UC	Cannon chariot	1	0	8230	26.8744	59.9537
++RL	Tiger soldier	1	0	8530	6.9944	25.8981
++VO	Flying ox	1	0	7850	36.6698	81.0185
++FO	Fire ox	1	0	39594	39.2488	82.9630
++GW	Free bird	1	0	20787	28.6776	98.3642
++DS	Buddhist spirit	1	0	0	0.0000	123.3642
++DV	King of teachings	1	0	0	0.0000	116.0185
++WC	Wind snapping turtle	1	0	1180	17.8492	38.6744
++HL	Left dog	1	0	575	14.4348	29.9769
++HR	Right dog	1	0	638	11.1599	29.9769
++PS	Square mover	1	0	0	0.0000	70.0000
++SQ	Strong chariot	1	0	6641	38.1036	93.0093
++WB	Great dream-eater	1	0	2059	45.5444	116.0185
++FL	Bishop	1	0	0	0.0000	46.0185
++IE	Soaring eagle	1	0	0	0.0000	116.0185
++FD	Dragon king	1	0	0	0.0000	73.7809
++PN	Hook mover	1	0	0	0.0000	1295.0000
++YG	Swallow's wings	1	0	0	0.0000	36.9444
++SL	Gliding swallow	1	0	0	0.0000	70.0000
++SU	Flying hawk	1	0	0	0.0000	46.9907
++BN	Fierce stag	1	0	0	0.0000	4.7531
++IS	Rushing boar	1	0	0	0.0000	6.6975
++WA	Vice general	1	0	0	0.0000	49.7963
++FR	Great general	1	0	0	0.0000	116.0185
++PH	Gold bird	1	0	0	0.0000	69.0309
++KR	Gold bird	1	0	0	0.0000	69.0309
++LU	Treasure turtle	1	0	7185	52.5559	116.0185
++GR	Spirit turtle	1	0	3978	51.9862	116.0185
++CA	Hook mover	1	0	25529	335.7499	1295.0000
++TC	Running tile	1	0	2150	16.8670	38.8333
++VW	Running wolf	1	0	2572	12.8561	58.9815
++SX	Flying ox	1	0	0	0.0000	81.0185
++DN	Ceramic dove	1	0	0	0.0000	53.6852
++FH	Free king	1	0	0	0.0000	116.0185
++IB	Great bear	1	0	0	0.0000	43.4259
++AB	Free boar	1	0	0	0.0000	76.4815
++EW	Poisonous wolf	1	0	0	0.0000	7.6698
++WS	Heavenly horse	1	0	172	6.3314	21.1728
++YK	Raiding hawk	1	0	0	0.0000	21.3349
++OM	Mountain witch	1	0	0	0.0000	63.5185
++CC	Wizard stork	1	0	0	0.0000	75.5093
++NB	Wooden dove	1	0	0	0.0000	53.6852
++SB	Gold bird	1	0	0	0.0000	69.0309
++WU	Lion dog	1	0	0	0.0000	116.0185
++LD	Great elephant	1	0	14032	69.3814	98.3642
++EB	Lion	1	0	0	0.0000	22.3611
++IW	Bear's eyes	1	0	0	0.0000	7.6698
++EC	Reed bird	1	0	3881	17.7995	42.5077
++EN	Ceramic dove	1	0	0	0.0000	53.6852
++HN	Cavalier	1	0	27640	32.8096	93.0093
++OW	Cloud eagle	1	0	0	0.0000	42.2994
++CG	Fierce stag	1	0	0	0.0000	4.7531
++CS	Dragon horse	1	0	0	0.0000	49.9074
++BM	Flying stag	1	0	0	0.0000	40.7253
++BT	Flying stag	1	0	0	0.0000	40.7253
++OC	Plodding ox	1	0	5279	20.8829	38.7809
++SF	Side dragon	1	0	0	0.0000	52.5000
++BB	Flying stag	1	0	0	0.0000	40.7253
++OR	Mocking bird	1	0	0	0.0000	58.0093
++CL	Coiled dragon	1	0	0	0.0000	58.0093
++RD	Great dragon	1	0	0	0.0000	51.6852
++CH	Heavenly tetrarch king	1	0	22307	105.1130	116.0185
++VS	Chariot soldier	1	0	5802	37.9979	84.8519
++WI	Fierce wind	1	0	0	0.0000	82.9630
++RV	Huai river	1	0	0	0.0000	82.9630
++MO	Mount Tai	1	0	0	0.0000	59.7685
++HS	Running horse	1	0	36698	9.4872	43.2654
++WO	White elephant	1	0	8	16.0000	15.0154
++OS	Running ox	1	0	34115	15.6946	77.4259
++EA	White elephant	1	0	0	0.0000	15.0154
++BS	Running boar	1	0	42342	15.2269	36.9444
++ST	White elephant	1	0	0	0.0000	15.0154
++LP	Running leopard	1	0	24281	13.0648	75.5093
++TI	White elephant	1	0	0	0.0000	15.0154
++BR	Strong bear	1	0	14763	39.0166	100.4352
++IR	White elephant	1	0	0	0.0000	15.0154
++RH	Right iron chariot	1	0	15316	18.9839	35.4861
++LC	Left iron chariot	1	0	16114	19.6257	35.4861
++SK	Side soldier	1	0	0	0.0000	37.8889
++LB	Longbow general	1	0	33228	24.5104	67.1759
++VP	Leopard king	1	0	901	21.1088	35.1698
++VH	Dragon horse	1	0	15400	24.2213	49.9074
++CN	Cannon general	1	0	4393	13.2201	48.0926
++KT	Sword general	1	0	0	0.0000	6.3272
++SP	Spear general	1	0	15851	9.0432	25.0833
++VL	Great leopard	1	0	4467	11.2292	27.6605
++IT	Great tiger	1	0	8543	22.4769	53.4722
++CB	Crossbow general	1	0	1547	15.1474	33.5015
++RX	Lion dog	1	0	21198	48.9194	116.0185
++DO	Multi general	1	0	0	0.0000	58.0093
++GB	Drunk elephant	1	0	0	0.0000	6.6975
++PA	Gold general	1	0	0	0.0000	5.7793

@@ -4,6 +4,7 @@
 # C++ build output
 engine/build/
 az/measure/build/
+az/build/
 
 # Python virtual environment (PyTorch for az/)
 .venv/
@@ -28,3 +29,9 @@ engine/data/games_*.csv
 
 # The bare-royal endgame table (30 MB). Regenerate with engine/scripts/run_bare_royals.sh (a few seconds).
 engine/data/*.tkbr
+
+# Move records of the baseline games (20 MB) and the sample files made from games (hundreds of MB).
+# Regenerate with the commands in az/README.md: a seed gives the same games.
+az/data/games/*.records.txt
+az/data/samples/
+az/data/runs/

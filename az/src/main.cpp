@@ -1,0 +1,288 @@
+// tk-az: tools of the AlphaZero agent that need no network.
+#include "players.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace tkaz;
+
+namespace {
+
+struct Args {
+    int argc;
+    char** argv;
+    int i = 0;
+    bool next(std::string& a) {
+        if (i >= argc) return false;
+        a = argv[i++];
+        return true;
+    }
+    const char* value(const std::string& a) {
+        if (i >= argc) {
+            std::fprintf(stderr, "%s needs a value\n", a.c_str());
+            std::exit(2);
+        }
+        return argv[i++];
+    }
+};
+
+uint64_t gameSeed(uint64_t seed, long k) { return splitmix64(seed * 0x9E3779B97F4A7C15ULL + uint64_t(k)); }
+
+template <class F>
+void parallelFor(long n, int threads, F&& f) {
+    std::atomic<long> next{0};
+    std::vector<std::thread> pool;
+    for (int t = 0; t < threads; ++t)
+        pool.emplace_back([&, t]() {
+            while (true) {
+                const long k = next.fetch_add(1);
+                if (k >= n) return;
+                f(k, t);
+            }
+        });
+    for (std::thread& th : pool) th.join();
+}
+
+std::string defaultValues() { return "az/data/piece_values.tsv"; }
+
+// ---------------------------------------------------------------- mobility
+
+// For every notation: how many squares a piece of it can move to where it stands, averaged over the
+// positions of games; and the same on an empty board, averaged over all squares.
+int mobilityMain(Args a) {
+    long games = 400;
+    int every = 20, threads = int(std::thread::hardware_concurrency()), limit = 3000;
+    uint64_t seed = 1;
+    std::string players = "random", valuesPath;
+    std::string opt;
+    while (a.next(opt)) {
+        if (opt == "--games") games = std::atol(a.value(opt));
+        else if (opt == "--every") every = std::atoi(a.value(opt));
+        else if (opt == "--seed") seed = std::strtoull(a.value(opt), nullptr, 10);
+        else if (opt == "--threads") threads = std::atoi(a.value(opt));
+        else if (opt == "--limit") limit = std::atoi(a.value(opt));
+        else if (opt == "--player") players = a.value(opt);
+        else if (opt == "--values") valuesPath = a.value(opt);
+        else {
+            std::fprintf(stderr, "mobility: unknown option %s\n", opt.c_str());
+            return 2;
+        }
+    }
+    PieceValues values;
+    if (players == "baseline") {
+        const std::string err = values.load(valuesPath.empty() ? defaultValues() : valuesPath);
+        if (!err.empty()) {
+            std::fprintf(stderr, "%s\n", err.c_str());
+            return 1;
+        }
+    }
+    struct Acc {
+        std::vector<uint64_t> samples = std::vector<uint64_t>(NNOT, 0), dest = std::vector<uint64_t>(NNOT, 0);
+    };
+    std::vector<Acc> acc(size_t(std::max(threads, 1)));
+    std::atomic<long> positions{0};
+    parallelFor(games, std::max(threads, 1), [&](long k, int t) {
+        std::unique_ptr<Player> player = makePlayer(players, &values);
+        if (!player) {
+            std::fprintf(stderr, "mobility: unknown player %s\n", players.c_str());
+            std::exit(2);
+        }
+        Position start;
+        loadSfen(kStartSfen, start);
+        Game game(start);
+        Rng rng(gameSeed(seed, k));
+        MoveList legal, one;
+        std::vector<uint32_t> stamp(NSQ, 0);
+        uint32_t cur = 0;
+        const int phase = int(rng.below(uint64_t(every)));
+        for (int ply = 0; ply < limit; ++ply) {
+            generateLegal(game.pos, legal);
+            if (game.status(legal.size() ? 1 : 0).over) break;
+            if (ply % every == phase) {
+                for (int s = 0; s < NSQ; ++s) {
+                    const Piece p = game.pos.board[s];
+                    if (!p) continue;
+                    one.clear();
+                    generatePieceMoves(game.pos, Sq(s), one);
+                    ++cur;
+                    uint64_t d = 0;
+                    for (const Move& m : one.moves) {
+                        if (m.to == s || stamp[size_t(m.to)] == cur) continue;
+                        stamp[size_t(m.to)] = cur;
+                        ++d;
+                    }
+                    acc[size_t(t)].samples[size_t(notationOf(p))] += 1;
+                    acc[size_t(t)].dest[size_t(notationOf(p))] += d;
+                }
+                positions.fetch_add(1);
+            }
+            const int i = player->choose(game, legal, rng);
+            game.play(legal[size_t(i)], legal.capsOf(legal[size_t(i)]));
+        }
+    });
+    std::printf("# In-situ mobility: %ld positions from %ld games of the player \"%s\" (seed %llu, every %d plies).\n",
+                positions.load(), games, players.c_str(), static_cast<unsigned long long>(seed), every);
+    std::printf("# dest: squares other than its own that the piece can move to; empty: the same on an empty board, over all squares.\n");
+    std::printf("token\tkind\tpromoted\troyal\tsamples\tdest_mean\tempty_mean\n");
+    MoveList one;
+    std::vector<uint32_t> stamp(NSQ, 0);
+    uint32_t cur = 0;
+    for (int n = 0; n < NNOT; ++n) {
+        const Piece p = makePiece(SENTE, n);
+        uint64_t samples = 0, dest = 0;
+        for (const Acc& x : acc) {
+            samples += x.samples[size_t(n)];
+            dest += x.dest[size_t(n)];
+        }
+        uint64_t squares = 0, emptyDest = 0;
+        for (int s = 0; s < NSQ; ++s) {
+            Position pos;
+            pos.put(Sq(s), p);
+            one.clear();
+            generatePieceMoves(pos, Sq(s), one);
+            ++cur;
+            for (const Move& m : one.moves) {
+                if (m.to == s || stamp[size_t(m.to)] == cur) continue;
+                stamp[size_t(m.to)] = cur;
+                ++emptyDest;
+            }
+            ++squares;
+        }
+        std::printf("%s\t%s\t%d\t%d\t%llu\t%.4f\t%.4f\n", g_info[p].token, g_info[p].kindName, g_info[p].promoted ? 1 : 0,
+                    g_info[p].royal ? 1 : 0, static_cast<unsigned long long>(samples),
+                    samples ? double(dest) / double(samples) : 0.0, double(emptyDest) / double(squares));
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------- match
+
+int matchMain(Args a) {
+    long games = 100, first = 0;
+    int threads = int(std::thread::hardware_concurrency()), limit = kDefaultMoveLimit;
+    uint64_t seed = 1;
+    std::string nameA = "baseline", nameB = "random", csvPath, recordsPath, valuesPath;
+    std::string opt;
+    while (a.next(opt)) {
+        if (opt == "--games") games = std::atol(a.value(opt));
+        else if (opt == "--first") first = std::atol(a.value(opt));
+        else if (opt == "--seed") seed = std::strtoull(a.value(opt), nullptr, 10);
+        else if (opt == "--threads") threads = std::atoi(a.value(opt));
+        else if (opt == "--limit") limit = std::atoi(a.value(opt));
+        else if (opt == "--a") nameA = a.value(opt);
+        else if (opt == "--b") nameB = a.value(opt);
+        else if (opt == "--csv") csvPath = a.value(opt);
+        else if (opt == "--records") recordsPath = a.value(opt);
+        else if (opt == "--values") valuesPath = a.value(opt);
+        else {
+            std::fprintf(stderr, "match: unknown option %s\n", opt.c_str());
+            return 2;
+        }
+    }
+    threads = std::max(threads, 1);
+    PieceValues values;
+    if (nameA == "baseline" || nameB == "baseline") {
+        const std::string err = values.load(valuesPath.empty() ? defaultValues() : valuesPath);
+        if (!err.empty()) {
+            std::fprintf(stderr, "%s\n", err.c_str());
+            return 1;
+        }
+    }
+    if (!makePlayer(nameA, &values) || !makePlayer(nameB, &values)) {
+        std::fprintf(stderr, "match: players are random, avoid, nomate, baseline\n");
+        return 2;
+    }
+    std::FILE* csv = csvPath.empty() ? stdout : std::fopen(csvPath.c_str(), "w");
+    std::FILE* recs = recordsPath.empty() ? nullptr : std::fopen(recordsPath.c_str(), "w");
+    if (!csv || (!recordsPath.empty() && !recs)) {
+        std::fprintf(stderr, "match: cannot write the output\n");
+        return 1;
+    }
+    // Game k: A plays Sente if k is even. Lines are written in game order.
+    std::fprintf(csv, "game,seed,sente,gote,limit,plies,end_reason,winner,winner_player,first_royal_ply,first_royal_by,"
+                      "royal_captures,pieces_sente,pieces_gote,seconds\n");
+    std::vector<std::string> lines(static_cast<size_t>(games)), records(static_cast<size_t>(games));
+    std::vector<char> ready(static_cast<size_t>(games), 0);
+    std::mutex mu;
+    long written = 0, done = 0;
+    long winsA = 0, winsB = 0, drawn = 0, limited = 0, pliesSum = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    parallelFor(games, threads, [&](long j, int) {
+        const long k = first + j;
+        std::unique_ptr<Player> pa = makePlayer(nameA, &values), pb = makePlayer(nameB, &values);
+        const bool aSente = k % 2 == 0;
+        const MatchRecord r = playMatchGame(gameSeed(seed, k), aSente ? *pa : *pb, aSente ? *pb : *pa, limit, recs != nullptr);
+        const int res = r.result();
+        const char* winner = r.hitLimit ? "none" : res > 0 ? "sente" : res < 0 ? "gote" : "draw";
+        const char* winnerPlayer = res == 0 ? "-" : ((res > 0) == aSente ? "a" : "b");
+        std::string caps;
+        for (const RoyalCapture& c : r.royalCaptures) {
+            if (!caps.empty()) caps += ';';
+            caps += std::to_string(c.ply) + (c.by == SENTE ? ":s:" : ":g:") + std::to_string(c.left);
+        }
+        char buf[512];
+        std::snprintf(buf, sizeof(buf), "%ld,%llu,%s,%s,%d,%d,%s,%s,%s,%d,%s,%s,%d,%d,%.3f\n", k + 1,
+                      static_cast<unsigned long long>(r.seed), (aSente ? nameA : nameB).c_str(), (aSente ? nameB : nameA).c_str(),
+                      limit, r.plies, r.endReason(), winner, winnerPlayer, r.royalCaptures.empty() ? 0 : r.royalCaptures[0].ply,
+                      r.royalCaptures.empty() ? "-" : (r.royalCaptures[0].by == SENTE ? "sente" : "gote"), caps.empty() ? "-" : caps.c_str(),
+                      r.piecesLeft[SENTE], r.piecesLeft[GOTE], r.seconds);
+        std::string rec;
+        if (recs) {
+            rec = r.startSfen + "\n";
+            for (const std::string& m : r.moves) rec += m + "\n";
+            rec += "\n";
+        }
+        std::lock_guard<std::mutex> lock(mu);
+        lines[size_t(j)] = buf;
+        records[size_t(j)] = std::move(rec);
+        ready[size_t(j)] = 1;
+        while (written < games && ready[size_t(written)]) {
+            std::fputs(lines[size_t(written)].c_str(), csv);
+            if (recs) std::fputs(records[size_t(written)].c_str(), recs);
+            std::string().swap(records[size_t(written)]);
+            ++written;
+        }
+        ++done;
+        pliesSum += r.plies;
+        if (r.hitLimit) ++limited;
+        else if (res == 0) ++drawn;
+        else if ((res > 0) == aSente) ++winsA;
+        else ++winsB;
+        if (done % 50 == 0 || done == games) {
+            const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            std::fprintf(stderr, "%ld/%ld games, %.0f s: %s %ld, %s %ld, draws %ld, limit %ld, mean %ld plies\n", done, games, sec,
+                         nameA.c_str(), winsA, nameB.c_str(), winsB, drawn, limited, pliesSum / done);
+        }
+    });
+    if (csv != stdout) std::fclose(csv);
+    if (recs) std::fclose(recs);
+    return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    initTables();
+    if (argc < 2) {
+        std::fprintf(stderr,
+                     "usage: tk-az mobility [--games N] [--every K] [--seed S] [--player NAME] [--limit L] [--threads T]\n"
+                     "       tk-az match [--a NAME] [--b NAME] [--games N] [--first K] [--seed S] [--limit L] [--threads T]\n"
+                     "                   [--csv FILE] [--records FILE] [--values FILE]\n"
+                     "players: random, avoid, nomate, baseline\n");
+        return 2;
+    }
+    const std::string cmd = argv[1];
+    Args a{argc - 2, argv + 2};
+    if (cmd == "mobility") return mobilityMain(a);
+    if (cmd == "match") return matchMain(a);
+    std::fprintf(stderr, "tk-az: unknown command %s\n", cmd.c_str());
+    return 2;
+}

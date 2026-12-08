@@ -1,0 +1,411 @@
+# Piece values v0 (provisional): mobility where the pieces stand in games. Made by az/scripts/make_values.py.
+# In-situ mobility: 102707 positions from 2000 games of the player "random" (seed 20261208, every 20 plies).
+# value = (1 + m) / (1 + m of the Pawn); m: squares the kind can move to, mean over those positions.
+# 255 kinds measured, 44 fitted from the empty-board mobility: log(1 + m) = -0.332 + 0.680 log(1 + empty), residual 0.73.
+# A royal: 3 times the most valuable other piece; as its side's last royal: 30 times.
+token	value	kind	mobility	how	samples_of_kind
+KI	367.188	King	2.483	royal	204717
+CP	367.188	Crown prince	1.447	royal	204981
+GG	51.777	Great general	99.235	measured	236247
+GO	1.139	Gold general	1.205	measured	384437
+RO	3.320	Rook	5.427	measured	319615
+RI	1.200	Right general	1.323	measured	190475
+LE	1.248	Left general	1.415	measured	188012
+RS	3.063	Rear standard	4.930	measured	364577
+CT	4.309	Center standard	7.343	measured	266248
+FK	5.081	Free king	8.837	measured	359350
+FU	3.423	Free dream-eater	5.627	measured	333964
+WD	4.855	Wooden dove	8.399	measured	177281
+CD	2.806	Ceramic dove	4.432	measured	177364
+ED	1.050	Earth dragon	1.033	measured	359342
+RA	2.436	Rain dragon	3.716	measured	306144
+FN	3.061	Free demon	4.926	measured	359850
+UH	2.128	Running horse	3.119	measured	380025
+BC	1.688	Beast cadet	2.267	measured	362102
+BO	2.238	Beast officer	3.332	measured	269759
+TE	31.830	Tengu	60.620	measured	379011
+RM	3.603	Right mountain eagle	5.976	measured	159164
+SE	21.182	Soaring eagle	40.007	measured	101213
+LM	3.638	Left mountain eagle	6.043	measured	158511
+FI	3.023	Fire demon	4.852	measured	349295
+WL	1.230	Whale	1.381	measured	370496
+RR	2.561	Running rabbit	3.957	measured	305383
+TF	9.488	Treacherous fox	17.368	measured	174869
+WT	1.639	White tiger	2.172	measured	188677
+TS	1.498	Turtle-snake	1.899	measured	189112
+LA	0.640	Lance	0.238	measured	390572
+WH	2.015	White horse	2.901	measured	320446
+RC	0.776	Reverse chariot	0.502	measured	377662
+FA	1.478	Fragrant elephant	1.861	measured	182044
+WE	1.432	White elephant	1.773	measured	182340
+TD	1.529	Turtle dove	1.960	measured	352199
+GV	3.202	Great dove	5.200	measured	294710
+YS	3.598	Flying swallow	5.966	measured	211547
+FW	2.711	Fowl officer	4.249	measured	328608
+GD	8.600	Great dragon	15.648	measured	318247
+FM	2.853	Forest demon	4.524	measured	305728
+MS	1.843	Mountain stag	2.568	measured	317439
+GS	5.066	Great stag	8.808	measured	236494
+RP	1.506	Running pup	1.916	measured	312646
+US	1.439	Running serpent	1.786	measured	310485
+SN	1.414	Side serpent	1.738	measured	315903
+UT	1.749	Running tiger	2.385	measured	300474
+RB	1.969	Running bear	2.812	measured	292836
+SD	1.413	She-devil	1.735	measured	154118
+BD	1.837	Buddhist devil	2.556	measured	149169
+GU	1.502	Guardian of the Gods	1.907	measured	153070
+WR	1.676	Wrestler	2.245	measured	153221
+SI	1.399	Silver general	1.709	measured	313808
+VM	2.345	Vertical mover	3.539	measured	272003
+DE	1.730	Drunk elephant	2.349	measured	157231
+NK	1.734	Neighboring king	2.356	measured	161280
+FT	9.148	Front standard	16.709	measured	94650
+GC	1.185	Gold chariot	1.294	measured	332119
+SG	1.381	Side dragon	1.673	measured	349561
+UG	2.143	Running stag	3.149	measured	323129
+RW	3.010	Running wolf	4.826	measured	308129
+BG	17.611	Bishop general	33.092	measured	42053
+RG	21.110	Rook general	39.867	measured	52373
+RT	2.311	Right tiger	3.473	measured	129030
+LT	2.268	Left tiger	3.390	measured	131906
+RN	1.828	Right dragon	2.539	measured	136899
+BL	2.389	Blue dragon	3.625	measured	147565
+LN	1.795	Left dragon	2.475	measured	135402
+VR	2.226	Vermillion sparrow	3.309	measured	147347
+WN	2.677	Wind dragon	4.183	measured	263609
+FP	3.050	Free pup	4.904	measured	246942
+RU	1.621	Rushing bird	2.138	measured	265559
+OK	1.738	Old kite	2.364	measured	261714
+PE	6.331	Peacock	11.255	measured	185579
+WG	4.535	Water dragon	7.779	measured	239493
+PM	11.579	Phoenix master	21.416	measured	116301
+FG	5.577	Fire dragon	9.797	measured	230341
+KM	13.799	Kirin master	25.713	measured	112541
+CO	1.683	Copper general	2.257	measured	260533
+SM	1.596	Side mover	2.089	measured	198716
+SC	1.170	Silver chariot	1.265	measured	358248
+VB	1.032	Vertical bear	0.998	measured	284175
+KN	0.824	Knight	0.595	measured	325357
+SS	1.702	Side soldier	2.295	measured	311334
+PI	1.455	Pig general	1.816	measured	310008
+CK	1.378	Chicken general	1.667	measured	294150
+PU	0.644	Pup general	0.247	measured	7704
+HO	1.873	Horse general	2.626	measured	271272
+OX	1.569	Ox general	2.038	measured	269834
+DB	2.277	Side boar	3.409	measured	267821
+SR	1.522	Silver rabbit	1.947	measured	268014
+GL	2.347	Gold stag	3.543	measured	246859
+LI	4.934	Lion	8.552	measured	252426
+FC	3.381	Fowl cadet	5.546	measured	252480
+ID	19.325	Fierce dragon	36.410	measured	70959
+WM	7.435	Woodland demon	13.394	measured	190528
+VG	18.854	Vice general	35.500	measured	34634
+SH	1.193	Stone chariot	1.310	measured	354612
+CE	1.745	Cloud eagle	2.378	measured	330030
+BI	2.035	Bishop	2.939	measured	222069
+DH	7.790	Dragon horse	14.081	measured	179537
+DK	8.133	Dragon king	14.745	measured	118296
+SW	2.216	Side wolf	3.291	measured	267112
+YC	1.770	Flying cat	2.427	measured	35734
+MH	4.547	Mountain hawk	7.802	measured	22521
+HF	21.501	Horned falcon	40.625	measured	46287
+VT	1.790	Vertical tiger	2.465	measured	250899
+SO	2.859	Soldier	4.535	measured	243382
+LS	3.842	Little standard	6.439	measured	240974
+CR	3.669	Cloud dragon	6.103	measured	233731
+CU	2.346	Copper chariot	3.541	measured	233700
+UC	3.075	Running chariot	4.954	measured	229253
+RL	2.371	Ram's-head soldier	3.590	measured	225266
+VO	2.983	Violent ox	4.775	measured	145203
+FO	7.369	Flying ox	13.266	measured	207948
+GW	10.012	Gold bird	18.382	measured	45725
+DS	2.854	Dark spirit	4.526	measured	84265
+DV	2.652	Deva	4.133	measured	38346
+WC	0.998	Wood chariot	0.932	measured	353838
+HL	0.974	Howling dog (left)	0.886	measured	155946
+HR	0.981	Howling dog (right)	0.899	measured	156435
+PS	2.279	Prancing stag	3.413	measured	254784
+SQ	4.376	Square mover	7.472	measured	127768
+WB	3.781	Water buffalo	6.320	measured	32312
+FL	2.180	Ferocious leopard	3.220	measured	243395
+IE	1.276	Fierce eagle	1.471	measured	19682
+FD	1.293	Flying dragon	1.504	measured	244319
+PN	2.110	Poisonous serpent	3.085	measured	227953
+HM	122.396	Hook mover	235.946	measured	94990
+YG	1.282	Flying goose	1.481	measured	238059
+SL	2.216	Swallow's wings	3.291	measured	213446
+SU	1.016	Strutting crow	0.967	measured	232910
+BN	1.471	Blind dog	1.848	measured	227628
+IS	1.658	Fierce stag	2.211	measured	142951
+WA	1.790	Water general	2.466	measured	149026
+FR	2.011	Fire general	2.893	measured	220117
+PH	2.577	Phoenix	3.989	measured	64413
+KR	2.810	Kirin	4.439	measured	85853
+LU	8.986	Little turtle	16.396	measured	36223
+GR	8.730	Great turtle	15.901	measured	24510
+CA	22.979	Capricorn	43.484	measured	29615
+TC	1.128	Tile chariot	1.184	measured	346743
+VW	1.237	Vertical wolf	1.395	measured	323439
+SX	1.522	Side ox	1.946	measured	303558
+DN	1.715	Donkey	2.321	measured	283797
+FH	2.189	Flying horse	3.237	measured	151800
+IB	1.360	Fierce bear	1.633	measured	29294
+AB	2.322	Angry boar	3.496	measured	220711
+EW	1.777	Evil wolf	2.440	measured	232887
+WS	0.985	Wind horse	0.908	measured	18173
+YK	1.524	Flying chicken	1.950	measured	224387
+OM	1.719	Old monkey	2.328	measured	216138
+CC	1.559	Chinese cock	2.018	measured	217288
+NB	1.888	Northern barbarian	2.655	measured	70247
+SB	2.326	Southern barbarian	3.503	measured	105823
+WU	1.981	Western barbarian	2.835	measured	73146
+LD	20.909	Lion dog	39.477	measured	50956
+EB	2.247	Eastern barbarian	3.350	measured	98424
+IW	2.088	Fierce wolf	3.042	measured	142347
+CM	9.856	Center master	18.081	measured	42204
+PG	9.811	Peng master	17.993	measured	24432
+EC	1.348	Earth chariot	1.609	measured	335356
+EN	1.316	Enchanted badger	1.548	measured	300734
+HN	3.892	Horseman	6.534	measured	235888
+OW	1.202	Swooping owl	1.326	measured	247327
+CG	0.897	Climbing monkey	0.737	measured	16923
+CS	1.733	Cat sword	2.355	measured	219978
+BM	2.045	Blind monkey	2.959	measured	215042
+BT	1.067	Blind tiger	1.066	measured	18498
+OC	1.704	Ox chariot	2.300	measured	193748
+SF	2.934	Side flier	4.679	measured	133848
+BB	2.103	Blind bear	3.072	measured	192959
+OR	1.244	Old rat	1.408	measured	136650
+CL	1.641	Coiled serpent	2.177	measured	185275
+RD	1.525	Reclining dragon	1.951	measured	94285
+FE	16.904	Free eagle	31.724	measured	68180
+LH	12.443	Lion hawk	23.088	measured	48868
+CH	3.714	Chariot soldier	6.189	measured	300184
+VS	1.811	Vertical soldier	2.506	measured	286928
+WI	1.639	Wind general	2.172	measured	269012
+RV	1.986	River general	2.844	measured	233020
+MO	1.448	Mountain general	1.802	measured	23645
+GT	14.960	Great standard	27.961	measured	80504
+HS	6.016	Horse soldier	10.646	measured	152272
+WO	1.679	Wood general	2.251	measured	198239
+OS	6.187	Ox soldier	10.978	measured	144796
+EA	0.629	Earth general	0.217	measured	14440
+BS	7.093	Boar soldier	12.732	measured	123292
+ST	1.253	Stone general	1.426	measured	125156
+LP	6.178	Leopard soldier	10.961	measured	95735
+TI	1.333	Tile general	1.580	measured	176325
+BR	4.727	Bear soldier	8.152	measured	72910
+IR	1.431	Iron general	1.770	measured	175062
+GM	13.500	Great master	25.135	measured	43442
+RH	2.796	Right chariot	4.412	measured	132430
+LC	2.674	Left chariot	4.177	measured	133044
+SK	2.239	Side monkey	3.334	measured	297947
+LB	6.383	Longbow soldier	11.356	measured	164030
+VP	1.588	Vertical pup	2.075	measured	20800
+VH	3.056	Vertical horse	4.916	measured	179325
+CN	5.437	Cannon soldier	9.526	measured	77374
+KT	1.445	Sword soldier	1.798	measured	180798
+SP	4.057	Spear soldier	6.853	measured	129264
+VL	2.771	Vertical leopard	4.365	measured	80688
+IT	1.932	Fierce tiger	2.741	measured	148915
+CB	5.079	Crossbow soldier	8.833	measured	153623
+RX	16.990	Roaring dog	31.890	measured	38521
+DO	2.036	Dog	2.941	measured	169154
+GB	1.286	Go-between	1.490	measured	117620
+PA	1.000	Pawn	0.936	measured	2795952
++CP	367.188	King	2.483	royal	204717
++GO	3.320	Rook	5.427	measured	319615
++RO	8.133	Dragon king	14.745	measured	118296
++RI	5.041	Right army	8.758	fitted	0
++LE	5.041	Left army	8.758	fitted	0
++RS	4.309	Center standard	7.343	measured	266248
++CT	9.148	Front standard	16.709	measured	94650
++FK	51.777	Great general	99.235	measured	236247
++FU	5.081	Free king	8.837	measured	359350
++ED	2.436	Rain dragon	3.716	measured	306144
++RA	8.600	Great dragon	15.648	measured	318247
++FN	5.081	Free king	8.837	measured	359350
++UH	3.061	Free demon	4.926	measured	359850
++BC	2.238	Beast officer	3.332	measured	269759
++BO	6.812	Beast bird	12.188	fitted	0
++RM	21.182	Soaring eagle	40.007	measured	101213
++SE	21.321	Great eagle	40.276	measured	38861
++LM	21.182	Soaring eagle	40.007	measured	101213
++FI	25.692	Free fire	48.736	measured	6561
++WL	7.436	Great whale	13.396	fitted	1841
++RR	9.488	Treacherous fox	17.368	measured	174869
++TF	27.121	Mountain crane	51.504	measured	28132
++WT	9.422	Divine tiger	17.241	measured	2104
++TS	4.589	Divine turtle	7.884	fitted	1728
++LA	2.015	White horse	2.901	measured	320446
++WH	13.993	Great foal	26.090	measured	11493
++RC	1.230	Whale	1.381	measured	370496
++FA	5.644	Elephant king	9.926	fitted	0
++WE	5.644	Elephant king	9.926	fitted	0
++TD	3.202	Great dove	5.200	measured	294710
++GV	4.855	Wooden dove	8.399	measured	177281
++YS	3.320	Rook	5.427	measured	319615
++FW	6.812	Fowl	12.188	fitted	0
++GD	28.011	Ancient dragon	53.226	measured	14468
++FM	9.137	Thunder runner	16.689	measured	7224
++MS	5.066	Great stag	8.808	measured	236494
++GS	28.891	Free stag	54.930	measured	16882
++RP	20.947	Free leopard	39.551	measured	4251
++US	16.370	Free serpent	30.690	measured	3987
++SN	7.503	Great shark	13.524	fitted	0
++UT	24.684	Free tiger	46.785	measured	10910
++RB	22.538	Free bear	42.632	measured	7278
++SD	3.730	Heavenly tetrarch	6.222	fitted	0
++BD	3.730	Heavenly tetrarch	6.222	fitted	0
++GU	3.730	Heavenly tetrarch	6.222	fitted	0
++WR	3.730	Heavenly tetrarch	6.222	fitted	0
++SI	2.345	Vertical mover	3.539	measured	272003
++VM	7.369	Flying ox	13.266	measured	207948
++DE	367.188	Crown prince	1.447	royal	204981
++NK	9.148	Front standard	16.709	measured	94650
++FT	14.960	Great standard	27.961	measured	80504
++GC	5.609	Playful parrot	9.859	fitted	1056
++SG	8.746	Running dragon	15.932	fitted	1931
++UG	28.891	Free stag	54.930	measured	16882
++RW	8.722	Free wolf	15.884	measured	9110
++BG	9.791	Rain demon	17.955	measured	122047
++RG	33.973	Flying crocodile	64.769	measured	148133
++RT	1.639	White tiger	2.172	measured	188677
++LT	1.498	Turtle-snake	1.899	measured	189112
++RN	2.389	Blue dragon	3.625	measured	147565
++BL	13.581	Divine dragon	25.291	measured	8486
++LN	2.226	Vermillion sparrow	3.309	measured	147347
++VR	13.140	Divine sparrow	24.437	measured	6263
++WN	25.098	Free dragon	47.587	measured	5751
++FP	16.090	Free dog	30.148	measured	11874
++RU	3.061	Free demon	4.926	measured	359850
++OK	31.830	Tengu	60.620	measured	379011
++PE	31.830	Tengu	60.620	measured	379011
++WG	11.579	Phoenix master	21.416	measured	116301
++FG	13.799	Kirin master	25.713	measured	112541
++CO	1.596	Side mover	2.089	measured	198716
++SM	7.154	Free boar	12.849	fitted	0
++SC	4.976	Goose wing	8.633	fitted	1436
++VB	22.538	Free bear	42.632	measured	7278
++KN	1.702	Side soldier	2.295	measured	311334
++SS	3.781	Water buffalo	6.320	measured	32312
++PI	6.330	Free pig	11.255	fitted	0
++CK	6.448	Free chicken	11.483	fitted	15
++PU	3.050	Free pup	4.904	measured	246942
++HO	6.330	Free horse	11.255	fitted	0
++OX	6.330	Free ox	11.255	fitted	0
++DB	7.154	Free boar	12.849	fitted	0
++SR	1.230	Whale	1.381	measured	370496
++GL	2.015	White horse	2.901	measured	320446
++LI	3.784	Furious fiend	6.325	fitted	0
++FC	2.711	Fowl officer	4.249	measured	328608
++ID	8.600	Great dragon	15.648	measured	318247
++WM	16.013	Stone peng	30.000	measured	31283
++VG	51.777	Great general	99.235	measured	236247
++SH	4.831	Walking heron	8.351	fitted	1660
++CE	27.246	Strong eagle	51.746	measured	3688
++BI	7.790	Dragon horse	14.081	measured	179537
++DH	21.501	Horned falcon	40.625	measured	46287
++DK	21.182	Soaring eagle	40.007	measured	101213
++SW	8.722	Free wolf	15.884	measured	9110
++YC	3.320	Rook	5.427	measured	319615
++MH	21.501	Horned falcon	40.625	measured	46287
++HF	21.353	Great hawk	40.337	measured	6187
++VT	24.684	Free tiger	46.785	measured	10910
++SO	17.919	Cavalier	33.690	measured	35581
++LS	3.063	Rear standard	4.930	measured	364577
++CR	8.600	Great dragon	15.648	measured	318247
++CU	12.763	Copper elephant	23.709	measured	7318
++UC	14.399	Cannon chariot	26.874	measured	8230
++RL	4.130	Tiger soldier	6.994	measured	8530
++VO	7.369	Flying ox	13.266	measured	207948
++FO	20.791	Fire ox	39.249	measured	39594
++GW	15.330	Free bird	28.678	measured	20787
++DS	9.872	Buddhist spirit	18.110	fitted	0
++DV	9.471	King of teachings	17.335	fitted	0
++WC	4.537	Wind snapping turtle	7.783	fitted	1180
++HL	3.834	Left dog	6.421	fitted	575
++HR	3.834	Right dog	6.421	fitted	638
++PS	4.376	Square mover	7.472	measured	127768
++SQ	20.199	Strong chariot	38.104	measured	6641
++WB	24.043	Great dream-eater	45.544	measured	2059
++FL	2.035	Bishop	2.939	measured	222069
++IE	21.182	Soaring eagle	40.007	measured	101213
++FD	8.133	Dragon king	14.745	measured	118296
++PN	122.396	Hook mover	235.946	measured	94990
++YG	2.216	Swallow's wings	3.291	measured	213446
++SL	6.741	Gliding swallow	12.050	fitted	0
++SU	5.164	Flying hawk	8.997	fitted	0
++BN	1.658	Fierce stag	2.211	measured	142951
++IS	1.486	Rushing boar	1.877	fitted	0
++WA	18.854	Vice general	35.500	measured	34634
++FR	51.777	Great general	99.235	measured	236247
++PH	10.012	Gold bird	18.382	measured	45725
++KR	10.012	Gold bird	18.382	measured	45725
++LU	27.665	Treasure turtle	52.556	measured	7185
++GR	27.370	Spirit turtle	51.986	measured	3978
++CA	122.396	Hook mover	235.946	measured	94990
++TC	9.229	Running tile	16.867	measured	2150
++VW	3.010	Running wolf	4.826	measured	308129
++SX	7.369	Flying ox	13.266	measured	207948
++DN	2.806	Ceramic dove	4.432	measured	177364
++FH	5.081	Free king	8.837	measured	359350
++IB	4.900	Great bear	8.485	fitted	0
++AB	7.154	Free boar	12.849	fitted	0
++EW	1.612	Poisonous wolf	2.120	fitted	0
++WS	3.053	Heavenly horse	4.911	fitted	172
++YK	3.069	Raiding hawk	4.940	fitted	0
++OM	6.316	Mountain witch	11.227	fitted	0
++CC	7.093	Wizard stork	12.731	fitted	0
++NB	4.855	Wooden dove	8.399	measured	177281
++SB	10.012	Gold bird	18.382	measured	45725
++WU	20.909	Lion dog	39.477	measured	50956
++LD	36.356	Great elephant	69.381	measured	14032
++EB	4.934	Lion	8.552	measured	252426
++IW	1.612	Bear's eyes	2.120	fitted	0
++EC	9.711	Reed bird	17.799	measured	3881
++EN	2.806	Ceramic dove	4.432	measured	177364
++HN	17.919	Cavalier	33.690	measured	35581
++OW	1.745	Cloud eagle	2.378	measured	330030
++CG	1.658	Fierce stag	2.211	measured	142951
++CS	7.790	Dragon horse	14.081	measured	179537
++BM	4.695	Flying stag	8.089	fitted	0
++BT	4.695	Flying stag	8.089	fitted	0
++OC	11.304	Plodding ox	20.883	measured	5279
++SF	1.381	Side dragon	1.673	measured	349561
++BB	4.695	Flying stag	8.089	fitted	0
++OR	5.944	Mocking bird	10.506	fitted	0
++CL	5.944	Coiled dragon	10.506	fitted	0
++RD	8.600	Great dragon	15.648	measured	318247
++CH	54.813	Heavenly tetrarch king	105.113	measured	22307
++VS	3.714	Chariot soldier	6.189	measured	300184
++WI	7.556	Fierce wind	13.628	fitted	0
++RV	7.556	Huai river	13.628	fitted	0
++MO	6.064	Mount Tai	10.739	fitted	0
++HS	2.128	Running horse	3.119	measured	380025
++WO	1.432	White elephant	1.773	measured	182340
++OS	8.624	Running ox	15.695	measured	34115
++EA	1.432	White elephant	1.773	measured	182340
++BS	8.382	Running boar	15.227	measured	42342
++ST	1.432	White elephant	1.773	measured	182340
++LP	7.265	Running leopard	13.065	measured	24281
++TI	1.432	White elephant	1.773	measured	182340
++BR	20.671	Strong bear	39.017	measured	14763
++IR	1.432	White elephant	1.773	measured	182340
++RH	10.323	Right iron chariot	18.984	measured	15316
++LC	10.654	Left iron chariot	19.626	measured	16114
++SK	1.702	Side soldier	2.295	measured	311334
++LB	13.178	Longbow general	24.510	measured	33228
++VP	4.260	Leopard king	7.247	fitted	901
++VH	7.790	Dragon horse	14.081	measured	179537
++CN	7.345	Cannon general	13.220	measured	4393
++KT	1.437	Sword general	1.782	fitted	0
++SP	5.188	Spear general	9.043	measured	15851
++VL	6.317	Great leopard	11.229	measured	4467
++IT	12.127	Great tiger	22.477	measured	8543
++CB	4.125	Crossbow general	6.986	fitted	1547
++RX	20.909	Lion dog	39.477	measured	50956
++DO	5.944	Multi general	10.506	fitted	0
++GB	1.730	Drunk elephant	2.349	measured	157231
++PA	1.139	Gold general	1.205	measured	384437
+last_royal	3671.877
