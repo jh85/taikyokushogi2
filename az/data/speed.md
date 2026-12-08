@@ -45,3 +45,31 @@ The times are per batch of 256. "To the GPU" includes building the labels of the
 
 A frame of 256 requests is 7.3 MB, its reply 0.42 MB. One round trip over TCP on 127.0.0.1 takes 1.9 ms:
 133746 positions per second through one connection, before any work is done on the frame.
+
+## 5. Through a server
+
+A server process with the network; client threads that send request frames (format of the design, 7.2, in
+`tkaz/wire.py`) over TCP on loopback and wait for the reply. The server joins the waiting frames into a batch of
+up to 512 positions. Frames are encoded beforehand from the positions above, so the encoder is not in these numbers.
+Rounds of 10 seconds are repeated until two in a row agree within 5 %; the last one is reported. The mean batch
+is over the whole run of a case, warm-up included.
+
+| network | workers | positions per frame | frame | mean batch | evaluations per second |
+| --- | --- | --- | --- | --- | --- |
+| R, size S | 4 | 128 | 3.71 MB | 255 | 5786 |
+| H, size S | 4 | 128 | 3.71 MB | 256 | 3649 |
+| H, size S | 16 | 32 | 0.93 MB | 274 | 3640 |
+| H, size S | 64 | 4 | 0.12 MB | 234 | 3120 |
+| H, size S, compiled trunk | 4 | 128 | 3.71 MB | 256 | 4768 |
+| H, size L | 4 | 128 | 3.71 MB | 252 | 1165 |
+| H, size L, compiled trunk | 4 | 128 | 3.71 MB | 255 | 1576 |
+
+H is with the offset bias, as in section 2. What the table says:
+
+- The server delivers 85 to 97 % of what the same network does inside one process (section 2, eager: 6820, 4041
+  and 1206): the copies and the Python loop cost little.
+- Many small frames cost more: 64 connections with 4 positions each reach 86 % of 4 connections with 128.
+- `torch.compile` keeps most of its gain through the server (31 % at size S, 35 % at size L), but it compiles the
+  trunk again for every new batch size, which takes tens of seconds each time. In the first run of this benchmark
+  the measured 10 seconds fell into such a compilation and showed 45 evaluations per second. A server that uses a
+  compiled trunk has to pad its batches to a few fixed sizes.
