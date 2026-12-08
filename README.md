@@ -13,7 +13,7 @@ of piece. This repository holds
 
 It is groundwork for an AlphaZero-style agent. There is no search and no network here yet.
 The design of that agent is in `docs/az_design_v0.2.md`; its Phase 0 (measurements before any
-self-play) is under way.
+self-play) is done and reported in `az/REPORT.md`.
 
 [jh85/taikyokushogi](https://github.com/jh85/taikyokushogi) (also published as a Rust crate)
 is an earlier, unrelated implementation based on English Wikipedia. This repository follows a
@@ -31,6 +31,8 @@ different specification, the one in `taikyoku_spec_en.md`.
    This copy is the master. [`docs/az_design_v0.1.md`](docs/az_design_v0.1.md) is the first
    proposal and [`docs/az_design_review.md`](docs/az_design_review.md) its review with
    measurements; both are kept for history.
+5. [`az/REPORT.md`](az/REPORT.md): Phase 0 of that design. Which trunk, whether the inputs and
+   targets carry a signal, speed and projected games per day, and a recommendation.
 
 ## Layout
 
@@ -48,6 +50,8 @@ different specification, the one in `taikyoku_spec_en.md`.
 | `engine/REPORT.md` | report of the engine and of the game-length experiment |
 | `engine/data/` | results of the experiment: `summary.md`, `summary_nomate.md`, `summary_adjudicated.md`, the move records of a few games in `records/`; and the statistics of the bare-royal endgame table, `bare_royals.md` and `bare_royals_games.md` |
 | `docs/` | the design of the AlphaZero agent (`az_design_v0.2.md`, the master), the first proposal (`az_design_v0.1.md`) and its review (`az_design_review.md`) |
+| `az/` | Phase 0 of the agent: the baseline player, the encoder, the network, the probe runs and speed measurements; see [`az/README.md`](az/README.md) |
+| `az/REPORT.md` | report of Phase 0 |
 | `az/measure/` | measurement programs behind the review, with their results: legal moves per position, cost per position, GPU speed of the proposed layers; see [`az/measure/README.md`](az/measure/README.md) |
 
 ## Build and test

@@ -2,7 +2,7 @@
 
 Design: [`../docs/az_design_v0.2.md`](../docs/az_design_v0.2.md). This directory holds Phase 0
 of it: what can be measured before any self-play. There is no search and no self-play loop
-here yet.
+here yet. What Phase 0 found, with a recommendation: [REPORT.md](REPORT.md).
 
 ## Build
 
@@ -115,6 +115,55 @@ within them (`src/samples.h`). The files are fixed-size records (2,730 bytes).
 az/scripts/make_samples.sh       # the files of Phase 0 in az/data/samples/, about 1 GB, 25 minutes on 60 threads
 ```
 
+## The network and the probe runs
+
+`python/tkaz/model.py` is one class for the three trunk candidates of the design at any size
+(R: residual blocks; H: the same with attention after every fourth block; T: transformer), with
+the stem, the value and short-horizon heads and the scorer of the legal move list.
+`python/train_probe.py` trains one network on the sample files for a fixed time, all probe tasks
+together, and scores it on games it has not seen. PyTorch is in `.venv` at the repository root.
+Every program that uses the GPU refuses to start unless exactly one is visible.
+
+```sh
+.venv/bin/python az/scripts/make_best_sets.py        # once, after make_samples.sh: the policy targets on baseline games
+az/scripts/run_probes.sh 20                          # nine runs of 20 minutes each, results in az/data/runs/
+python3 az/scripts/summarize_probes.py > az/data/probes.md
+```
+
+The runs set `CUDA_VISIBLE_DEVICES=0` themselves. `az/data/runs/` (logs, results, networks) is
+not in the repository; the table made from it is [`data/probes.md`](data/probes.md).
+
+## Speed
+
+[`data/speed.md`](data/speed.md): the encoder, the network at several sizes, the path of a
+request, and a server process that client threads reach over TCP on loopback with the request
+frame of the design (`python/tkaz/wire.py`).
+
+```sh
+export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0
+.venv/bin/python az/python/bench_speed.py > az/data/speed.md        # sections 1 to 4
+.venv/bin/python az/python/bench_server.py >> az/data/speed.md      # section 5; the text after its table was added by hand
+```
+
+## The root test of the sampled moves
+
+How often would the root test of the design (6.2) fire? `tk-az roottest` draws 16 legal moves on
+every position of a sample file and asks whether the opponent then has a win in 3.
+
+```sh
+az/build/tk-az roottest --samples az/data/samples/baseline_test.bin      # one row of az/data/root_test.tsv
+```
+
+## Python tests
+
+```sh
+.venv/bin/python az/python/tests/test_encoder.py     # the two encoders compared
+.venv/bin/python az/python/tests/test_model.py       # the move scorer against a per-move loop
+.venv/bin/python az/python/tests/test_wire.py        # a request frame packed and unpacked
+```
+
+They run on the CPU.
+
 ## Source
 
 | file | content |
@@ -124,10 +173,16 @@ az/scripts/make_samples.sh       # the files of Phase 0 in az/data/samples/, abo
 | `src/encode.h`, `src/encode.cpp` | the encoder |
 | `src/samples.h`, `src/samples.cpp` | sample records and their generation from games |
 | `src/capi.cpp` | the C interface of the encoder (`libtkaz_c.so`) |
-| `src/main.cpp` | `tk-az`: `mobility`, `match`, `samples` |
+| `src/main.cpp` | `tk-az`: `mobility`, `match`, `samples`, `roottest` |
 | `python/tkaz/lib.py` | the encoder and the sample files in Python |
+| `python/tkaz/model.py`, `python/tkaz/data.py`, `python/tkaz/gpu.py` | the network, batches and targets from sample files, the one-GPU guard |
+| `python/tkaz/wire.py` | the request and reply frames between a worker and the GPU server |
+| `python/train_probe.py`, `scripts/run_probes.sh`, `scripts/summarize_probes.py` | the probe runs and their table |
+| `python/bench_speed.py`, `python/bench_server.py` | the speed measurements |
 | `python/tkaz/reference_encoder.py` | the slow second encoder, for the tests |
-| `python/tests/test_encoder.py` | the two encoders compared |
+| `python/tests/test_encoder.py`, `test_model.py`, `test_wire.py` | the Python tests |
+| `scripts/make_best_sets.py` | the baseline player's best moves on the positions of its sample files |
+| `scripts/refit_values.py` | piece values refitted on baseline games |
 | `tests/test_az.cpp` | unit tests |
 | `scripts/make_values.py` | mobility table to piece values |
 | `scripts/summarize_games.py` | statistics of a match CSV |
