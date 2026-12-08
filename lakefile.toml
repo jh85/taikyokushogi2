@@ -1,0 +1,13 @@
+name = "taikyoku"
+version = "0.1.0"
+defaultTargets = ["Taikyoku"]
+
+[[lean_lib]]
+name = "Taikyoku"
+# Compile the library to native code and load it into the compiler, so that
+# `native_decide` and `#eval` in the check files run compiled code.
+precompileModules = true
+
+[[lean_exe]]
+name = "taikyoku"
+root = "Main"

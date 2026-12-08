@@ -1,0 +1,7 @@
+plain_shortest.txt: game 14726, seed 14685557123188644382, 5 plies, royals_captured
+plain_median.txt: game 146596, seed 11772490694184361851, 954 plies, royals_captured
+plain_longest.txt: game 197624, seed 731547185572698454, 8462 plies, royals_captured
+avoid_shortest.txt: game 25502, seed 168336163068797562, 7 plies, royals_captured
+avoid_median.txt: game 119991, seed 7784491865733835293, 1052 plies, royals_captured
+avoid_longest.txt: game 198984, seed 7152301203593350649, 50000 plies, move_limit
+avoid_longest-ended.txt: game 98231, seed 5417376125332610038, 49102 plies, repetition_draw

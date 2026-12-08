@@ -1,0 +1,643 @@
+// Unit tests of the engine core. No framework: CHECK counts failures, main returns non-zero if any.
+// The comparison with golden/ is done by `taikyoku-engine verify` (see CMakeLists.txt).
+#include "movegen_impl.h"
+#include "tools.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <set>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace tk;
+
+namespace tk {
+int forcedJsonRows();
+void forcedJsonRow(int i, const char*& code, const char*& sente, const char*& gote);
+}  // namespace tk
+
+static int g_checks = 0, g_failures = 0;
+#define CHECK(cond)                                                                  \
+    do {                                                                             \
+        ++g_checks;                                                                  \
+        if (!(cond)) {                                                               \
+            if (++g_failures <= 30) std::printf("FAILED %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+        }                                                                            \
+    } while (0)
+#define CHECK_EQ(a, b)                                                               \
+    do {                                                                             \
+        ++g_checks;                                                                  \
+        const auto va = (a);                                                         \
+        const auto vb = (b);                                                         \
+        if (!(va == vb)) {                                                           \
+            if (++g_failures <= 30) {                                                \
+                std::ostringstream os;                                               \
+                os << va << " != " << vb;                                            \
+                std::printf("FAILED %s:%d: %s == %s (%s)\n", __FILE__, __LINE__, #a, #b, os.str().c_str()); \
+            }                                                                        \
+        }                                                                            \
+    } while (0)
+
+using Placement = std::vector<std::pair<const char*, const char*>>;
+
+static Position build(Side stm, const Placement& pieces) {
+    Position pos;
+    for (const auto& [sq, tok] : pieces) {
+        Sq s;
+        const bool ok = parseSquare(sq, s);
+        const Piece p = pieceFromToken(tok);
+        if (!ok || !p || pos.board[s]) {
+            std::printf("bad placement %s %s\n", sq, tok);
+            std::exit(2);
+        }
+        pos.put(s, p);
+    }
+    pos.stm = stm;
+    pos.hash = pos.computeHash();
+    return pos;
+}
+
+static bool samePosition(const Position& a, const Position& b) {
+    return std::memcmp(a.board, b.board, sizeof(a.board)) == 0 && std::memcmp(a.occ, b.occ, sizeof(a.occ)) == 0 &&
+           std::memcmp(a.multiOcc, b.multiOcc, sizeof(a.multiOcc)) == 0 &&
+           std::memcmp(a.royalOcc, b.royalOcc, sizeof(a.royalOcc)) == 0 && a.royals[0] == b.royals[0] &&
+           a.royals[1] == b.royals[1] && a.pieces[0] == b.pieces[0] && a.pieces[1] == b.pieces[1] && a.stm == b.stm &&
+           a.hash == b.hash;
+}
+
+// A random placement: a King each, sometimes a Crown prince, and `count` pieces of any notation.
+static Position randomPosition(Rng& rng, int count, int area) {
+    Position pos;
+    auto freeSquare = [&]() {
+        while (true) {
+            const Sq s = makeSq(int(rng.below(uint64_t(area))), int(rng.below(uint64_t(area))));
+            if (!pos.board[s]) return s;
+        }
+    };
+    pos.put(freeSquare(), pieceFromToken("KI"));
+    pos.put(freeSquare(), pieceFromToken("ki"));
+    if (rng.below(3) == 0) pos.put(freeSquare(), pieceFromToken("CP"));
+    if (rng.below(3) == 0) pos.put(freeSquare(), pieceFromToken("cp"));
+    for (int i = 0; i < count; ++i) {
+        const Piece p = makePiece(Side(rng.below(2)), int(rng.below(NNOT)));
+        const Sq s = freeSquare();
+        if (!mustPromote(p, s)) pos.put(s, p);
+    }
+    pos.stm = Side(rng.below(2));
+    pos.hash = pos.computeHash();
+    return pos;
+}
+
+// ---------------------------------------------------------------- tables
+
+static void testTables() {
+    CHECK_EQ(notationCount(), NNOT);
+    int unpromoted = 0, promoted = 0, royal = 0, cannot = 0;
+    for (int n = 0; n < NNOT; ++n) {
+        const PieceInfo& s = g_info[makePiece(SENTE, n)];
+        const PieceInfo& g = g_info[makePiece(GOTE, n)];
+        (s.promoted ? promoted : unpromoted)++;
+        if (s.royal) ++royal;
+        if (!s.promoted && !s.canPromote) ++cannot;
+        CHECK(s.side == SENTE && g.side == GOTE);
+        CHECK_EQ(pieceFromToken(s.token), makePiece(SENTE, n));
+        CHECK_EQ(pieceFromToken(g.token), makePiece(GOTE, n));
+        if (s.canPromote) CHECK(g_info[s.promotedId].promoted && !g_info[s.promotedId].canPromote);
+        CHECK(!(s.promoted && s.canPromote));
+    }
+    CHECK_EQ(unpromoted, 209);
+    CHECK_EQ(promoted, 195);
+    CHECK_EQ(royal, 4);     // KI, CP, +CP, +DE
+    CHECK_EQ(cannot, 14);   // spec 4
+    CHECK(pieceFromToken("XX") == 0 && pieceFromToken("+KI") == 0 && pieceFromToken("Ki") == 0 && pieceFromToken("K") == 0);
+    CHECK(g_info[pieceFromToken("+DE")].royal && g_info[pieceFromToken("+CP")].royal);
+    CHECK_EQ(int(g_info[pieceFromToken("GG")].tier), 3);
+    CHECK_EQ(int(g_info[pieceFromToken("+VG")].tier), 3);
+    CHECK_EQ(int(g_info[pieceFromToken("+BG")].tier), 0);
+}
+
+// Forced promotion is computed from the rule (spec 4). It must equal the table of the JSON.
+static void testForcedPromotion() {
+    std::set<std::pair<Piece, Sq>> fromJson;
+    for (int i = 0; i < forcedJsonRows(); ++i) {
+        const char *code, *lists[2];
+        forcedJsonRow(i, code, lists[0], lists[1]);
+        for (int side = 0; side < 2; ++side) {
+            std::string tok = code;
+            if (side == GOTE) for (char& c : tok) c = char(c - 'A' + 'a');
+            const Piece p = pieceFromToken(tok);
+            CHECK(p != 0);
+            std::istringstream in(lists[side]);
+            std::string name;
+            while (in >> name) {
+                Sq s;
+                CHECK(parseSquare(name, s));
+                fromJson.insert({p, s});
+            }
+        }
+    }
+    CHECK_EQ(fromJson.size(), size_t(2 * 362));
+    long byRule = 0;
+    for (int p = 1; p < NPIECE; ++p) {
+        for (int s = 0; s < NSQ; ++s) {
+            const bool forced = mustPromote(Piece(p), Sq(s));
+            if (forced) ++byRule;
+            CHECK_EQ(forced, fromJson.count({Piece(p), Sq(s)}) == 1);
+            // wherever promotion is forced it is possible: the piece can promote and the square is in its zone
+            if (forced) CHECK(g_info[p].canPromote && g_zone[g_info[p].side][s]);
+            // the rule itself, through the move generator: no move when alone on the board
+            if (forced || (s % 97 == 0)) {
+                Position pos;
+                pos.put(Sq(s), Piece(p));
+                pos.stm = Side(g_info[p].side);
+                CHECK_EQ(hasAnyMove(pos), !forced || g_info[p].promoted);
+            }
+        }
+    }
+    CHECK_EQ(byRule, 2L * 362);
+    Sq a1, a36, jj36, jj1;
+    parseSquare("1a", a1);
+    parseSquare("36a", a36);
+    parseSquare("36jj", jj36);
+    parseSquare("1jj", jj1);
+    CHECK(mustPromote(pieceFromToken("RH"), a1) && mustPromote(pieceFromToken("LC"), a36));
+    CHECK(mustPromote(pieceFromToken("rh"), jj36) && mustPromote(pieceFromToken("lc"), jj1));
+    CHECK(!mustPromote(pieceFromToken("RH"), a36) && !mustPromote(pieceFromToken("+RH"), a1));
+}
+
+// ---------------------------------------------------------------- positions and SFEN
+
+static void testStartAndSfen() {
+    Position pos;
+    int number = 0;
+    CHECK(loadSfen(kStartSfen, pos, &number).empty());
+    CHECK_EQ(number, 1);
+    CHECK_EQ(pos.pieces[SENTE], 402);
+    CHECK_EQ(pos.pieces[GOTE], 402);
+    CHECK_EQ(pos.royals[SENTE], 2);
+    CHECK_EQ(pos.royals[GOTE], 2);
+    CHECK_EQ(toSfen(pos, 1), std::string(kStartSfen));
+    CHECK_EQ(pos.hash, pos.computeHash());
+    // Gote's setup is Sente's rotated by 180 degrees
+    for (int s = 0; s < NSQ; ++s) {
+        const Piece a = pos.board[s], b = pos.board[NSQ - 1 - s];
+        CHECK((a == 0) == (b == 0));
+        if (a && b) CHECK(notationOf(a) == notationOf(b) && sideOf(a) != sideOf(b));
+    }
+    MoveList legal;
+    generateLegal(pos, legal);
+    CHECK_EQ(legal.size(), size_t(282));
+    pos.stm = GOTE;
+    generateLegal(pos, legal);
+    CHECK_EQ(legal.size(), size_t(282));
+    CHECK(!inCheck(pos, SENTE) && !inCheck(pos, GOTE));
+
+    Sq s;
+    CHECK(parseSquare("19jj", s) && squareName(s) == "19jj" && sqX(s) == 17 && sqY(s) == 35);
+    CHECK(parseSquare("36a", s) && s == 0);
+    CHECK(!parseSquare("0a", s) && !parseSquare("37a", s) && !parseSquare("1kk", s) && !parseSquare("1", s) &&
+          !parseSquare("a", s) && !parseSquare("01a", s));
+
+    // decision G8: a position in which a side has no royal is refused, unless it is given as a final position
+    const Position noGoteRoyal = build(GOTE, {{"19jj", "KI"}, {"5c", "LA"}});
+    const std::string text = toSfen(noGoteRoyal, 2);
+    Position back;
+    CHECK(!loadSfen(text, back).empty());
+    CHECK(loadSfen(text, back, nullptr, true).empty());
+    CHECK(samePosition(back, noGoteRoyal));
+    generateLegal(back, legal);
+    CHECK_EQ(legal.size(), size_t(0));   // decision G7: the game is over, no legal moves
+    CHECK_EQ(perft(back, 1), uint64_t(0));
+    CHECK_EQ(perft(back, 0), uint64_t(1));
+    CHECK(Game(back).status().over && Game(back).status().winner == SENTE);
+}
+
+// ---------------------------------------------------------------- make / unmake, hash, move lists
+
+static void checkMoveLists(Position& pos, bool every) {
+    MoveList legal, raw;
+    std::vector<Alias> aliases;
+    generateLegal(pos, legal, &aliases);
+    const Position before = pos;
+    Undo u;
+    std::set<uint64_t> results;
+    std::set<std::string> names;
+    std::vector<uint64_t> hashOf(legal.size());
+    for (size_t i = 0; i < legal.size(); ++i) {
+        const Move& m = legal[i];
+        if (!every && i % 7 != 0) {
+            names.insert(moveString(m));
+            continue;
+        }
+        makeMove(pos, m, legal.capsOf(m), u);
+        CHECK_EQ(pos.hash, pos.computeHash());
+        hashOf[i] = pos.hash;
+        CHECK(results.insert(pos.hash).second);          // no two legal moves lead to the same position
+        CHECK(pos.royals[before.stm] >= (before.royals[before.stm] ? 1 : 0));   // the mover keeps a royal
+        unmakeMove(pos, u);
+        CHECK(samePosition(pos, before));
+        CHECK(names.insert(moveString(m)).second);
+        CHECK_EQ(findMove(legal, aliases, moveString(m)), int(i));   // the canonical string reads back
+    }
+    if (every) {
+        // every valid string leads to the position of the move it is mapped to, and that move is canonical
+        MoveList one;
+        for (const Alias& a : aliases) {
+            const Move& c = legal[a.canonical];
+            CHECK(c.nLand < a.move.nLand || (c.nLand == a.move.nLand && moveString(c) < moveString(a.move)));
+            one.clear();
+            generatePieceMoves(pos, a.move.from, one);
+            bool found = false;
+            for (const Move& r : one.moves) {
+                if (moveString(r) != moveString(a.move)) continue;
+                found = true;
+                makeMove(pos, r, one.capsOf(r), u);
+                CHECK_EQ(pos.hash, hashOf[a.canonical]);
+                unmakeMove(pos, u);
+            }
+            CHECK(found);
+        }
+        // the union of all pieces' valid moves gives exactly the positions of the legal moves
+        std::set<uint64_t> rawResults;
+        size_t rawCount = 0;
+        for (int s = 0; s < NSQ; ++s) {
+            if (!pos.board[s] || sideOf(pos.board[s]) != pos.stm) continue;
+            one.clear();
+            generatePieceMoves(pos, Sq(s), one);
+            rawCount += one.size();
+            for (const Move& r : one.moves) {
+                makeMove(pos, r, one.capsOf(r), u);
+                rawResults.insert(pos.hash);
+                unmakeMove(pos, u);
+            }
+        }
+        CHECK(rawResults == results);
+        CHECK_EQ(rawCount, legal.size() + aliases.size());
+        CHECK_EQ(hasAnyMove(pos), rawCount > 0);
+    }
+    for (int side = 0; side < 2; ++side)
+        CHECK_EQ(canCaptureAllRoyals(pos, Side(side)), canCaptureAllRoyalsSlow(pos, Side(side)));
+    CHECK(samePosition(pos, before));
+}
+
+static void testRandomGames() {
+    long positions = 0;
+    for (int g = 0; g < 6; ++g) {
+        Position start;
+        loadSfen(kStartSfen, start);
+        Game game(start);
+        Rng rng(1000 + uint64_t(g));
+        PlayerOptions opt;
+        opt.mate = false;
+        opt.captureBias = g % 2 ? 0.4 : 0.0;
+        MoveList legal;
+        for (int ply = 0; ply < 1500; ++ply) {
+            generateLegal(game.pos, legal);
+            if (game.status(legal.size() ? 1 : 0).over) break;
+            if (ply % 50 == 0) {
+                checkMoveLists(game.pos, ply % 250 == 0);
+                ++positions;
+            }
+            const int i = chooseMove(game, legal, rng, opt);
+            game.play(legal[i], legal.capsOf(legal[i]));
+            CHECK_EQ(game.pos.hash, game.pos.computeHash());
+            CHECK_EQ(game.lastGaveCheck(), canCaptureAllRoyalsSlow(game.pos, other(game.pos.stm)));
+        }
+    }
+    CHECK(positions > 60);
+}
+
+static void testRandomPlacements() {
+    Rng rng(7);
+    long checked = 0, inCheckCount = 0, withAliases = 0;
+    for (int i = 0; i < 400; ++i) {
+        const int area = i % 4 == 0 ? N : 8 + int(rng.below(10));
+        Position pos = randomPosition(rng, 5 + int(rng.below(i % 4 == 0 ? 300 : 40)), area);
+        checkMoveLists(pos, true);
+        ++checked;
+        if (inCheck(pos, SENTE) || inCheck(pos, GOTE)) ++inCheckCount;
+        MoveList legal;
+        std::vector<Alias> aliases;
+        generateLegal(pos, legal, &aliases);
+        if (!aliases.empty()) ++withAliases;
+    }
+    CHECK(checked == 400 && inCheckCount > 20 && withAliases > 20);   // the test is not vacuous
+}
+
+// The check test looks at one attacker and one royal directly (attacksRoyal). It must say exactly
+// what the move generator says: some move of that piece captures the piece on the royal's square.
+static void testAttacksRoyal() {
+    Rng rng(2026);
+    long pairs = 0, attacks = 0, byKind[5] = {};
+    for (int i = 0; i < 3000; ++i) {
+        const int area = i % 3 == 0 ? N : 6 + int(rng.below(20));
+        const int most = std::min(i % 3 == 0 ? 400 : 60, area * area - 8);   // leave room for the royals
+        Position pos = randomPosition(rng, 3 + int(rng.below(uint64_t(most))), area);
+        for (int victim = 0; victim < 2; ++victim) {
+            for (int k = 0; k < NSQ; ++k) {
+                if (!pos.board[k] || sideOf(pos.board[k]) != victim || !g_info[pos.board[k]].royal) continue;
+                for (int s = 0; s < NSQ; ++s) {
+                    const Piece p = pos.board[s];
+                    if (!p || sideOf(p) == victim) continue;
+                    const Sq target = Sq(k);
+                    AttackSink sink{&target, 1};
+                    const bool slow = genPiece(pos, Sq(s), sink);
+                    const bool fast = attacksRoyal(pos, Sq(s), target);
+                    CHECK_EQ(fast, slow);
+                    if (slow) CHECK(mayReach(p, Sq(s), target));   // the pre-filter never loses an attacker
+                    ++pairs;
+                    if (slow) {
+                        ++attacks;
+                        const PieceInfo& pi = g_info[p];
+                        if (pi.nHook) ++byKind[0];
+                        if (pi.nJump3) ++byKind[1];
+                        if (pi.nRange) ++byKind[2];
+                        if (pi.dove) ++byKind[3];
+                        if (pi.eagle || pi.lion) ++byKind[4];
+                    }
+                }
+            }
+        }
+    }
+    std::printf("attacksRoyal: %ld attacker/royal pairs, %ld attacks (hook %ld, ~3 %ld, range %ld, dove %ld, lion/eagle %ld)\n",
+                pairs, attacks, byKind[0], byKind[1], byKind[2], byKind[3], byKind[4]);
+    CHECK(attacks > 5000);
+    for (long c : byKind) CHECK(c > 20);
+}
+
+// ---------------------------------------------------------------- game end
+
+static Status playOut(const Position& start, const std::vector<const char*>& moves, bool* allLegal = nullptr) {
+    Game game(start);
+    MoveList legal;
+    std::vector<Alias> aliases;
+    if (allLegal) *allLegal = true;
+    for (const char* text : moves) {
+        generateLegal(game.pos, legal, &aliases);
+        const int i = game.status().over ? -1 : findMove(legal, aliases, text);
+        if (i < 0) {
+            if (allLegal) *allLegal = false;
+            break;
+        }
+        game.play(legal[i], legal.capsOf(legal[i]));
+    }
+    return game.status();
+}
+
+static std::vector<const char*> times(std::vector<const char*> cycle, int n) {
+    std::vector<const char*> out;
+    for (int i = 0; i < n; ++i) out.insert(out.end(), cycle.begin(), cycle.end());
+    return out;
+}
+
+static void testGameEnd() {
+    bool ok;
+    Position start;
+    loadSfen(kStartSfen, start);
+    // fourfold repetition without check
+    Status st = playOut(start, times({"11y11x", "11l11m", "11x11y", "11m11l"}, 3), &ok);
+    CHECK(ok && st.over && st.winner == -1 && st.reason == EndReason::RepetitionDraw);
+    st = playOut(start, times({"11y11x", "11l11m", "11x11y", "11m11l"}, 2), &ok);
+    CHECK(ok && !st.over);
+    // Sente's Lion checks with every move (by passing): Sente loses
+    const Position lions = build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"18c", "LI"}, {"5t", "li"}});
+    st = playOut(lions, times({"18c17c18c", "5t5s5t"}, 3), &ok);
+    CHECK(ok && st.over && st.winner == GOTE && st.reason == EndReason::PerpetualCheck);
+    // the same repetition with other valid strings for the pass
+    st = playOut(lions, {"18c19d18c", "5t6u5t", "18c17b18c", "5t4s5t", "18c18d18c", "5t5u5t"}, &ok);
+    CHECK(ok && st.over && st.winner == GOTE && st.reason == EndReason::PerpetualCheck);
+    // check with only some moves: draw
+    st = playOut(lions, times({"18c18d", "5t5s5t", "18d18c", "5t5s5t"}, 3), &ok);
+    CHECK(ok && st.over && st.winner == -1 && st.reason == EndReason::RepetitionDraw);
+    // Gote checks with every move: Gote loses
+    const Position lions2 = build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"30t", "LI"}, {"19hh", "li"}});
+    st = playOut(lions2, times({"30t30s30t", "19hh18hh19hh"}, 3), &ok);
+    CHECK(ok && st.over && st.winner == SENTE && st.reason == EndReason::PerpetualCheck);
+    // both check with every move: draw
+    const Position mutual = build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"18c", "LI"}, {"19hh", "li"}});
+    st = playOut(mutual, times({"18c17c18c", "19hh18hh19hh"}, 3), &ok);
+    CHECK(ok && st.over && st.winner == -1 && st.reason == EndReason::MutualPerpetualDraw);
+    CHECK_EQ(st.text(), std::string("draw repetition"));
+    // capture of the only royal; no move after the end
+    const Position lance = build(SENTE, {{"19jj", "KI"}, {"5m", "LA"}, {"5c", "ki"}});
+    st = playOut(lance, {"5m5c"}, &ok);
+    CHECK(ok && st.over && st.winner == SENTE && st.reason == EndReason::RoyalsCaptured);
+    st = playOut(lance, {"5m5c", "19jj19ii"}, &ok);
+    CHECK(!ok && st.over);
+    // one of two royals captured: the game goes on
+    const Position two = build(SENTE, {{"19jj", "KI"}, {"18c", "LI"}, {"17b", "ki"}, {"16a", "cp"}});
+    st = playOut(two, {"18c17b"}, &ok);
+    CHECK(ok && !st.over);
+    st = playOut(two, {"18c17b16a"}, &ok);
+    CHECK(ok && st.over && st.winner == SENTE && st.reason == EndReason::RoyalsCaptured);
+    // a move cut short by the end of the game: with one royal left, the Lion's second step is not played
+    const Position one = build(SENTE, {{"19jj", "KI"}, {"18c", "LI"}, {"17b", "ki"}});
+    st = playOut(one, {"18c17b18c"}, &ok);
+    CHECK(!ok);
+    // no legal move
+    const Position stuck = build(SENTE, {{"1a", "KI"}, {"2a", "+LA"}, {"1b", "PA"}, {"2b", "PA"}, {"18jj", "ki"}});
+    st = Game(stuck).status();
+    CHECK(st.over && st.winner == GOTE && st.reason == EndReason::NoLegalMove);
+    CHECK(!hasAnyMove(stuck));
+}
+
+// ---------------------------------------------------------------- mate search
+
+static std::string win1(Position pos) {
+    MoveList legal;
+    generateLegal(pos, legal);
+    const int i = findWinIn1(pos, legal);
+    return i < 0 ? "-" : moveString(legal[i]);
+}
+
+static std::string win3(Position pos) {
+    MoveList legal;
+    generateLegal(pos, legal);
+    const int fast = findWinIn3(pos, legal);
+    const int slow = findWinIn3Slow(pos, legal);
+    CHECK_EQ(fast, slow);
+    return fast < 0 ? "-" : moveString(legal[fast]);
+}
+
+static void testMate() {
+    // win in 1: capture of the only royal
+    CHECK_EQ(win1(build(SENTE, {{"19jj", "KI"}, {"5m", "LA"}, {"5c", "ki"}})), std::string("5m5c"));
+    // win in 1 by a Lion that captures both royals in one move
+    CHECK_EQ(win1(build(SENTE, {{"19jj", "KI"}, {"3b", "LI"}, {"1a", "ki"}, {"2a", "cp"}})), std::string("3b2a1a"));
+    // the Lion can take either royal but not both: no win in 1, and Gote is not in check
+    {
+        const Position p = build(SENTE, {{"19jj", "KI"}, {"3b", "LI"}, {"1a", "ki"}, {"5a", "cp"}});
+        CHECK_EQ(win1(p), std::string("-"));
+        CHECK(!inCheck(p, GOTE));
+        CHECK_EQ(win3(p), std::string("-"));
+    }
+    // win in 1 by a Free eagle that captures two royals in a line (sequence 1-2-3 or 2-3)
+    {
+        const Position p = build(SENTE, {{"19jj", "KI"}, {"4a", "FE"}, {"1a", "ki"}, {"2a", "cp"}, {"3a", "pa"}});
+        const std::string w = win1(p);
+        CHECK(w == "4a3a2a1a" || w == "4a2a1a");
+        CHECK(inCheck(p, GOTE));
+    }
+    // win in 3: three Rooks against a King in the corner. After 20e20a every King move can be answered
+    // by capturing the King.
+    const Placement rooks = {{"19jj", "KI"}, {"30b", "+GO"}, {"25c", "+GO"}, {"20e", "+GO"}, {"1a", "ki"}};
+    CHECK_EQ(win1(build(SENTE, rooks)), std::string("-"));
+    CHECK_EQ(win3(build(SENTE, rooks)), std::string("20e20a"));
+    // the same, but Gote's Lance attacks Sente's only royal: the only defence against the mate is to
+    // capture it, and that refutes every candidate
+    {
+        Placement p = rooks;
+        p.push_back({"19t", "la"});
+        CHECK_EQ(win3(build(SENTE, p)), std::string("-"));
+    }
+    // the same with two Sente royals side by side and a Gote Lion next to both: the Lion captures both
+    {
+        Placement p = rooks;
+        p.push_back({"18jj", "CP"});
+        p.push_back({"18ii", "li"});
+        CHECK(inCheck(build(SENTE, p), SENTE));
+        CHECK_EQ(win3(build(SENTE, p)), std::string("-"));
+    }
+    // with the Crown prince two squares away the Lion can capture only one royal: the win stands
+    {
+        Placement p = rooks;
+        p.push_back({"16jj", "CP"});
+        p.push_back({"18ii", "li"});
+        CHECK(!inCheck(build(SENTE, p), SENTE));
+        CHECK_EQ(win3(build(SENTE, p)), std::string("20e20a"));
+    }
+    // win in 3 because the opponent has no legal reply: Gote captures Sente's only mobile piece
+    CHECK_EQ(win3(build(GOTE, {{"1a", "KI"}, {"2a", "+LA"}, {"1b", "PA"}, {"2b", "PA"}, {"30m", "PA"},
+                               {"18jj", "ki"}, {"30f", "+go"}})),
+             std::string("30f30m"));
+    // win in 3 that needs a double capture: the Free eagle lines up with both boxed-in royals
+    const Placement boxed = {{"19jj", "KI"}, {"4r", "FE"}, {"1a", "ki"}, {"2a", "cp"},
+                             {"1b", "pa"}, {"2b", "pa"}, {"3a", "pa"}, {"3b", "pa"}};
+    CHECK_EQ(win3(build(SENTE, boxed)), std::string("4r4a"));
+    // with the Crown prince elsewhere the eagle threatens only one of two royals: no win
+    CHECK_EQ(win3(build(SENTE, {{"19jj", "KI"}, {"4r", "FE"}, {"1a", "ki"}, {"8h", "cp"},
+                                {"1b", "pa"}, {"2b", "pa"}, {"3a", "pa"}, {"3b", "pa"}})),
+             std::string("-"));
+    // a finished game has no win
+    {
+        Position p = build(GOTE, {{"19jj", "KI"}, {"5c", "LA"}});
+        MoveList legal;
+        generateLegal(p, legal);
+        CHECK(findWinIn1(p, legal) < 0 && findWinIn3(p, legal) < 0);
+    }
+    // fast search against brute force on random placements crowded into a small area
+    Rng rng(99);
+    int wins1 = 0, wins3 = 0;
+    for (int i = 0; i < 1500; ++i) {
+        Position pos = randomPosition(rng, 4 + int(rng.below(14)), 6 + int(rng.below(6)));
+        MoveList legal;
+        generateLegal(pos, legal);
+        const int w1 = findWinIn1(pos, legal);
+        int slow1 = -1;
+        for (size_t k = 0; k < legal.size() && slow1 < 0; ++k)
+            if (royalsAmong(pos, other(pos.stm), legal.capsOf(legal[k]), legal[k].ncap) == pos.royals[other(pos.stm)])
+                slow1 = int(k);
+        CHECK_EQ(w1, slow1);
+        if (w1 >= 0) {
+            ++wins1;
+            continue;
+        }
+        const int fast = findWinIn3(pos, legal);
+        CHECK_EQ(fast, findWinIn3Slow(pos, legal));
+        if (fast >= 0) ++wins3;
+    }
+    CHECK(wins1 > 100 && wins3 > 10);   // the comparison is not vacuous
+    std::printf("mate search on 1500 random placements: %d with a win in 1, %d with a win in 3\n", wins1, wins3);
+}
+
+// ---------------------------------------------------------------- random player
+
+static void testPlayer() {
+    Rng a(42), b(42), c(43);
+    bool same = true, differs = false;
+    for (int i = 0; i < 1000; ++i) {
+        const uint64_t x = a.next();
+        same &= x == b.next();
+        differs |= x != c.next();
+    }
+    CHECK(same && differs);
+    Rng r(5);
+    long counts[7] = {};
+    for (int i = 0; i < 70000; ++i) ++counts[r.below(7)];
+    for (long cnt : counts) CHECK(cnt > 9500 && cnt < 10500);
+
+    for (int avoid = 0; avoid < 2; ++avoid) {
+        PlayerOptions opt;
+        opt.avoidLoss = avoid != 0;
+        const GameRecord g1 = playGame(2026, 400, opt, true);
+        const GameRecord g2 = playGame(2026, 400, opt, true);
+        const GameRecord g3 = playGame(2027, 400, opt, true);
+        CHECK(g1.moves == g2.moves && g1.finalSfen == g2.finalSfen && g1.plies == g2.plies);
+        CHECK(g1.moves != g3.moves);
+        CHECK(g1.plies == 400 ? g1.hitLimit : g1.status.over);
+        // the record replays to the same final position
+        std::vector<std::string> lines = {kStartSfen};
+        lines.insert(lines.end(), g1.moves.begin(), g1.moves.end());
+        const std::vector<std::string> block = gameBlock(lines);
+        CHECK_EQ(block.back(), "final " + g1.finalSfen);
+    }
+    // a win in 1 is played when there is one, a win in 3 otherwise
+    {
+        Game game(build(SENTE, {{"19jj", "KI"}, {"5m", "LA"}, {"5c", "ki"}}));
+        MoveList legal;
+        generateLegal(game.pos, legal);
+        Rng rng(1);
+        Choice how;
+        const int i = chooseMove(game, legal, rng, PlayerOptions(), &how);
+        CHECK(how == Choice::WinIn1 && moveString(legal[i]) == "5m5c");
+    }
+    {
+        Game game(build(SENTE, {{"19jj", "KI"}, {"30b", "+GO"}, {"25c", "+GO"}, {"20e", "+GO"}, {"1a", "ki"}}));
+        MoveList legal;
+        generateLegal(game.pos, legal);
+        Rng rng(1);
+        Choice how;
+        const int i = chooseMove(game, legal, rng, PlayerOptions(), &how);
+        CHECK(how == Choice::WinIn3 && moveString(legal[i]) == "20e20a");
+    }
+    // the optional flag: never step into a capture of the last royal when another move exists
+    {
+        // Sente's King on 19jj is attacked along file 19 by a Lance; most King moves stay safe, some do not
+        Game game(build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"19t", "la"}, {"17t", "la"}, {"5m", "GO"}}));
+        MoveList legal;
+        generateLegal(game.pos, legal);
+        PlayerOptions opt;
+        opt.avoidLoss = true;
+        Rng rng(3);
+        std::set<std::string> chosen;
+        for (int k = 0; k < 300; ++k) {
+            const int i = chooseMove(game, legal, rng, opt);
+            Undo u;
+            makeMove(game.pos, legal[i], legal.capsOf(legal[i]), u);
+            CHECK(!canCaptureAllRoyals(game.pos, GOTE));
+            unmakeMove(game.pos, u);
+            chosen.insert(moveString(legal[i]));
+        }
+        CHECK(chosen.size() >= 3);                 // it still chooses among several moves
+        CHECK(chosen.count("5m5l") == 0);          // a move that leaves the King on the attacked file
+        CHECK(chosen.count("19jj17jj") == 0);      // a King move onto the other attacked file
+    }
+}
+
+int main() {
+    initTables();
+    testTables();
+    testForcedPromotion();
+    testStartAndSfen();
+    testAttacksRoyal();
+    testGameEnd();
+    testMate();
+    testRandomPlacements();
+    testRandomGames();
+    testPlayer();
+    std::printf("%d checks, %d failures\n", g_checks, g_failures);
+    return g_failures ? 1 : 0;
+}

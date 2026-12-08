@@ -1,0 +1,23 @@
+# Lean build output
+.lake/
+
+# C++ build output
+engine/build/
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Editor and OS files
+*~
+*.swp
+*.swo
+.#*
+\#*#
+.vscode/
+.idea/
+.DS_Store
+
+# Raw per-game data of the game-length experiment (17 MB per run).
+# Regenerate with engine/scripts/run_experiment.sh and engine/scripts/run_extras.sh; see README.md.
+engine/data/games_*.csv

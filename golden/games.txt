@@ -1,0 +1,466 @@
+# Games. Format: see README.md.
+
+game repetition-draw
+title Fourfold repetition without check: a draw. Both sides move a Go-between forward and back
+start lawtrrwlfirmtebcuhfnedwdfufkrsrigocpkigolersfkfucdedfnuhbctelmfiwlrrtsla/rcfatdysfwrafmmsrpussngvutrbsdgusidenksiwrbdrbutgvsnusrpmsfmrafwystdwerc/gcsgugrwbgrgrtrnbownfpruokpewgfgcopmkmcofgwgpeokrufpwnbolnltrgbgrwugsggc/scvbknpickpuhooxctdbsrgllifcgsidwmvgggwmidgsfcliglsrdbctoxhopuckpiknvbsc/shcebiroswycmhvtsolscrcuucrlvogdgwdsdvgwgdvorluccucrlssovtmhycswrobicesh/wcwhhrsmpswbfliefdpnygsubnwafrphhmlugrcakrfrwabnsuygpnfdieflwbpssmhlwhwc/tcvwsxdnfhibabewwsykomccnbsbisiwtfcmpgtfiwisebwuccomykwsewabibfhdnsxvwtc/ecvrenhnowcgcsslbmbtocsfbborsqclrdfelhrdclsqorbbsfocbtbmslcscgowhnenblec/chssvswirvmofthswooseabsstlptibrirgtgmirbrtilpstbseaoswohsftmorvwivsssch/rhskvmfolbvpvhcndhdkkthfsespvlitcbrxldcbitvlspsehfktdkdhcnvhvplbfovmsklc/papapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapa/5do4gb3do6do3gb4do5/36/36/36/36/36/36/36/36/36/36/36/36/5DO4GB3DO6DO3GB4DO5/PAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPA/LCSKVMFOLBVPVHCNDHDKKTHFSESPVLITCBLDRXCBITVLSPSEHFKTDKDHCNVHVPLBFOVMSKRH/CHSSVSWIRVMOFTHSWOOSEABSSTLPTIBRIRGMGTIRBRTILPSTBSEAOSWOHSFTMORVWIVSSSCH/ECBLENHNOWCGCSSLBMBTOCSFBBORSQCLRDLHFERDCLSQORBBSFOCBTBMSLCSCGOWHNENVREC/TCVWSXDNFHIBABEWWSYKOMCCWUEBISIWTFPGCMTFIWISSBNBCCOMYKWSEWABIBFHDNSXVWTC/WCWHHLSMPSWBFLIEFDPNYGSUBNWAFRKRCAGRLUHMPHFRWABNSUYGPNFDIEFLWBPSSMHRWHWC/SHCEBIROSWYCMHVTSOLSCRCUUCRLVOGDGWDVDSGWGDVORLUCCUCRLSSOVTMHYCSWROBICESH/SCVBKNPICKPUHOOXCTDBSRGLLIFCGSIDWMGGVGWMIDGSFCLIGLSRDBCTOXHOPUCKPIKNVBSC/GCSGUGRWBGRGLTLNBOWNFPRUOKPEWGFGCOKMPMCOFGWGPEOKRUFPWNBORNRTRGBGRWUGSGGC/RCWETDYSFWRAFMMSRPUSSNGVUTRBBDWRSINKDESIGUSDRBUTGVSNUSRPMSFMRAFWYSTDFARC/LATSRRWLFILMTEBCUHFNEDCDFUFKRSLEGOKICPGORIRSFKFUWDEDFNUHBCTERMFIWLRRWTLA b - 1
+status ongoing
+ply 1 11y11x 11y11x 0 ongoing
+ply 2 11l11m 11l11m 0 ongoing
+ply 3 11x11y 11x11y 0 ongoing
+ply 4 11m11l 11m11l 0 ongoing
+ply 5 11y11x 11y11x 0 ongoing
+ply 6 11l11m 11l11m 0 ongoing
+ply 7 11x11y 11x11y 0 ongoing
+ply 8 11m11l 11m11l 0 ongoing
+ply 9 11y11x 11y11x 0 ongoing
+ply 10 11l11m 11l11m 0 ongoing
+ply 11 11x11y 11x11y 0 ongoing
+ply 12 11m11l 11m11l 0 draw repetition
+final lawtrrwlfirmtebcuhfnedwdfufkrsrigocpkigolersfkfucdedfnuhbctelmfiwlrrtsla/rcfatdysfwrafmmsrpussngvutrbsdgusidenksiwrbdrbutgvsnusrpmsfmrafwystdwerc/gcsgugrwbgrgrtrnbownfpruokpewgfgcopmkmcofgwgpeokrufpwnbolnltrgbgrwugsggc/scvbknpickpuhooxctdbsrgllifcgsidwmvgggwmidgsfcliglsrdbctoxhopuckpiknvbsc/shcebiroswycmhvtsolscrcuucrlvogdgwdsdvgwgdvorluccucrlssovtmhycswrobicesh/wcwhhrsmpswbfliefdpnygsubnwafrphhmlugrcakrfrwabnsuygpnfdieflwbpssmhlwhwc/tcvwsxdnfhibabewwsykomccnbsbisiwtfcmpgtfiwisebwuccomykwsewabibfhdnsxvwtc/ecvrenhnowcgcsslbmbtocsfbborsqclrdfelhrdclsqorbbsfocbtbmslcscgowhnenblec/chssvswirvmofthswooseabsstlptibrirgtgmirbrtilpstbseaoswohsftmorvwivsssch/rhskvmfolbvpvhcndhdkkthfsespvlitcbrxldcbitvlspsehfktdkdhcnvhvplbfovmsklc/papapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapa/5do4gb3do6do3gb4do5/36/36/36/36/36/36/36/36/36/36/36/36/5DO4GB3DO6DO3GB4DO5/PAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPA/LCSKVMFOLBVPVHCNDHDKKTHFSESPVLITCBLDRXCBITVLSPSEHFKTDKDHCNVHVPLBFOVMSKRH/CHSSVSWIRVMOFTHSWOOSEABSSTLPTIBRIRGMGTIRBRTILPSTBSEAOSWOHSFTMORVWIVSSSCH/ECBLENHNOWCGCSSLBMBTOCSFBBORSQCLRDLHFERDCLSQORBBSFOCBTBMSLCSCGOWHNENVREC/TCVWSXDNFHIBABEWWSYKOMCCWUEBISIWTFPGCMTFIWISSBNBCCOMYKWSEWABIBFHDNSXVWTC/WCWHHLSMPSWBFLIEFDPNYGSUBNWAFRKRCAGRLUHMPHFRWABNSUYGPNFDIEFLWBPSSMHRWHWC/SHCEBIROSWYCMHVTSOLSCRCUUCRLVOGDGWDVDSGWGDVORLUCCUCRLSSOVTMHYCSWROBICESH/SCVBKNPICKPUHOOXCTDBSRGLLIFCGSIDWMGGVGWMIDGSFCLIGLSRDBCTOXHOPUCKPIKNVBSC/GCSGUGRWBGRGLTLNBOWNFPRUOKPEWGFGCOKMPMCOFGWGPEOKRUFPWNBORNRTRGBGRWUGSGGC/RCWETDYSFWRAFMMSRPUSSNGVUTRBBDWRSINKDESIGUSDRBUTGVSNUSRPMSFMRAFWYSTDFARC/LATSRRWLFILMTEBCUHFNEDCDFUFKRSLEGOKICPGORIRSFKFUWDEDFNUHBCTERMFIWLRRWTLA b - 13
+end
+
+game perpetual-check-by-sente
+title Sente's Lion keeps the Gote King in check by passing, Gote's Lion passes far away: at the fourth occurrence Sente, the side giving check, loses
+start 18ki17/36/18LI17/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/31li4/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+status ongoing
+ply 1 18c17c18c 18c17b18c 1 ongoing
+ply 2 5t5s5t 5t4s5t 0 ongoing
+ply 3 18c17c18c 18c17b18c 1 ongoing
+ply 4 5t5s5t 5t4s5t 0 ongoing
+ply 5 18c17c18c 18c17b18c 1 ongoing
+ply 6 5t5s5t 5t4s5t 0 gote_wins perpetual_check
+final 18ki17/36/18LI17/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/31li4/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 7
+end
+
+game perpetual-check-by-gote
+title The same with the colours reversed: Gote loses
+start 18ki17/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/6LI29/36/36/36/36/36/36/36/36/36/36/36/36/36/17li18/36/17KI18 b - 1
+status ongoing
+ply 1 30t30s30t 30t29s30t 0 ongoing
+ply 2 19hh18hh19hh 19hh18gg19hh 1 ongoing
+ply 3 30t30s30t 30t29s30t 0 ongoing
+ply 4 19hh18hh19hh 19hh18gg19hh 1 ongoing
+ply 5 30t30s30t 30t29s30t 0 ongoing
+ply 6 19hh18hh19hh 19hh18gg19hh 1 sente_wins perpetual_check
+final 18ki17/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/6LI29/36/36/36/36/36/36/36/36/36/36/36/36/36/17li18/36/17KI18 b - 7
+end
+
+game mutual-perpetual-check
+title Both Lions keep the enemy King in check and both sides pass: a draw
+start 18ki17/36/18LI17/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17li18/36/17KI18 b - 1
+status ongoing
+ply 1 18c17c18c 18c17b18c 1 ongoing
+ply 2 19hh18hh19hh 19hh18gg19hh 1 ongoing
+ply 3 18c17c18c 18c17b18c 1 ongoing
+ply 4 19hh18hh19hh 19hh18gg19hh 1 ongoing
+ply 5 18c17c18c 18c17b18c 1 ongoing
+ply 6 19hh18hh19hh 19hh18gg19hh 1 draw repetition
+final 18ki17/36/18LI17/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17li18/36/17KI18 b - 7
+end
+
+game check-on-some-moves
+title Sente gives check with every second move only: a draw
+start 18ki17/36/18LI17/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/31li4/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+status ongoing
+ply 1 18c18d 18c18d 0 ongoing
+ply 2 5t5s5t 5t4s5t 0 ongoing
+ply 3 18d18c 18d18c 1 ongoing
+ply 4 5t5s5t 5t4s5t 0 ongoing
+ply 5 18c18d 18c18d 0 ongoing
+ply 6 5t5s5t 5t4s5t 0 ongoing
+ply 7 18d18c 18d18c 1 ongoing
+ply 8 5t5s5t 5t4s5t 0 ongoing
+ply 9 18c18d 18c18d 0 ongoing
+ply 10 5t5s5t 5t4s5t 0 ongoing
+ply 11 18d18c 18d18c 1 ongoing
+ply 12 5t5s5t 5t4s5t 0 draw repetition
+final 18ki17/36/18LI17/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/31li4/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 13
+end
+
+game repetition-with-aliases
+title The same repetition as the first Lion game, written with other valid strings for the pass: a reader must take them for the same move
+start 18ki17/36/18LI17/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/31li4/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+status ongoing
+ply 1 18c19d18c 18c17b18c 1 ongoing
+ply 2 5t6u5t 5t4s5t 0 ongoing
+ply 3 18c17b18c 18c17b18c 1 ongoing
+ply 4 5t4s5t 5t4s5t 0 ongoing
+ply 5 18c18d18c 18c17b18c 1 ongoing
+ply 6 5t5u5t 5t4s5t 0 gote_wins perpetual_check
+final 18ki17/36/18LI17/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/31li4/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 7
+end
+
+game royal-capture
+title A Lance captures the only royal: the game is over and no further move is accepted
+start 36/36/31ki4/36/36/36/36/36/36/36/36/36/31LA4/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+status ongoing
+ply 1 5m5c 5m5c 0 sente_wins royals_captured
+ply 2 19jj19ii game_over
+final 36/36/31LA4/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 w - 2
+end
+
+game two-royals-in-one-move
+title A Lion captures the opponent's two royals in one move
+start 20cp15/19ki16/18LI17/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+status ongoing
+ply 1 18c17b16a 18c17b16a 0 sente_wins royals_captured
+final 20LI15/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 w - 2
+end
+
+game one-royal-left
+title A Lion captures one of two royals; the game goes on
+start 20cp15/19ki16/18LI17/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+status ongoing
+ply 1 18c17b 18c17b 1 ongoing
+ply 2 16a17b 16a17b 0 ongoing
+final 36/19cp16/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 3
+end
+
+game no-legal-move
+title A game of 210 plies from the initial position after which Sente has no legal move and loses
+start lawtrrwlfirmtebcuhfnedwdfufkrsrigocpkigolersfkfucdedfnuhbctelmfiwlrrtsla/rcfatdysfwrafmmsrpussngvutrbsdgusidenksiwrbdrbutgvsnusrpmsfmrafwystdwerc/gcsgugrwbgrgrtrnbownfpruokpewgfgcopmkmcofgwgpeokrufpwnbolnltrgbgrwugsggc/scvbknpickpuhooxctdbsrgllifcgsidwmvgggwmidgsfcliglsrdbctoxhopuckpiknvbsc/shcebiroswycmhvtsolscrcuucrlvogdgwdsdvgwgdvorluccucrlssovtmhycswrobicesh/wcwhhrsmpswbfliefdpnygsubnwafrphhmlugrcakrfrwabnsuygpnfdieflwbpssmhlwhwc/tcvwsxdnfhibabewwsykomccnbsbisiwtfcmpgtfiwisebwuccomykwsewabibfhdnsxvwtc/ecvrenhnowcgcsslbmbtocsfbborsqclrdfelhrdclsqorbbsfocbtbmslcscgowhnenblec/chssvswirvmofthswooseabsstlptibrirgtgmirbrtilpstbseaoswohsftmorvwivsssch/rhskvmfolbvpvhcndhdkkthfsespvlitcbrxldcbitvlspsehfktdkdhcnvhvplbfovmsklc/papapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapa/5do4gb3do6do3gb4do5/36/36/36/36/36/36/36/36/36/36/36/36/5DO4GB3DO6DO3GB4DO5/PAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPA/LCSKVMFOLBVPVHCNDHDKKTHFSESPVLITCBLDRXCBITVLSPSEHFKTDKDHCNVHVPLBFOVMSKRH/CHSSVSWIRVMOFTHSWOOSEABSSTLPTIBRIRGMGTIRBRTILPSTBSEAOSWOHSFTMORVWIVSSSCH/ECBLENHNOWCGCSSLBMBTOCSFBBORSQCLRDLHFERDCLSQORBBSFOCBTBMSLCSCGOWHNENVREC/TCVWSXDNFHIBABEWWSYKOMCCWUEBISIWTFPGCMTFIWISSBNBCCOMYKWSEWABIBFHDNSXVWTC/WCWHHLSMPSWBFLIEFDPNYGSUBNWAFRKRCAGRLUHMPHFRWABNSUYGPNFDIEFLWBPSSMHRWHWC/SHCEBIROSWYCMHVTSOLSCRCUUCRLVOGDGWDVDSGWGDVORLUCCUCRLSSOVTMHYCSWROBICESH/SCVBKNPICKPUHOOXCTDBSRGLLIFCGSIDWMGGVGWMIDGSFCLIGLSRDBCTOXHOPUCKPIKNVBSC/GCSGUGRWBGRGLTLNBOWNFPRUOKPEWGFGCOKMPMCOFGWGPEOKRUFPWNBORNRTRGBGRWUGSGGC/RCWETDYSFWRAFMMSRPUSSNGVUTRBBDWRSINKDESIGUSDRBUTGVSNUSRPMSFMRAFWYSTDFARC/LATSRRWLFILMTEBCUHFNEDCDFUFKRSLEGOKICPGORIRSFKFUWDEDFNUHBCTERMFIWLRRWTLA b - 1
+status ongoing
+ply 1 1z1y 1z1y 0 ongoing
+ply 2 18d18ii 18d18ii 0 ongoing
+ply 3 1y1x 1y1x 0 ongoing
+ply 4 18ii36ii 18ii36ii 0 ongoing
+ply 5 1x1w 1x1w 0 ongoing
+ply 6 36ii1ii 36ii1ii 0 ongoing
+ply 7 1w1v 1w1v 0 ongoing
+ply 8 1ii12x 1ii12x 0 ongoing
+ply 9 1v1u 1v1u 0 ongoing
+ply 10 12x12jj 12x12jj 0 ongoing
+ply 11 1u1t 1u1t 0 ongoing
+ply 12 12jj2jj 12jj2jj 0 ongoing
+ply 13 1t1s 1t1s 0 ongoing
+ply 14 2jj24n 2jj24n 0 ongoing
+ply 15 1s1r 1s1r 0 ongoing
+ply 16 24n24jj 24n24jj 0 ongoing
+ply 17 1r1q 1r1q 0 ongoing
+ply 18 24jj36jj 24jj36jj 0 ongoing
+ply 19 1q1p 1q1p 0 ongoing
+ply 20 36jj36l 36jj36l 0 ongoing
+ply 21 1p1o 1p1o 0 ongoing
+ply 22 36l14hh 36l14hh 0 ongoing
+ply 23 1o1n 1o1n 0 ongoing
+ply 24 14hh36hh 14hh36hh 0 ongoing
+ply 25 1n1m 1n1m 0 ongoing
+ply 26 36hh1hh 36hh1hh 0 ongoing
+ply 27 1m1l 1m1l 0 ongoing
+ply 28 1hh12w 1hh12w 0 ongoing
+ply 29 1l1k 1l1k 0 ongoing
+ply 30 12w23hh 12w23hh 0 ongoing
+ply 31 1k1j 1k1j 0 ongoing
+ply 32 23hh23y 23hh23y 0 ongoing
+ply 33 1j1i 1j1i 0 ongoing
+ply 34 23y32hh 23y32hh 0 ongoing
+ply 35 1i1h 1i1h 0 ongoing
+ply 36 32hh32z 32hh32z 0 ongoing
+ply 37 1h1g 1h1g 0 ongoing
+ply 38 32z3z 32z3z 0 ongoing
+ply 39 1g1f 1g1f 0 ongoing
+ply 40 3z13jj 3z13jj 0 ongoing
+ply 41 1f1e 1f1e 0 ongoing
+ply 42 13jj13v 13jj13v 0 ongoing
+ply 43 1e1d 1e1d 0 ongoing
+ply 44 13v26ii 13v26ii 0 ongoing
+ply 45 1d1c 1d1c 0 ongoing
+ply 46 26ii26t 26ii26t 0 ongoing
+ply 47 1c1b 1c1b 0 ongoing
+ply 48 26t12hh 26t12hh 0 ongoing
+ply 49 2z2y 2z2y 0 ongoing
+ply 50 12hh3y 12hh3y 0 ongoing
+ply 51 2y2x 2y2x 0 ongoing
+ply 52 3y3hh 3y3hh 0 ongoing
+ply 53 2x2w 2x2w 0 ongoing
+ply 54 3hh13x 3hh13x 0 ongoing
+ply 55 2w2v 2w2v 0 ongoing
+ply 56 13x5ff 13x5ff 0 ongoing
+ply 57 2v2u 2v2u 0 ongoing
+ply 58 5ff35ff 5ff35ff 0 ongoing
+ply 59 2u2t 2u2t 0 ongoing
+ply 60 35ff35l 35ff35l 0 ongoing
+ply 61 2t2s 2t2s 0 ongoing
+ply 62 35l11jj 35l11jj 0 ongoing
+ply 63 2s2r 2s2r 0 ongoing
+ply 64 11jj11w 11jj11w 0 ongoing
+ply 65 2r2q 2r2q 0 ongoing
+ply 66 11w1gg 11w1gg 0 ongoing
+ply 67 2q2p 2q2p 0 ongoing
+ply 68 1gg1w 1gg1w 0 ongoing
+ply 69 2p2o 2p2o 0 ongoing
+ply 70 1w14jj 1w14jj 0 ongoing
+ply 71 2o2n 2o2n 0 ongoing
+ply 72 14jj14z 14jj14z 0 ongoing
+ply 73 2n2m 2n2m 0 ongoing
+ply 74 14z23ii 14z23ii 0 ongoing
+ply 75 2m2l 2m2l 0 ongoing
+ply 76 23ii32z 23ii32z 0 ongoing
+ply 77 2l2k 2l2k 0 ongoing
+ply 78 32z36dd 32z36dd 0 ongoing
+ply 79 2k2j 2k2j 0 ongoing
+ply 80 36dd2dd 36dd2dd 0 ongoing
+ply 81 2j2i 2j2i 0 ongoing
+ply 82 2dd2n 2dd2n 0 ongoing
+ply 83 2i2h 2i2h 0 ongoing
+ply 84 2n2jj 2n2jj 0 ongoing
+ply 85 2h2g 2h2g 0 ongoing
+ply 86 2jj17jj 2jj17jj 0 ongoing
+ply 87 2g2f 2g2f 0 ongoing
+ply 88 17jj26aa 17jj26aa 0 ongoing
+ply 89 2f2e 2f2e 0 ongoing
+ply 90 26aa35aa 26aa35aa 0 ongoing
+ply 91 2e2d 2e2d 0 ongoing
+ply 92 35aa2aa 35aa2aa 0 ongoing
+ply 93 2d2c 2d2c 0 ongoing
+ply 94 2aa8gg 2aa8gg 0 ongoing
+ply 95 34z34y 34z34y 0 ongoing
+ply 96 8gg18gg 8gg18gg 0 ongoing
+ply 97 33z33y 33z33y 0 ongoing
+ply 98 18gg2gg 18gg2gg 0 ongoing
+ply 99 34y34x 34y34x 0 ongoing
+ply 100 2gg19gg 2gg19gg 0 ongoing
+ply 101 33y33x 33y33x 0 ongoing
+ply 102 19gg35gg 19gg35gg 0 ongoing
+ply 103 34x34w 34x34w 0 ongoing
+ply 104 35gg17o 35gg17o 0 ongoing
+ply 105 33x33w 33x33w 0 ongoing
+ply 106 17o4bb 17o4bb 0 ongoing
+ply 107 34w34v 34w34v 0 ongoing
+ply 108 4bb33bb 4bb33bb 0 ongoing
+ply 109 33w33v 33w33v 0 ongoing
+ply 110 33bb34cc 33bb34cc 0 ongoing
+ply 111 34v34u 34v34u 0 ongoing
+ply 112 34cc1cc 34cc1cc 0 ongoing
+ply 113 33v33u 33v33u 0 ongoing
+ply 114 1cc1ee 1cc1ee 0 ongoing
+ply 115 34u34t 34u34t 0 ongoing
+ply 116 1ee35ee 1ee35ee 0 ongoing
+ply 117 33u33t 33u33t 0 ongoing
+ply 118 35ee30jj 35ee30jj 0 ongoing
+ply 119 34t34s 34t34s 0 ongoing
+ply 120 30jj20jj 30jj20jj 0 ongoing
+ply 121 33t33s 33t33s 0 ongoing
+ply 122 20jj36t 20jj36t 0 ongoing
+ply 123 34s34r 34s34r 0 ongoing
+ply 124 36t33q 36t33q 0 ongoing
+ply 125 33s33r 33s33r 0 ongoing
+ply 126 33q33z 33q33z 0 ongoing
+ply 127 6y5x 6y5x 0 ongoing
+ply 128 33z14z 33z14z 0 ongoing
+ply 129 5x4w 5x4w 0 ongoing
+ply 130 14z17w 14z17w 0 ongoing
+ply 131 4w4v 4w4v 0 ongoing
+ply 132 17w17v 17w17v 0 ongoing
+ply 133 4v4u 4v4u 0 ongoing
+ply 134 17v4ii 17v4ii 0 ongoing
+ply 135 4u4t 4u4t 0 ongoing
+ply 136 4ii4l 4ii4l 0 ongoing
+ply 137 19jj17hh 19jj17hh 0 ongoing
+ply 138 4l18z 4l18z 0 ongoing
+ply 139 17hh15ff 17hh15ff 0 ongoing
+ply 140 18z18jj 18z18jj 0 ongoing
+ply 141 15ff14ee 15ff14ee 0 ongoing
+ply 142 18jj7y 18jj7y 0 ongoing
+ply 143 14ee13dd 14ee13dd 0 ongoing
+ply 144 7y7l 7y7l 0 ongoing
+ply 145 13dd12cc 13dd12cc 0 ongoing
+ply 146 7l7m 7l7m 0 ongoing
+ply 147 12cc11bb 12cc11bb 0 ongoing
+ply 148 7m7l 7m7l 0 ongoing
+ply 149 11bb10aa 11bb10aa 0 ongoing
+ply 150 7l7m 7l7m 0 ongoing
+ply 151 10aa9z 10aa9z 0 ongoing
+ply 152 7m7l 7m7l 0 ongoing
+ply 153 9z8y 9z8y 0 ongoing
+ply 154 7l7m 7l7m 0 ongoing
+ply 155 8y7x 8y7x 0 ongoing
+ply 156 7m7l 7m7l 1 ongoing
+ply 157 7x6w 7x6w 0 ongoing
+ply 158 7l7m 7l7m 1 ongoing
+ply 159 6w5v 6w5v 0 ongoing
+ply 160 7m7l 7m7l 0 ongoing
+ply 161 5v4u 5v4u 0 ongoing
+ply 162 7l7m 7l7m 0 ongoing
+ply 163 4u3t 4u3t 0 ongoing
+ply 164 7m7l 7m7l 0 ongoing
+ply 165 3t3s 3t3s 0 ongoing
+ply 166 7l7m 7l7m 0 ongoing
+ply 167 3s3r 3s3r 0 ongoing
+ply 168 7m7l 7m7l 0 ongoing
+ply 169 3r3q 3r3q 0 ongoing
+ply 170 7l7m 7l7m 1 ongoing
+ply 171 3q3p 3q3p 0 ongoing
+ply 172 7m7l 7m7l 1 ongoing
+ply 173 3p3o 3p3o 0 ongoing
+ply 174 7l7m 7l7m 0 ongoing
+ply 175 3o3n 3o3n 0 ongoing
+ply 176 7m7l 7m7l 0 ongoing
+ply 177 3n3m 3n3m 0 ongoing
+ply 178 7l7m 7l7m 1 ongoing
+ply 179 3m3l 3m3l 0 ongoing
+ply 180 7m7l 7m7l 1 ongoing
+ply 181 3l3k 3l3k 0 ongoing
+ply 182 7l7m 7l7m 1 ongoing
+ply 183 3k3j 3k3j 0 ongoing
+ply 184 7m7l 7m7l 1 ongoing
+ply 185 3j3i 3j3i 0 ongoing
+ply 186 7l7m 7l7m 1 ongoing
+ply 187 3i3h 3i3h 0 ongoing
+ply 188 7m7l 7m7l 1 ongoing
+ply 189 3h3g 3h3g 0 ongoing
+ply 190 7l7m 7l7m 1 ongoing
+ply 191 3g3f 3g3f 0 ongoing
+ply 192 7m7l 7m7l 1 ongoing
+ply 193 3f3e 3f3e 0 ongoing
+ply 194 7l7m 7l7m 1 ongoing
+ply 195 3e3d 3e3d 0 ongoing
+ply 196 7m7l 7m7l 1 ongoing
+ply 197 3d3c 3d3c 0 ongoing
+ply 198 7l7m 7l7m 1 ongoing
+ply 199 3c2b 3c2b 0 ongoing
+ply 200 7m7l 7m7l 1 ongoing
+ply 201 2b1a 2b1a 0 ongoing
+ply 202 7l7m 7l7m 1 ongoing
+ply 203 1jj1c+ 1jj1c+ 0 ongoing
+ply 204 7m7l 7m7l 1 ongoing
+ply 205 1c2b 1c2b 0 ongoing
+ply 206 7l7m 7l7m 1 ongoing
+ply 207 2b2a 2b2a 0 ongoing
+ply 208 7m7l 7m7l 0 ongoing
+ply 209 2c2b 2c2b 0 ongoing
+ply 210 7l7m 7l7m 0 gote_wins no_legal_move
+final lawtrrwlfirmtebcuhfnedwdfufkrsrigocpkigolersfkfucdedfnuhbctelmfiwlrr+LAKI/rcfatdysfwrafmmsrpussngvutrbsdgusidenksiwrbdrbutgvsnusrpmsfmrafwystdPAPA/gcsgugrwbgrgrtrnbownfpruokpewgfgcopmkmcofgwgpeokrufpwnbolnltrgbgrw3/scvbknpickpuhooxctdbsrgllifcgsidwmvg1wmidgsfcliglsrdbctoxhopuckpi3/shcebiroswycmhvtsolscrcuucrlvogdgwds1gwgdvorluccucrlssovtmhycswro3/wcwhhrsmpswbfliefdpnygsubnwafrphhmlu1cakrfrwabnsuygpnfdieflwbpssm3/tcvwsxdnfhibabewwsykomccnbsbisiwtfcm1tfiwisebwuccomykwsewabibfhdn3/ecvrenhnowcgcsslbmbtocsfbborsqclrdfe1rdclsqorbbsfocbtbmslcscgowhn3/chssvswirvmofthswooseabsstlptibrirgt1irbrtilpstbseaoswohsftmorvwi3/rhskvmfolbvpvhcndhdkkthfsespvlitcbrx1cbitvlspsehfktdkdhcnvhvplbfo3/papapapapapapapapapapapapapapapapapa1papapapapapapapapapapapapapa3/5do4gb3do6do3gb4do5/29gg6/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36 b - 211
+end
+
+game chariot-corner
+title Sente's Right chariot reaches 1a from 1aa: it must promote
+start lawtrrwlfirmtebcuhfnedwdfufkrsrigocpkigolersfkfucdedfnuhbctelmfiwlrrtsla/rcfatdysfwrafmmsrpussngvutrbsdgusidenksiwrbdrbutgvsnusrpmsfmrafwystdwerc/gcsgugrwbgrgrtrnbownfpruokpewgfgcopmkmcofgwgpeokrufpwnbolnltrgbgrwugsggc/scvbknpickpuhooxctdbsrgllifcgsidwmvgggwmidgsfcliglsrdbctoxhopuckpiknvbsc/shcebiroswycmhvtsolscrcuucrlvogdgwdsdvgwgdvorluccucrlssovtmhycswrobicesh/wcwhhrsmpswbfliefdpnygsubnwafrphhmlugrcakrfrwabnsuygpnfdieflwbpssmhlwhwc/tcvwsxdnfhibabewwsykomccnbsbisiwtfcmpgtfiwisebwuccomykwsewabibfhdnsxvwtc/ecvrenhnowcgcsslbmbtocsfbborsqclrdfelhrdclsqorbbsfocbtbmslcscgowhnenblec/chssvswirvmofthswooseabsstlptibrirgtgmirbrtilpstbseaoswohsftmorvwivsssch/rhskvmfolbvpvhcndhdkkthfsespvlitcbrxldcbitvlspsehfktdkdhcnvhvplbfovmsklc/papapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapa/5do4gb3do6do3gb4do5/36/36/36/36/36/36/36/36/36/36/36/36/5DO4GB3DO6DO3GB4DO5/PAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPA/LCSKVMFOLBVPVHCNDHDKKTHFSESPVLITCBLDRXCBITVLSPSEHFKTDKDHCNVHVPLBFOVMSKRH/CHSSVSWIRVMOFTHSWOOSEABSSTLPTIBRIRGMGTIRBRTILPSTBSEAOSWOHSFTMORVWIVSSSCH/ECBLENHNOWCGCSSLBMBTOCSFBBORSQCLRDLHFERDCLSQORBBSFOCBTBMSLCSCGOWHNENVREC/TCVWSXDNFHIBABEWWSYKOMCCWUEBISIWTFPGCMTFIWISSBNBCCOMYKWSEWABIBFHDNSXVWTC/WCWHHLSMPSWBFLIEFDPNYGSUBNWAFRKRCAGRLUHMPHFRWABNSUYGPNFDIEFLWBPSSMHRWHWC/SHCEBIROSWYCMHVTSOLSCRCUUCRLVOGDGWDVDSGWGDVORLUCCUCRLSSOVTMHYCSWROBICESH/SCVBKNPICKPUHOOXCTDBSRGLLIFCGSIDWMGGVGWMIDGSFCLIGLSRDBCTOXHOPUCKPIKNVBSC/GCSGUGRWBGRGLTLNBOWNFPRUOKPEWGFGCOKMPMCOFGWGPEOKRUFPWNBORNRTRGBGRWUGSGGC/RCWETDYSFWRAFMMSRPUSSNGVUTRBBDWRSINKDESIGUSDRBUTGVSNUSRPMSFMRAFWYSTDFARC/LATSRRWLFILMTEBCUHFNEDCDFUFKRSLEGOKICPGORIRSFKFUWDEDFNUHBCTERMFIWLRRWTLA b - 1
+status ongoing
+ply 1 1z1y 1z1y 0 ongoing
+ply 2 11l11m 11l11m 0 ongoing
+ply 3 1y1x 1y1x 0 ongoing
+ply 4 11m11l 11m11l 0 ongoing
+ply 5 1x1w 1x1w 0 ongoing
+ply 6 11l11m 11l11m 0 ongoing
+ply 7 1w1v 1w1v 0 ongoing
+ply 8 11m11l 11m11l 0 ongoing
+ply 9 1v1u 1v1u 0 ongoing
+ply 10 11l11m 11l11m 0 ongoing
+ply 11 1u1t 1u1t 0 ongoing
+ply 12 11m11l 11m11l 0 ongoing
+ply 13 1t1s 1t1s 0 ongoing
+ply 14 11l11m 11l11m 0 ongoing
+ply 15 1s1r 1s1r 0 ongoing
+ply 16 11m11l 11m11l 0 ongoing
+ply 17 1r1q 1r1q 0 ongoing
+ply 18 11l11m 11l11m 0 ongoing
+ply 19 1q1p 1q1p 0 ongoing
+ply 20 11m11l 11m11l 0 ongoing
+ply 21 1p1o 1p1o 0 ongoing
+ply 22 11l11m 11l11m 0 ongoing
+ply 23 1o1n 1o1n 0 ongoing
+ply 24 11m11l 11m11l 0 ongoing
+ply 25 1n1m 1n1m 0 ongoing
+ply 26 11l11m 11l11m 0 ongoing
+ply 27 1m1l 1m1l 0 ongoing
+ply 28 11m11l 11m11l 0 ongoing
+ply 29 1l1k 1l1k 0 ongoing
+ply 30 11l11m 11l11m 0 ongoing
+ply 31 1k1j 1k1j 0 ongoing
+ply 32 11m11l 11m11l 0 ongoing
+ply 33 1j1i 1j1i 0 ongoing
+ply 34 11l11m 11l11m 0 ongoing
+ply 35 1i1h 1i1h 0 ongoing
+ply 36 11m11l 11m11l 0 ongoing
+ply 37 1h1g 1h1g 0 ongoing
+ply 38 11l11m 11l11m 0 ongoing
+ply 39 1g1f 1g1f 0 ongoing
+ply 40 11m11l 11m11l 0 ongoing
+ply 41 1f1e 1f1e 0 ongoing
+ply 42 11l11m 11l11m 0 ongoing
+ply 43 1e1d 1e1d 0 ongoing
+ply 44 11m11l 11m11l 0 ongoing
+ply 45 1d1c 1d1c 0 ongoing
+ply 46 11l11m 11l11m 0 ongoing
+ply 47 1c1b 1c1b 0 ongoing
+ply 48 11m11l 11m11l 0 ongoing
+ply 49 1b1a+ 1b1a+ 0 ongoing
+ply 50 11l11m 11l11m 0 ongoing
+ply 51 1a2a 1a2a 0 ongoing
+ply 52 11m11l 11m11l 0 ongoing
+ply 53 1aa1a+ 1aa1a+ 0 ongoing
+final lawtrrwlfirmtebcuhfnedwdfufkrsrigocpkigolersfkfucdedfnuhbctelmfiwlrr+PA+RH/rcfatdysfwrafmmsrpussngvutrbsdgusidenksiwrbdrbutgvsnusrpmsfmrafwystdwe1/gcsgugrwbgrgrtrnbownfpruokpewgfgcopmkmcofgwgpeokrufpwnbolnltrgbgrwugsg1/scvbknpickpuhooxctdbsrgllifcgsidwmvgggwmidgsfcliglsrdbctoxhopuckpiknvb1/shcebiroswycmhvtsolscrcuucrlvogdgwdsdvgwgdvorluccucrlssovtmhycswrobice1/wcwhhrsmpswbfliefdpnygsubnwafrphhmlugrcakrfrwabnsuygpnfdieflwbpssmhlwh1/tcvwsxdnfhibabewwsykomccnbsbisiwtfcmpgtfiwisebwuccomykwsewabibfhdnsxvw1/ecvrenhnowcgcsslbmbtocsfbborsqclrdfelhrdclsqorbbsfocbtbmslcscgowhnenbl1/chssvswirvmofthswooseabsstlptibrirgtgmirbrtilpstbseaoswohsftmorvwivsss1/rhskvmfolbvpvhcndhdkkthfsespvlitcbrxldcbitvlspsehfktdkdhcnvhvplbfovmsk1/papapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapa1/5do4gb3do6do3gb4do5/36/36/36/36/36/36/36/36/36/36/36/36/5DO4GB3DO6DO3GB4DO5/PAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPA1/LCSKVMFOLBVPVHCNDHDKKTHFSESPVLITCBLDRXCBITVLSPSEHFKTDKDHCNVHVPLBFOVMSK1/CHSSVSWIRVMOFTHSWOOSEABSSTLPTIBRIRGMGTIRBRTILPSTBSEAOSWOHSFTMORVWIVSSSCH/ECBLENHNOWCGCSSLBMBTOCSFBBORSQCLRDLHFERDCLSQORBBSFOCBTBMSLCSCGOWHNENVREC/TCVWSXDNFHIBABEWWSYKOMCCWUEBISIWTFPGCMTFIWISSBNBCCOMYKWSEWABIBFHDNSXVWTC/WCWHHLSMPSWBFLIEFDPNYGSUBNWAFRKRCAGRLUHMPHFRWABNSUYGPNFDIEFLWBPSSMHRWHWC/SHCEBIROSWYCMHVTSOLSCRCUUCRLVOGDGWDVDSGWGDVORLUCCUCRLSSOVTMHYCSWROBICESH/SCVBKNPICKPUHOOXCTDBSRGLLIFCGSIDWMGGVGWMIDGSFCLIGLSRDBCTOXHOPUCKPIKNVBSC/GCSGUGRWBGRGLTLNBOWNFPRUOKPEWGFGCOKMPMCOFGWGPEOKRUFPWNBORNRTRGBGRWUGSGGC/RCWETDYSFWRAFMMSRPUSSNGVUTRBBDWRSINKDESIGUSDRBUTGVSNUSRPMSFMRAFWYSTDFARC/LATSRRWLFILMTEBCUHFNEDCDFUFKRSLEGOKICPGORIRSFKFUWDEDFNUHBCTERMFIWLRRWTLA w - 54
+end
+
+game chariot-corner-illegal
+title The same game with the last move written without promotion: not a move
+start lawtrrwlfirmtebcuhfnedwdfufkrsrigocpkigolersfkfucdedfnuhbctelmfiwlrrtsla/rcfatdysfwrafmmsrpussngvutrbsdgusidenksiwrbdrbutgvsnusrpmsfmrafwystdwerc/gcsgugrwbgrgrtrnbownfpruokpewgfgcopmkmcofgwgpeokrufpwnbolnltrgbgrwugsggc/scvbknpickpuhooxctdbsrgllifcgsidwmvgggwmidgsfcliglsrdbctoxhopuckpiknvbsc/shcebiroswycmhvtsolscrcuucrlvogdgwdsdvgwgdvorluccucrlssovtmhycswrobicesh/wcwhhrsmpswbfliefdpnygsubnwafrphhmlugrcakrfrwabnsuygpnfdieflwbpssmhlwhwc/tcvwsxdnfhibabewwsykomccnbsbisiwtfcmpgtfiwisebwuccomykwsewabibfhdnsxvwtc/ecvrenhnowcgcsslbmbtocsfbborsqclrdfelhrdclsqorbbsfocbtbmslcscgowhnenblec/chssvswirvmofthswooseabsstlptibrirgtgmirbrtilpstbseaoswohsftmorvwivsssch/rhskvmfolbvpvhcndhdkkthfsespvlitcbrxldcbitvlspsehfktdkdhcnvhvplbfovmsklc/papapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapa/5do4gb3do6do3gb4do5/36/36/36/36/36/36/36/36/36/36/36/36/5DO4GB3DO6DO3GB4DO5/PAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPA/LCSKVMFOLBVPVHCNDHDKKTHFSESPVLITCBLDRXCBITVLSPSEHFKTDKDHCNVHVPLBFOVMSKRH/CHSSVSWIRVMOFTHSWOOSEABSSTLPTIBRIRGMGTIRBRTILPSTBSEAOSWOHSFTMORVWIVSSSCH/ECBLENHNOWCGCSSLBMBTOCSFBBORSQCLRDLHFERDCLSQORBBSFOCBTBMSLCSCGOWHNENVREC/TCVWSXDNFHIBABEWWSYKOMCCWUEBISIWTFPGCMTFIWISSBNBCCOMYKWSEWABIBFHDNSXVWTC/WCWHHLSMPSWBFLIEFDPNYGSUBNWAFRKRCAGRLUHMPHFRWABNSUYGPNFDIEFLWBPSSMHRWHWC/SHCEBIROSWYCMHVTSOLSCRCUUCRLVOGDGWDVDSGWGDVORLUCCUCRLSSOVTMHYCSWROBICESH/SCVBKNPICKPUHOOXCTDBSRGLLIFCGSIDWMGGVGWMIDGSFCLIGLSRDBCTOXHOPUCKPIKNVBSC/GCSGUGRWBGRGLTLNBOWNFPRUOKPEWGFGCOKMPMCOFGWGPEOKRUFPWNBORNRTRGBGRWUGSGGC/RCWETDYSFWRAFMMSRPUSSNGVUTRBBDWRSINKDESIGUSDRBUTGVSNUSRPMSFMRAFWYSTDFARC/LATSRRWLFILMTEBCUHFNEDCDFUFKRSLEGOKICPGORIRSFKFUWDEDFNUHBCTERMFIWLRRWTLA b - 1
+status ongoing
+ply 1 1z1y 1z1y 0 ongoing
+ply 2 11l11m 11l11m 0 ongoing
+ply 3 1y1x 1y1x 0 ongoing
+ply 4 11m11l 11m11l 0 ongoing
+ply 5 1x1w 1x1w 0 ongoing
+ply 6 11l11m 11l11m 0 ongoing
+ply 7 1w1v 1w1v 0 ongoing
+ply 8 11m11l 11m11l 0 ongoing
+ply 9 1v1u 1v1u 0 ongoing
+ply 10 11l11m 11l11m 0 ongoing
+ply 11 1u1t 1u1t 0 ongoing
+ply 12 11m11l 11m11l 0 ongoing
+ply 13 1t1s 1t1s 0 ongoing
+ply 14 11l11m 11l11m 0 ongoing
+ply 15 1s1r 1s1r 0 ongoing
+ply 16 11m11l 11m11l 0 ongoing
+ply 17 1r1q 1r1q 0 ongoing
+ply 18 11l11m 11l11m 0 ongoing
+ply 19 1q1p 1q1p 0 ongoing
+ply 20 11m11l 11m11l 0 ongoing
+ply 21 1p1o 1p1o 0 ongoing
+ply 22 11l11m 11l11m 0 ongoing
+ply 23 1o1n 1o1n 0 ongoing
+ply 24 11m11l 11m11l 0 ongoing
+ply 25 1n1m 1n1m 0 ongoing
+ply 26 11l11m 11l11m 0 ongoing
+ply 27 1m1l 1m1l 0 ongoing
+ply 28 11m11l 11m11l 0 ongoing
+ply 29 1l1k 1l1k 0 ongoing
+ply 30 11l11m 11l11m 0 ongoing
+ply 31 1k1j 1k1j 0 ongoing
+ply 32 11m11l 11m11l 0 ongoing
+ply 33 1j1i 1j1i 0 ongoing
+ply 34 11l11m 11l11m 0 ongoing
+ply 35 1i1h 1i1h 0 ongoing
+ply 36 11m11l 11m11l 0 ongoing
+ply 37 1h1g 1h1g 0 ongoing
+ply 38 11l11m 11l11m 0 ongoing
+ply 39 1g1f 1g1f 0 ongoing
+ply 40 11m11l 11m11l 0 ongoing
+ply 41 1f1e 1f1e 0 ongoing
+ply 42 11l11m 11l11m 0 ongoing
+ply 43 1e1d 1e1d 0 ongoing
+ply 44 11m11l 11m11l 0 ongoing
+ply 45 1d1c 1d1c 0 ongoing
+ply 46 11l11m 11l11m 0 ongoing
+ply 47 1c1b 1c1b 0 ongoing
+ply 48 11m11l 11m11l 0 ongoing
+ply 49 1b1a+ 1b1a+ 0 ongoing
+ply 50 11l11m 11l11m 0 ongoing
+ply 51 1a2a 1a2a 0 ongoing
+ply 52 11m11l 11m11l 0 ongoing
+ply 53 1aa1a illegal
+final lawtrrwlfirmtebcuhfnedwdfufkrsrigocpkigolersfkfucdedfnuhbctelmfiwlrr+PA1/rcfatdysfwrafmmsrpussngvutrbsdgusidenksiwrbdrbutgvsnusrpmsfmrafwystdwe1/gcsgugrwbgrgrtrnbownfpruokpewgfgcopmkmcofgwgpeokrufpwnbolnltrgbgrwugsg1/scvbknpickpuhooxctdbsrgllifcgsidwmvgggwmidgsfcliglsrdbctoxhopuckpiknvb1/shcebiroswycmhvtsolscrcuucrlvogdgwdsdvgwgdvorluccucrlssovtmhycswrobice1/wcwhhrsmpswbfliefdpnygsubnwafrphhmlugrcakrfrwabnsuygpnfdieflwbpssmhlwh1/tcvwsxdnfhibabewwsykomccnbsbisiwtfcmpgtfiwisebwuccomykwsewabibfhdnsxvw1/ecvrenhnowcgcsslbmbtocsfbborsqclrdfelhrdclsqorbbsfocbtbmslcscgowhnenbl1/chssvswirvmofthswooseabsstlptibrirgtgmirbrtilpstbseaoswohsftmorvwivsss1/rhskvmfolbvpvhcndhdkkthfsespvlitcbrxldcbitvlspsehfktdkdhcnvhvplbfovmsk1/papapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapa1/5do4gb3do6do3gb4do5/36/36/36/36/36/36/36/36/36/36/36/36/5DO4GB3DO6DO3GB4DO5/PAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPA1/LCSKVMFOLBVPVHCNDHDKKTHFSESPVLITCBLDRXCBITVLSPSEHFKTDKDHCNVHVPLBFOVMSKRH/CHSSVSWIRVMOFTHSWOOSEABSSTLPTIBRIRGMGTIRBRTILPSTBSEAOSWOHSFTMORVWIVSSSCH/ECBLENHNOWCGCSSLBMBTOCSFBBORSQCLRDLHFERDCLSQORBBSFOCBTBMSLCSCGOWHNENVREC/TCVWSXDNFHIBABEWWSYKOMCCWUEBISIWTFPGCMTFIWISSBNBCCOMYKWSEWABIBFHDNSXVWTC/WCWHHLSMPSWBFLIEFDPNYGSUBNWAFRKRCAGRLUHMPHFRWABNSUYGPNFDIEFLWBPSSMHRWHWC/SHCEBIROSWYCMHVTSOLSCRCUUCRLVOGDGWDVDSGWGDVORLUCCUCRLSSOVTMHYCSWROBICESH/SCVBKNPICKPUHOOXCTDBSRGLLIFCGSIDWMGGVGWMIDGSFCLIGLSRDBCTOXHOPUCKPIKNVBSC/GCSGUGRWBGRGLTLNBOWNFPRUOKPEWGFGCOKMPMCOFGWGPEOKRUFPWNBORNRTRGBGRWUGSGGC/RCWETDYSFWRAFMMSRPUSSNGVUTRBBDWRSINKDESIGUSDRBUTGVSNUSRPMSFMRAFWYSTDFARC/LATSRRWLFILMTEBCUHFNEDCDFUFKRSLEGOKICPGORIRSFKFUWDEDFNUHBCTERMFIWLRRWTLA b - 53
+end
+
+game lion-routes
+title Lion moves written by their routes; the second column of each ply is the canonical string
+start 18ki17/36/36/36/36/36/36/36/36/36/36/26LI9/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+status ongoing
+ply 1 10l10k11l 10l11l 0 ongoing
+ply 2 18a18b 18a18b 0 ongoing
+ply 3 11l12k11l+ 11l10k11l+ 0 ongoing
+ply 4 18b18a 18b18a 0 ongoing
+ply 5 11l10k11l 11l10k11l 0 ongoing
+final 18ki17/36/36/36/36/36/36/36/36/36/36/25+LI10/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 w - 6
+end

@@ -1,0 +1,112 @@
+# Taikyoku Shogi engine core (C++)
+
+A legal move generator, game-state tracking, a 3-ply mate checker, a random player and the
+game-length experiment. C++20, standard library only. Results and open points: [REPORT.md](REPORT.md).
+
+The rules are those of `../taikyoku_spec_en.md` with the decisions of its section 9.5 and the
+decisions G6, G7, G8 and "canonical strings in ASCII order". The spec and the data files are
+not changed by anything here.
+
+## Build
+
+```sh
+cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release
+cmake --build engine/build -j
+ctest --test-dir engine/build          # unit tests, golden/, and "tables are up to date"
+```
+
+Without CMake: `engine/build.sh` compiles the same sources with the same flags into `engine/build/`.
+
+Tested with g++ 15.2 on Linux. The test `golden_positions` needs `sh` and `gzip`; the table
+generator and the scripts need Python 3 (standard library only).
+
+## Piece tables
+
+`src/piece_data.inc` is generated from `../taikyoku_pieces.json` and `../taikyoku_startpos.sfen`:
+
+```sh
+python3 engine/scripts/gen_tables.py            # write src/piece_data.inc
+python3 engine/scripts/gen_tables.py --check    # fail if the file is not what the JSON gives
+```
+
+The generated file is kept in the source tree so that the build does not need Python.
+`cmake --build engine/build --target tables` regenerates it.
+
+## Command line
+
+```
+taikyoku-engine golden FILE             legal moves of every SFEN line (format: ../golden/README.md)
+taikyoku-engine strings FILE            every other valid move string with its canonical string
+taikyoku-engine game FILE               replay games: an SFEN line, one move per line, blank line between games
+taikyoku-engine perft FILE DEPTH [T]    perft of the first SFEN line, with the count below every first move; T threads
+taikyoku-engine verify FILE|- [DEPTH]   compare a file of ../golden/ with the engine (perft lines up to DEPTH, default 3)
+taikyoku-engine mate FILE [--slow]      win in 1 / win in 3 of every SFEN line (--slow: also by brute force)
+taikyoku-engine bench [FILE]            speed on the initial position and on FILE's positions ("name<TAB>SFEN" or SFEN)
+taikyoku-engine genpos [options]        SFENs sampled from random games
+taikyoku-engine selfplay [options]      the game-length experiment, CSV output
+taikyoku-engine replay GAME_SEED [--avoid] [--limit L]   one game of the experiment with all its moves
+```
+
+`golden`, `strings`, `game` and `perft` print exactly what the Lean executable prints for the
+same command (`.lake/build/bin/taikyoku`), so the two can be compared with `cmp`.
+
+Check against `golden/`:
+
+```sh
+for f in special games sfen perft; do engine/build/taikyoku-engine verify golden/$f.txt; done
+gzip -dc golden/positions-*.txt.gz | engine/build/taikyoku-engine verify -
+```
+
+Compare with Lean (after `lake build taikyoku`):
+
+```sh
+engine/build/taikyoku-engine genpos --games 70 --every 25 --max-plies 4000 --seed 11 > positions.sfen
+python3 engine/scripts/compare_lean.py golden positions.sfen
+python3 engine/scripts/compare_lean.py strings positions.sfen
+python3 engine/scripts/compare_lean.py game games.txt
+```
+
+## The experiment
+
+```sh
+engine/scripts/run_experiment.sh [GAMES] [LIMIT] [SEED] [THREADS]    # defaults: 200000 50000 20261207 all cores
+```
+
+writes `engine/data/games_plain.csv` and `engine/data/games_avoid.csv` (one line per game),
+`engine/data/summary.md` (the statistics, by `scripts/analyze_games.py`) and
+`engine/data/records/` (move records of the shortest, median and longest games).
+
+`selfplay` options: `--games N`, `--first K` (number of the first game), `--seed S`, `--threads T`,
+`--limit L` (move limit in plies, default 50000), `--avoid` (the optional flag: avoid moves after
+which the opponent has a win in 1), `--no-mate` (plain random moves, no mate checker), `--csv FILE`.
+
+A game is determined by its game seed, the limit and the flags. The game seed of game number
+`k` is `splitmix64(S * 0x9E3779B97F4A7C15 + k)`; it is the `seed` column of the CSV and the
+argument of `replay`. The number of threads does not change the games.
+
+CSV columns: `game, seed, avoid_loss, limit, plies, end_reason, winner, win_in_1, win_in_3,
+mean_legal_moves, pieces_sente, pieces_gote, seconds`. `end_reason` is one of `royals_captured`,
+`repetition_draw`, `perpetual_check_loss`, `mutual_perpetual_check_draw`, `no_legal_move`,
+`move_limit`; `winner` is `sente`, `gote`, `draw` or `none` (limit reached). `win_in_1` and
+`win_in_3` count the moves the mate checker chose in that game.
+
+## Source
+
+| file | content |
+| --- | --- |
+| `src/taikyoku.h` | the API: pieces, position, SFEN, moves, make/unmake, generator, check, game state, mate search, RNG |
+| `src/piece_data.inc` | generated piece tables |
+| `src/tables.cpp` | per-piece move tables for both sides, promotion zone, forced promotion by rule |
+| `src/position.cpp` | position, Zobrist hash, make/unmake, SFEN reader and writer, move strings |
+| `src/movegen_impl.h` | the generator of one piece's moves, as a template over the consumer of the moves |
+| `src/movegen.cpp` | legal moves with the grouping of section 7.5, canonical strings, check test, perft |
+| `src/game.cpp` | end of the game: royals captured, fourfold repetition, no legal move |
+| `src/mate.cpp` | win in 1, win in 3 (and a brute-force version for the tests) |
+| `src/player.cpp` | the random player, one self-play game |
+| `src/selfplay.cpp` | the multi-threaded experiment |
+| `src/blocks.cpp` | text output in the format of `golden/`, and the checker for `golden/` files |
+| `src/main.cpp` | command line |
+| `tests/test_engine.cpp` | unit tests |
+| `scripts/gen_tables.py` | JSON to `piece_data.inc` |
+| `scripts/compare_lean.py` | byte-for-byte comparison with the Lean executable |
+| `scripts/run_experiment.sh`, `scripts/analyze_games.py` | data generation and statistics |

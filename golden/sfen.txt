@@ -1,0 +1,57 @@
+# SFEN strings for the reader (spec 7.1, 7.3). Format: see README.md.
+# the initial position
+accept lawtrrwlfirmtebcuhfnedwdfufkrsrigocpkigolersfkfucdedfnuhbctelmfiwlrrtsla/rcfatdysfwrafmmsrpussngvutrbsdgusidenksiwrbdrbutgvsnusrpmsfmrafwystdwerc/gcsgugrwbgrgrtrnbownfpruokpewgfgcopmkmcofgwgpeokrufpwnbolnltrgbgrwugsggc/scvbknpickpuhooxctdbsrgllifcgsidwmvgggwmidgsfcliglsrdbctoxhopuckpiknvbsc/shcebiroswycmhvtsolscrcuucrlvogdgwdsdvgwgdvorluccucrlssovtmhycswrobicesh/wcwhhrsmpswbfliefdpnygsubnwafrphhmlugrcakrfrwabnsuygpnfdieflwbpssmhlwhwc/tcvwsxdnfhibabewwsykomccnbsbisiwtfcmpgtfiwisebwuccomykwsewabibfhdnsxvwtc/ecvrenhnowcgcsslbmbtocsfbborsqclrdfelhrdclsqorbbsfocbtbmslcscgowhnenblec/chssvswirvmofthswooseabsstlptibrirgtgmirbrtilpstbseaoswohsftmorvwivsssch/rhskvmfolbvpvhcndhdkkthfsespvlitcbrxldcbitvlspsehfktdkdhcnvhvplbfovmsklc/papapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapapa/5do4gb3do6do3gb4do5/36/36/36/36/36/36/36/36/36/36/36/36/5DO4GB3DO6DO3GB4DO5/PAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPA/LCSKVMFOLBVPVHCNDHDKKTHFSESPVLITCBLDRXCBITVLSPSEHFKTDKDHCNVHVPLBFOVMSKRH/CHSSVSWIRVMOFTHSWOOSEABSSTLPTIBRIRGMGTIRBRTILPSTBSEAOSWOHSFTMORVWIVSSSCH/ECBLENHNOWCGCSSLBMBTOCSFBBORSQCLRDLHFERDCLSQORBBSFOCBTBMSLCSCGOWHNENVREC/TCVWSXDNFHIBABEWWSYKOMCCWUEBISIWTFPGCMTFIWISSBNBCCOMYKWSEWABIBFHDNSXVWTC/WCWHHLSMPSWBFLIEFDPNYGSUBNWAFRKRCAGRLUHMPHFRWABNSUYGPNFDIEFLWBPSSMHRWHWC/SHCEBIROSWYCMHVTSOLSCRCUUCRLVOGDGWDVDSGWGDVORLUCCUCRLSSOVTMHYCSWROBICESH/SCVBKNPICKPUHOOXCTDBSRGLLIFCGSIDWMGGVGWMIDGSFCLIGLSRDBCTOXHOPUCKPIKNVBSC/GCSGUGRWBGRGLTLNBOWNFPRUOKPEWGFGCOKMPMCOFGWGPEOKRUFPWNBORNRTRGBGRWUGSGGC/RCWETDYSFWRAFMMSRPUSSNGVUTRBBDWRSINKDESIGUSDRBUTGVSNUSRPMSFMRAFWYSTDFARC/LATSRRWLFILMTEBCUHFNEDCDFUFKRSLEGOKICPGORIRSFKFUWDEDFNUHBCTERMFIWLRRWTLA b - 1
+# the two Kings alone
+accept 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# Gote to move
+accept 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 w - 1
+# promoted pieces
+accept 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/+PA+pa34/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# two Pawns of one side on a file: cannot arise in play, accepted by the reader
+accept 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/PA35/PA35/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# three Kings of one side: more pieces than the initial setup holds, accepted by the reader
+accept 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/KIKIKI33 b - 1
+# an unpromoted Right chariot on 2a: not a forced square
+accept 17ki16RH1/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# an unpromoted Knight on its third farthest rank
+accept 17ki18/36/KN35/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# a promoted Pawn on the farthest rank
+accept +PA16ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# a leading zero in an empty-square count
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/017KI18 b - 1
+# a `+` on a kind that cannot promote (King)
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17+KI18 b - 1
+# a `+` on a kind that cannot promote (Free eagle)
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/+FE35/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# a rank of 35 squares
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI17 b - 1
+# a rank of 37 squares
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI19 b - 1
+# 35 ranks
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# an unknown code
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/XX35/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# an unpromoted Pawn on its farthest rank
+reject PA16ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# an unpromoted Gote Pawn on its farthest rank
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/pa16KI18 b - 1
+# an unpromoted Knight on its second farthest rank
+reject 17ki18/KN35/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# an unpromoted Right chariot on 1a
+reject 17ki17RH/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# an unpromoted Left chariot on 36a
+reject LC16ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# an unpromoted Gote Right chariot on 36jj
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/rh16KI18 b - 1
+# an unpromoted Gote Left chariot on 1jj
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI17lc b - 1
+# an empty board: no royal
+reject 36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36 b - 1
+# Gote has no royal
+reject 36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b - 1
+# Sente has no royal
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/GO35/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36 b - 1
+# a bad side to move
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 x - 1
+# three fields
+reject 17ki18/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/17KI18 b -

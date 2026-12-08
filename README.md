@@ -1,0 +1,115 @@
+# Taikyoku Shogi (大局将棋): specification, Lean model, golden data, C++ engine core
+
+Taikyoku Shogi is the largest known shogi variant: a 36×36 board, 402 pieces a side, 301 kinds
+of piece. This repository holds
+
+- a **rules specification** with machine-readable piece data and the initial position,
+- a **Lean 4 model** of the specification that checks it for contradictions and gaps,
+- **golden test data** for move generators, printed by the Lean model and confirmed by an
+  independent Python implementation,
+- a **C++ engine core**: legal move generator, game-state tracking, a 3-ply mate checker, a
+  random player, and an experiment that measures game length.
+
+It is groundwork for an AlphaZero-style agent. There is no search and no network here yet.
+
+[jh85/taikyokushogi](https://github.com/jh85/taikyokushogi) (also published as a Rust crate)
+is an earlier, unrelated implementation based on English Wikipedia. This repository follows a
+different specification, the one in `taikyoku_spec_en.md`.
+
+## Where to start
+
+1. [`taikyoku_spec_en.md`](taikyoku_spec_en.md): the rules. Sections 4 to 7 (promotion, special
+   pieces, end of the game, SFEN and move notation) and 9.5 (decisions after the Lean check)
+   matter most for an implementation.
+2. [`REPORT.md`](REPORT.md): what the Lean check found in the specification.
+3. [`engine/REPORT.md`](engine/REPORT.md): the C++ engine. Agreement with the golden data and
+   with Lean, speed, the game-length experiment, and the open readings.
+
+## Layout
+
+| path | content |
+| --- | --- |
+| `taikyoku_spec_en.md` | the specification (English translation of the Japanese original) |
+| `taikyoku_pieces.json` | piece data: codes, moves in structured form, promotions, tiers, special rules. Read its `notes` first |
+| `taikyoku_startpos.sfen` | the initial position |
+| `Taikyoku.lean`, `Taikyoku/`, `Main.lean` | the Lean 4 model: executable rules, theorems (`Proofs/`), checks of document and data (`Checks/`), generated data (`Generated/`), and the command-line program |
+| `lakefile.toml`, `lean-toolchain`, `lake-manifest.json` | Lean project files (Lean 4.36.0, no dependencies) |
+| `scripts/` | `gen_data.py` (JSON and spec to Lean data), `crosscheck.py` (the rules a second time, in Python, compared with Lean), `make_golden.py` (writes `golden/`), and two scripts behind numbers in `REPORT.md` |
+| `golden/` | test data for a move generator; format in [`golden/README.md`](golden/README.md) |
+| `REPORT.md` | report of the Lean verification |
+| `engine/` | the C++ engine core; see [`engine/README.md`](engine/README.md) |
+| `engine/REPORT.md` | report of the engine and of the game-length experiment |
+| `engine/data/` | results of the experiment: `summary.md`, `summary_nomate.md`, and the move records of a few games in `records/` |
+
+## Build and test
+
+### Lean model
+
+Needs [elan](https://github.com/leanprover/elan); the toolchain in `lean-toolchain` is
+installed on first use.
+
+```sh
+lake build              # the model with all proofs and checks; a failed check is a build error
+lake build taikyoku     # the command-line program .lake/build/bin/taikyoku
+```
+
+A clean build takes a few minutes. The program prints legal moves, alternative move strings,
+game replays and perft counts in the format of `golden/`:
+
+```sh
+.lake/build/bin/taikyoku golden FILE        # legal moves of every SFEN line
+.lake/build/bin/taikyoku strings FILE       # every other valid move string with its canonical string
+.lake/build/bin/taikyoku game FILE          # replay games
+.lake/build/bin/taikyoku perft FILE DEPTH
+```
+
+Compare the Lean model with the independent Python implementation (Python 3, standard library):
+
+```sh
+python3 scripts/crosscheck.py     # after `lake build taikyoku`
+```
+
+### C++ engine
+
+C++20 and CMake, no other dependencies.
+
+```sh
+cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release
+cmake --build engine/build -j
+ctest --test-dir engine/build     # unit tests, the golden data, and "piece tables are up to date"
+```
+
+Without CMake, `engine/build.sh` compiles the same sources. Commands of the program, the
+comparison with Lean and the experiment are described in [`engine/README.md`](engine/README.md).
+
+## Data that is not in the repository
+
+The raw per-game CSV files of the game-length experiment (`engine/data/games_*.csv`, 17 MB for
+each run of 200,000 games) are not in the repository. Their statistics are in
+`engine/data/summary.md` and `engine/data/summary_nomate.md`. The games are determined by their
+seeds, so the files can be produced again:
+
+```sh
+engine/scripts/run_experiment.sh 200000 50000 20261207   # games, move limit, base seed
+engine/scripts/run_extras.sh 10000 20261207
+```
+
+The first command writes `games_plain.csv` and `games_avoid.csv`, the summary and the move
+records (about two hours on 64 threads); the second writes `games_avoid_limit_1000000.csv` and
+`games_nomate.csv`. Every column except `seconds` comes out the same. One game can be replayed
+from the `seed` column of its line: `engine/build/taikyoku-engine replay SEED [--avoid]`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
+
+## NOTICE
+
+The piece data (`taikyoku_pieces.json` and what is generated from it) was extracted from the
+following sources, both under the MIT License:
+
+- [haitaka-variants](https://github.com/na2hiro/haitaka-variants), Copyright (c) 2025 Hans Geuns-Meyer
+- [taikyoku-shogi.github.io](https://github.com/taikyoku-shogi/taikyoku-shogi.github.io), Copyright (c) 2025 taikyoku-shogi
+
+The specification lists all sources that were read and what was taken from each (section 1,
+"Sources").
