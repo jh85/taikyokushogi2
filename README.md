@@ -6,9 +6,10 @@ of piece. This repository holds
 - a **rules specification** with machine-readable piece data and the initial position,
 - a **Lean 4 model** of the specification that checks it for contradictions and gaps,
 - **golden test data** for move generators, printed by the Lean model and confirmed by an
-  independent Python implementation,
+  independent Python implementation (perft 4: by the Lean model and the C++ engine),
 - a **C++ engine core**: legal move generator, game-state tracking, a 3-ply mate checker, a
-  random player, and an experiment that measures game length.
+  random player, an experiment that measures game length, and an exact endgame table for
+  the positions with only one royal left on each side.
 
 It is groundwork for an AlphaZero-style agent. There is no search and no network here yet.
 
@@ -39,7 +40,7 @@ different specification, the one in `taikyoku_spec_en.md`.
 | `REPORT.md` | report of the Lean verification |
 | `engine/` | the C++ engine core; see [`engine/README.md`](engine/README.md) |
 | `engine/REPORT.md` | report of the engine and of the game-length experiment |
-| `engine/data/` | results of the experiment: `summary.md`, `summary_nomate.md`, and the move records of a few games in `records/` |
+| `engine/data/` | results of the experiment: `summary.md`, `summary_nomate.md`, `summary_adjudicated.md`, the move records of a few games in `records/`; and the statistics of the bare-royal endgame table, `bare_royals.md` and `bare_royals_games.md` |
 
 ## Build and test
 
@@ -102,6 +103,10 @@ records (about two hours on 64 threads); the second writes `games_avoid_limit_10
 `games_avoid.csv` for the comparison). Every column except `seconds` comes out the same. One game can be replayed
 from the `seed` and `limit` columns of its line:
 `engine/build/taikyoku-engine replay SEED --limit LIMIT [--avoid]`.
+
+The bare-royal endgame table (`engine/data/bare_royals.tkbr`, 30 MB) is not in the repository
+either. `engine/scripts/run_bare_royals.sh` builds it in a few seconds, checks it, and writes
+`bare_royals.md` and, if the CSV files are there, `bare_royals_games.md`.
 
 ## License
 

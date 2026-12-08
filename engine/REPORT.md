@@ -3,8 +3,9 @@
 2026-12-08. Build and usage: [README.md](README.md). The report of step 2 (Lean model, spec
 findings) is `../REPORT.md` and is unchanged.
 
-Revised the same day after your review. The changes of that second round are in the section
-"Second round" right after the summary; statements of the first report that no longer hold
+Revised the same day after your reviews. The newest part comes first: "Third round" (the
+bare-royal endings solved exactly, the training value at the move limit, perft 4 in `golden/`),
+then "Second round", then the first report. Statements of the first report that no longer hold
 were corrected in place and are marked "(second round)".
 
 ## Summary
@@ -27,8 +28,226 @@ were corrected in place and are marked "(second round)".
   `--adjudicate-bare-royals` exists and was measured: at a limit of 10,000 it shortens the
   tail only a little; perft 4 is confirmed by Lean, in full; the CMake build and `ctest` pass
   on this machine. See the next section.
+- **Third round:** the endings with one royal on each side are solved exactly. Apart from
+  captures at hand, only 312 of 30 million positions are decided, all with a 1-square royal on
+  a corner square and at most 3 plies long; everything else is a draw, and the perpetual-check
+  rule changes none of it. A game at the move limit now counts as a draw for training (R8).
+  Perft 4 is in `golden/perft.txt`. See the next section.
 - **Readings:** R1 to R4 and R6 of section 7 are accepted, R5 is replaced by the exact
-  comparison. Two new small points, R7 and R8, are for your information.
+  comparison, R8 is decided. R7 (the adjudication of bare royals) is open and waits for your
+  decision; the facts for it are in the next section.
+
+## Third round
+
+After your second review: the bare-royal endings solved exactly (for your decision on R7), the
+training value of a game at the move limit (R8), and perft 4 in `golden/`. The adjudication
+option and the player were not changed. The spec and the data files were not touched.
+
+### The bare-royal endings, solved exactly
+
+**What was solved.** Every position with exactly one royal on each side and no other piece,
+either side to move, by retrograde analysis. Every move comes from the engine's generator
+(`generateLegal`), so the table follows the spec, including two rules that matter here: a royal
+may move to a square where it can be captured, and promotion.
+
+The analysis runs in passes. Pass 1 marks the positions with a capture at hand. Pass 2 marks
+those in which every move leads to a position of pass 1. Pass 3 marks those with a move to a
+position of pass 2. Pass 4 finds nothing, and that ends it: what is left is drawn.
+
+**Three kinds of royal, not two.** Your two ways of moving are right, but the Crown prince `CP`
+can promote, and that changes results. `KI` and `+CP` move alike and cannot promote: one class
+("King-like"). `CP` and `+DE` move alike, but `CP` may promote to `+CP` on any move that starts
+or ends in its promotion zone (spec 4; no capture is needed), and `+DE` cannot. So the table
+has three classes and nine pairs. The four combinations you asked for are the nine pairs with
+`CP` and `+DE` taken together; where the two differ I show both. A unit test checks the two
+facts on the generator: `KI` and `+CP` have the same moves in every tested position, and `CP`
+has the moves of `+DE` plus a promoting twin of each move that touches the zone.
+
+**The result is short.** 30,209,760 positions. The largest distance is **3 plies**.
+
+| distance | positions | |
+| --- | --- | --- |
+| 1 | 236,040 | the side to move captures the other royal now |
+| 2 | 32 | the side to move must move into a capture |
+| 3 | 280 | the side to move forces the capture |
+| draw | 29,973,408 (99.22 %) | neither side can force a capture |
+
+There is no forced chase. A royal that is not captured at once and does not stand in a corner
+cannot be captured by force at all.
+
+By pair of royals. The numbers are the same for Sente and for Gote as the side to move (the
+table has no difference under a half turn of the board with the sides exchanged), so each line
+stands for both; the 18 lines by side are in `data/bare_royals.md`.
+
+| royal of the side to move | the other royal | positions | wins in 1 | wins in 3 | loses in 2 | draws |
+| --- | --- | --- | --- | --- | --- | --- |
+| King-like | King-like | 1,678,320 | 19,460 | 0 | 0 | 1,658,860 |
+| King-like | `CP` | 1,678,320 | 19,460 | 48 | 0 | 1,658,812 |
+| King-like | `+DE` | 1,678,320 | 19,460 | 48 | 0 | 1,658,812 |
+| `CP` | King-like | 1,678,320 | 9,940 | 0 | 8 | 1,668,372 |
+| `+DE` | King-like | 1,678,320 | 9,940 | 0 | 8 | 1,668,372 |
+| `CP` | `CP` | 1,678,320 | 9,940 | 22 | 0 | 1,668,358 |
+| `CP` | `+DE` | 1,678,320 | 9,940 | 22 | 0 | 1,668,358 |
+| `+DE` | `CP` | 1,678,320 | 9,940 | 0 | 0 | 1,668,380 |
+| `+DE` | `+DE` | 1,678,320 | 9,940 | 0 | 0 | 1,668,380 |
+
+In your four combinations, for either side to move:
+
+- **King-like against King-like**: the side to move wins 19,460 positions, all at once; the
+  other side wins none; 1,658,860 draws.
+- **King-like to move against Crown-prince-like**: wins 19,508 (19,460 at once, 48 in 3 plies),
+  loses none; 1,658,812 draws.
+- **Crown-prince-like to move against King-like**: wins 9,940 (all at once: the royals stand
+  next to each other), loses 8 in 2 plies; 1,668,372 draws.
+- **Crown-prince-like against Crown-prince-like**: the side to move wins 9,940 at once. A `CP`
+  to move wins 22 more in 3 plies, by promoting; a `+DE` to move wins no more. The side not to
+  move wins none. 1,668,358 or 1,668,380 draws.
+
+**The one pattern, and it needs a corner.** In all 312 positions with a distance of 2 or 3 the
+royal that is lost stands on a corner square. An edge is not enough.
+
+- *Lost in 2* (32 positions, 8 per pair of a 1-square royal against a King-like one): the
+  1-square royal is on a corner square and the King-like royal is two squares away along one
+  edge and one square off it, for example `cp` on 36a and `KI` on 34b or 35c. All three moves
+  of the cornered royal end on a square the King attacks, and it cannot capture the King. It
+  must move, and is captured.
+- *Won in 3* (280 positions): the royal in the corner is already there, and the other side
+  moves onto that square. A King-like royal does it from 48 positions per pair, 12 at each
+  corner. A `CP` does it from 22: it steps onto the square and promotes with the same move,
+  which it can do only at the two corners inside its own promotion zone, 11 at each. This is
+  the longest win. Example: Gote's `cp` on 36a, Sente's `KI` on 33a, Sente to move,
+  `cp2KI32/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36/36 b - 1`:
+  `33a34b`, then for example `36a36b`, then `34b36b`. The other two replies, `36a35a` and
+  `36a35b`, are captured in the same way.
+
+A King-like royal is lost only where the other side can capture it at once. A 1-square royal
+is lost by force only on a corner square.
+
+**Repetition and a forced win.** The winner needs at most three plies, and no position occurs
+twice in them, so repetition cannot arise inside a winning line. It can interfere only through
+the history of the game before it, and only in one way: the position after the key move would
+have to be its fourth occurrence. But in each earlier occurrence the cornered royal had to move
+into a capture, so this needs a winner that declined the capture three times. The table gives
+the value of a position as such, without history, as endgame tables do; a search that uses it
+must still apply the repetition rule to the game it is in.
+
+**The perpetual-check rule and the draws.** It cannot turn a draw of the table into a loss for
+either side, and nothing had to be handled specially. The reason is a property I checked on all
+29,973,408 drawn positions: **the side to move always has a quiet move (one that does not give
+check) that keeps the draw.** Not one position is an exception. So either side can hold every
+draw without ever giving check, and a fourfold repetition is then a plain draw for it. The
+winning lines do not depend on checks either: the key move is quiet.
+
+The rule does bite a side that chooses to check for ever. That is possible only for a King-like
+royal against a 1-square one, from two squares away in a straight line, where the checked royal
+cannot hit back (and for a `CP` that promotes into such a square). A user of the table who is
+the checking side must therefore pick one of the quiet drawing moves, or watch the repetition
+count. In the play-outs below, 2,961 of 18,000 games ended in exactly this way: the attacker
+repeated a position with checks only and lost by the rule.
+
+**Checks of the table.**
+
+| check | result |
+| --- | --- |
+| `tb verify`: every entry against the entries after its moves, with the positions read from SFEN text and the moves made on the board. A win in n must have a move to a loss in n − 1 and none to a shorter loss; a loss in n only moves to wins, the longest n − 1; a draw no move to a loss and at least one to a draw. These conditions determine the table | 30,209,760 positions, 0 failures |
+| the same check on a table with 6 entries changed | 22 failures reported |
+| symmetry: left-right mirror; half turn with the sides exchanged | 0 differences each |
+| all 236,352 decided positions played out with the game rules (`Game`: capture, repetition, perpetual check). The winner plays every move the table calls best, the loser every legal move | 256,020 lines, every one ends with the capture by the right side within the distance; 0 failures |
+| 9,000 drawn positions at random, 18,000 games of up to 400 plies against an attacker with three policies (random, checking, approaching). The defender must always have a quiet move that keeps the draw | 5,692,808 plies, 0 failures; 13,123 games reach 400 plies, 1,916 end as a repetition draw, 2,961 with the attacker's loss by its own perpetual check |
+| built on 1 thread and on 48 threads | the same file |
+
+All decided positions were played out, not a sample: there are few enough. They give more lines
+than positions because a `CP` that captures in its zone may also promote with that move.
+
+**The file.** `engine/data/bare_royals.tkbr`, 30,233,152 bytes: a 64-byte header and one byte
+per entry, 0 for a draw and otherwise the distance (odd: the side to move wins). The exact
+format is in `README.md`. `BareRoyalTable` (`src/tablebase.h`) loads it and answers
+`probe(position, value)`. It is 30 MB, so it is not in the repository; the generator is, and
+`taikyoku-engine tb generate` writes the same bytes in 4 s on 48 threads (66 s on one).
+`scripts/run_bare_royals.sh` builds, checks and writes the statistics; `ctest` builds and checks
+it too (test `bare_royal_table`, 9 s on 64 threads).
+
+### The earlier games, seen through the table
+
+`data/bare_royals_games.md`, by `scripts/bare_royals_games.py`: every game of the three runs that
+can have reached such a position was replayed from its seed and followed through the table.
+
+I could not match your number 252 to a set of games. The sets that exist are these, and I
+report all of them: 264 positions at which the adjudication option ended a game at the limit of
+50,000; 251 games of the flag run at that limit, which I had followed to 1,000,000 plies; and
+269 games of the flag run that reach a position with one royal on each side at any time.
+
+- **The 264 positions of the adjudication.** 232 have one royal on each side: **all 232 are
+  draws in the table.** The other 32 have two royals on a side (17 + 12 + 3), which the table
+  does not cover. In all 32 games a royal is captured later and a covered position is reached,
+  and that position is a draw too.
+- **The flag run, all 269 games that reach one royal on each side** (the 251, 16 of the 17
+  repetition draws, and 2 decided games): the first such position is a draw in all 269. By
+  royals: 195 King-like against King-like, 65 King-like against `CP`, 1 against `+DE`, 8 `CP`
+  against `CP`. In 267 games no decided position is ever reached, in 25 million plies, and
+  the game ends as a repetition draw. In 2 games the random defender walks into the pattern
+  thousands of plies later, a `cp` or `+de` onto a corner square with the King near, and
+  Sente wins (games 190195 and 56430, 15,369 and 25,581 plies).
+- **The run without the flag**: no game reaches one royal on each side.
+- **The run without the mate checker** (10,000 games): 339 games reach it. The first such
+  position is a draw in 338 and a capture at hand in 1. Random royals then walk next to each
+  other: 336 of the 339 pass through a decided position, in each case first a capture at
+  hand, and 334 end by capture.
+
+**A correction to what I wrote on R7.** In the second round I wrote that with the flag the
+option "cannot change a result in practice", because all 264 games it ended were draws by the
+rules. That looked only at the games without a winner. At a limit of 50,000 the option would
+also have stopped the two games above as draws, at plies 12,545 and 20,613, and by the rules
+Sente won them at plies 15,369 and 25,581. So at that limit it changes 2 results in 200,000. At
+the limit of 10,000, which is the run I reported, it changes none: both positions come later.
+By the table the option was right in both: the positions were draws, and the wins came from
+later mistakes of a random defender.
+
+**What the table says about the option**, for your decision:
+
+- With one royal on each side, "draw" is the exact value except in 236,352 of 30,209,760
+  positions (0.78 %): the captures at hand and the 312 corner positions. In the games above,
+  every one of the 234 positions with one royal on each side at which the option ends, or
+  would end, a game is a draw in the table.
+- The ways to make the option exact for these positions are: end the game with the table's
+  value (a win where the table has a win), or adjudicate only when the table has a draw and
+  play on otherwise, which lasts at most three more plies with best play.
+- Positions with two or three royals on a side are not solved. 32 of the 264 positions of the
+  adjudication are of this kind. The same method would solve two royals against one
+  (1296³ placements per triple of classes instead of 1296²); I have not done it.
+
+### R8: a game at the move limit is a draw for training
+
+`trainingValue(record)` in `src/tools.h` is the value a training interface gets for a finished
+game: +1, −1 or 0 for Sente (or for the side asked). A game stopped by the move limit gives 0,
+like a draw. The record is unchanged: end reason `move_limit`, winner `none`. An adjudicated
+game gives 0 as well. A unit test covers each end of a game.
+
+### Perft 4 in `golden/`
+
+`golden/perft.txt` now has `perft 4 10310258174` and the 282 lines `divide 4 MOVE N`, under a
+comment that says how it was confirmed (the C++ engine and Lean, over all 282 first moves).
+The block was written by the script itself, after a second full count by Lean: 282 of 282
+counts agree again (38 minutes on 64 threads this time). `scripts/make_golden.py`, run again
+afterwards, reproduces every file of `golden/` byte for byte and keeps the block.
+
+- `scripts/check_perft4.py --all --golden golden/perft.txt` writes the block, and only if all
+  282 counts agree. `scripts/make_golden.py` keeps the block when it writes the file again.
+- `taikyoku-engine verify golden/perft.txt 4 64` checks the file to depth 4 in 20 s on 64
+  threads. `ctest` keeps to depth 3. The verifier now counts once per depth, in parallel.
+- No game is over within the first three plies (none of the 28,435,895 positions after three
+  plies lacks a royal), so perft 4 does not depend on decision G7.
+
+### Tests and commits
+
+`ctest`: 8 of 8 tests pass (26 s). `taikyoku-tests`: 9,677,446 checks, no failure.
+
+| commit | change |
+| --- | --- |
+| `c0c13b2` | `trainingValue`: a game at the move limit is a draw for training (R8) |
+| `1401e7c` | perft 4 in `golden/perft.txt`; the verifier counts in parallel; `check_perft4.py --golden`; `make_golden.py` keeps the block |
+| `72a79cc` | the bare-royal endgame table: generator, check, `tb` commands, tests, statistics |
+| the commit after these | this report and the top-level README |
 
 ## Second round
 
@@ -193,7 +412,9 @@ already, since it is the length of the list of kept positions.
 
 The option never changed a result here: all 264 games it ended are draws by the rules as well
 (the 251 followed to 1,000,000 plies and the repetition draws of the first run). That is a
-property of play with the flag; see R7 in section 7 for play without it.
+property of play with the flag; see R7 in section 7 for play without it. (Third round: this
+holds for the run at 10,000. At a limit of 50,000 the option would also have stopped two games
+that Sente won later; see "Third round".)
 
 Records of this run are in `data/records/` (`adjudicated_shortest.txt`, `adjudicated_median.txt`,
 `adjudicated_longest.txt`: 10,000 plies, move limit; `adjudicated_longest-ended.txt`: 9,966
@@ -361,8 +582,9 @@ more records were added. All are identical; the table is in "Second round".
 
 ### Unit tests
 
-`taikyoku-tests`: 4,272,241 checks, no failure (4,190,047 in the first round; the tests of the
-exact repetition and of the adjudication option were added). What they cover beyond `golden/`:
+`taikyoku-tests`: 9,677,446 checks, no failure (4,190,047 in the first round, 4,272,241 in the
+second; the tests of the exact repetition, of the adjudication option, of the training value
+and of the royal classes of the endgame table were added). What they cover beyond `golden/`:
 
 - **Tables**: 404 notations per side (209 + 195), 14 kinds that cannot promote, 4 royal
   notations. Forced promotion is computed from the rule of section 4 (no move on an empty
@@ -749,9 +971,12 @@ comparison. R7 and R8 are new and came with the two options of the second round.
 - **R7. Bare royals with a capture at hand (`--adjudicate-bare-royals`, second round).** The
   option ends the game as soon as a position with only royals is on the board, before the side
   to move plays, as you defined it ("ended at once"). It does not look whether that side could
-  capture the last royal with its next move. With the flag (`--avoid`) this cannot change a
-  result in practice: all 264 games that the option ended in the experiment were draws by the
-  rules as well. Without the flag it does change results, because there a royal walks into a
+  capture the last royal with its next move. With the flag (`--avoid`), all 264 games without
+  a winner that the option ended in the experiment were draws by the rules as well. (Third
+  round: I wrote here that it "cannot change a result in practice". That was too strong. At a
+  limit of 50,000 it would also have ended 2 games as draws that Sente won later; at the limit
+  of 10,000 it changes none. See "Third round", where the positions with one royal on each
+  side are solved exactly.) Without the flag it does change results, because there a royal walks into a
   capture sooner or later: 3 of the 200,000 games without the flag reach a position with only
   royals (two on each side) and are won by capture 461 to 3,217 plies later; with the option
   they are draws. So the option fits play that guards its royals, which is what training aims
@@ -759,7 +984,8 @@ comparison. R7 and R8 are new and came with the two options of the second round.
   no win in 1.
 - **R8. The result at the move limit (second round).** The limit is not a rule of the spec. A
   game that reaches it is reported with end reason `move_limit` and winner `none`, not as a
-  draw; what it counts as in training is yours to decide. The limit applies to games the engine
+  draw. Third round, your decision: the records stay so, and in training such a game counts as
+  a draw (`trainingValue`). The limit applies to games the engine
   plays (`selfplay`, `replay`, `playGame`). `game`, which replays a given record and is compared
   with Lean, has no limit.
 
