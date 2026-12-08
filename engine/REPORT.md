@@ -3,6 +3,10 @@
 2026-12-08. Build and usage: [README.md](README.md). The report of step 2 (Lean model, spec
 findings) is `../REPORT.md` and is unchanged.
 
+Revised the same day after your review. The changes of that second round are in the section
+"Second round" right after the summary; statements of the first report that no longer hold
+were corrected in place and are marked "(second round)".
+
 ## Summary
 
 - **Correctness.** The engine agrees with `golden/` on every position, game, SFEN case and
@@ -16,10 +20,294 @@ findings) is `../REPORT.md` and is unchanged.
   percentile 2,829, maximum 8,462; every game ended by capture of all royals. With the optional
   flag: median 1,052, 99th percentile 3,119; 0.13 % of the games reached the limit of 50,000
   plies, and all but 3 of those 251 had only the two last royals left.
-- **Suggested move limit: 10,000 plies**, with 5,000 and 20,000 as the alternatives. Reasons in
-  section 6. The choice is yours.
-- **For your decision:** six readings I had to make, in section 7. None of them changes a
-  result that `golden/` or Lean checks.
+- **Move limit: 10,000 plies**, as suggested in section 6 and decided by you. It is now the
+  default of the engine (`--limit` changes it).
+- **Second round:** repetition is now exact (a hash match counts only after the positions were
+  compared), with no measurable change in speed; the training option
+  `--adjudicate-bare-royals` exists and was measured: at a limit of 10,000 it shortens the
+  tail only a little; perft 4 is confirmed by Lean, in full; the CMake build and `ctest` pass
+  on this machine. See the next section.
+- **Readings:** R1 to R4 and R6 of section 7 are accepted, R5 is replaced by the exact
+  comparison. Two new small points, R7 and R8, are for your information.
+
+## Second round
+
+What changed after your review of the first report. One commit per change; the list is at the
+end of this section. The spec and the data files were not touched.
+
+### Exact repetition (your decision on R5)
+
+`Game` in `src/game.cpp`:
+
+- For every ply that is neither a capture nor a promotion, the game keeps the position before
+  it: its hash, the side to move, whether the move gave check, and the board as a list of
+  (square, piece) pairs.
+- A capture or a promotion empties this list, because no earlier position can occur again.
+  Nothing older is stored, and no search goes back further.
+- To count the earlier occurrences of a position, the hash selects the kept positions with the
+  same hash, and each of them is compared with the position itself: the side to move, the
+  number of pieces, and every piece on its square. Only an equal position counts.
+- The same function decides both places where a repetition has a consequence: the end of the
+  game (`Game::status`, with the perpetual-check rule evaluated over the confirmed occurrences)
+  and the player's test whether a win-in-3 move would be a fourth occurrence
+  (`Game::occurrencesAfter`, R1).
+
+Where a hash is used at all, and whether a collision could change anything:
+
+| use | after this round |
+| --- | --- |
+| repetition, end of the game | exact; the hash only selects candidates |
+| the player's fourth-occurrence test (R1) | exact; the same function |
+| move list, "moves that lead to the same position are one move" (section 7.5) | exact, as before: the table compares the full key (destination, promotion, captured squares); a hash only picks the slot |
+| win-in-1 and win-in-3 search | no hash; the search has no transposition table |
+| unit tests of section 7.5 | probabilistic: three checks compare the positions after two moves by their Zobrist hash. This is in the tests only and cannot affect a game |
+
+So no result of a game depends on a hash any more, and no search uses one.
+
+**Tests** (`testExactRepetition`), with a hook that replaces the hash (`Game::HashFn`):
+
+- With a hash that is the same for all positions, and with one that depends on the side to
+  move only, two Kings walk through different positions: no repetition is reported, although
+  every position has the hash of earlier ones.
+- The end-of-game cases (draw, perpetual check by either side, mutual perpetual check) give the
+  same result with the real hash and with three colliding hashes.
+- After a capture and after a promotion the list of kept positions is empty, the positions
+  before it are not counted (`occurrencesAfter` gives 2, 3 and 0 at the expected plies), and the
+  repetition draw comes after exactly the 17 plies it must take.
+- 40 random shuffling games are played in lock-step with the real hash and the three colliding
+  ones: the same state after every ply; 39 of them end by repetition.
+- In the random games of the other tests the number of kept positions equals the number of
+  plies since the last capture or promotion at every ply.
+- The tests do detect the fault: with the comparison of the boards removed they report 42,841
+  failures.
+
+**The games did not change.** The first run of the experiment was played with hashes only, so
+it is a reference:
+
+- All 200,000 games of the run below have the length and the end of the first run, except the
+  150 that the new option stops earlier (`scripts/compare_runs.py`: no other difference).
+- The 17 games of the first run that ended as repetition draws, played again: the same ply and
+  the same result in all 17.
+- The 251 games that I had followed to 1,000,000 plies, played again: all 251 end as a
+  repetition draw at the same ply as before (52,158 to 397,389; 28,452,362 plies in all).
+- The games of the speed test below (6,400 per variant) have the same length, end and winner
+  before and after.
+
+**Speed of self-play: no measurable change.** Same seeds, the binary before the change against
+the final one:
+
+| | before | after |
+| --- | --- | --- |
+| one thread, 60 games without the flag (best of 3) | 367.9 µs per ply | 367.1 µs per ply |
+| one thread, 60 games with the flag (best of 3) | 399.1 µs per ply | 399.2 µs per ply |
+| 64 threads, 6,400 games without the flag, games per second (repeated runs) | 75.7, 69.1, 66.8, 64.4 | 73.8, 67.8, 66.7, 67.9 |
+| 64 threads, 6,400 games with the flag, games per second | 61.6, 55.5, 53.7 | 60.7, 55.8, 56.3 |
+| 8 at a time, 24 games followed to their repetition draw (2,470,383 plies, up to 146,756 kept positions) | 20.3 and 19.9 µs per ply | 20.1 and 19.5 µs per ply |
+
+On 64 threads the same binary varies by more than the two binaries differ (the machine gets
+slower during a long session). One number points the other way and I cannot explain it away
+completely: in the 200,000-game run below, the 199,727 games that are identical to the first
+run took 2.9 % more thread time than in the first run (1,064 against 1,034 µs per ply with all
+threads busy). The two Lean replays of the 50,000-ply records were running on the same machine
+during this run, and the difference grew from 1.5 % in the first eighth of the run to 4.0 % in
+the last, which speaks for the machine and against the code. The back-to-back measurements
+above show no difference.
+
+Memory: 16 bytes and one 4-byte entry per piece for every kept position. With a full board a
+capture comes every few plies and the list stays short. In an endgame of royals only it grows
+with the game, at 2 to 4 pieces per position. For the longest game I followed (397,389 plies) the
+process needs 28 MB at its peak, against 6 MB for the same game stopped at 10,000 plies.
+
+### Move limit
+
+The default is 10,000 plies (`kDefaultMoveLimit`, `GameOptions::limit`); `--limit` changes it
+for `selfplay` and `replay`. `scripts/run_experiment.sh` still passes 50,000 explicitly, so the
+published runs can be reproduced. See also R8 in section 7.
+
+### The training option `--adjudicate-bare-royals`
+
+Off by default. With it, a game in which neither side has any piece other than royals ends at
+once as a draw: end reason `bare_royals_adjudicated`, winner `draw`. It is checked after the
+rules, so a game that the rules have just ended keeps its result. It is not a rule of the spec,
+and the name, the help text and the README say so. "Royals" are all royal pieces, not only the
+two Kings: 32 of the 264 games that the option ends in the experiment have two royals on at
+least one side.
+
+**The run**: the flag variant again, same seeds, 200,000 games, limit 10,000, option on
+(`scripts/run_adjudication.sh`; `data/games_avoid_adjudicated.csv`, full output in
+`data/summary_adjudicated.md`). The middle column is the first run cut at 10,000 plies, which
+is what a run at this limit without the option gives.
+
+| | first run (limit 50,000) | first run cut at 10,000 | with the option (limit 10,000) |
+| --- | --- | --- | --- |
+| games | 200,000 | 200,000 | 200,000 |
+| plies in all | 239,753,024 | 229,293,039 | 228,834,349 |
+| mean | 1,198.8 | 1,146.5 | 1,144.2 |
+| median | 1,052 | 1,052 | 1,052 |
+| 10th / 90th percentile | 388 / 1,966 | 388 / 1,966 | 388 / 1,966 |
+| 99th percentile | 3,119 | 3,119 | 3,119 |
+| 99.9th percentile | 50,000 | 10,000 | 7,134 |
+| maximum | 50,000 | 10,000 | 10,000 |
+| all royals captured | 199,732 | 199,727 | 199,727 |
+| fourfold repetition, draw | 17 | 0 | 0 |
+| only royals left, ended as a draw | | | 150 (0.075 %) |
+| move limit reached | 251 (0.126 %) | 273 (0.137 %) | 123 (0.061 %) |
+| won by Sente / by Gote | 100,100 / 99,632 | 100,097 / 99,630 | 100,097 / 99,630 |
+| win in 1 played / win in 3 played | 199,732 / 199,732 | 199,727 / 199,727 | 199,727 / 199,727 |
+| time of the run, 64 threads (see the note on speed above) | 3,677 s | | 3,783 s |
+
+Game by game against the first run: the 199,727 games decided by capture within 10,000 plies
+are the same games with the same length and winner; 150 games that would have reached the
+limit end earlier as adjudicated draws; 123 reach the limit as before. No other difference.
+
+**How much it shortens the tail: little at this limit.**
+
+- It ends 150 of the 273 games that have no winner at ply 10,000, at plies 3,781 to 9,966
+  (median 6,735), and saves 458,690 plies: 0.20 % of the plies of the run. In computing time it
+  is far less, a few seconds in 67 hours of thread time, because a ply with only royals on the
+  board costs about 7 µs and an average ply about 1,000 µs. For training the plies are the
+  better measure, since there every ply costs a network evaluation.
+- The other 123 games still reach the limit: 118 of them get down to royals only after ply
+  10,000, and 5 are decided by capture after ply 10,000 in the first run.
+- The reason is that the long part of such a game is not the endgame of the royals but the
+  way down to it. The 268 games of the first run without a winner, played again with the
+  option at the limit of 50,000 (`data/games_avoid_undecided_adjudicated.csv`): 264 are down to
+  royals only at some ply, and that ply is 3,781 at the earliest, 9,058 in the median and
+  44,307 at the latest. Of the other four, three reach 50,000 plies with 3 or 4 pieces, and one
+  is a repetition draw at ply 24,166 with 3 pieces.
+
+| limit | games without a winner at the limit | of these, ended earlier by the option | plies saved by the option |
+| --- | --- | --- | --- |
+| 4,000 | 619 | 2 | 228 |
+| 5,000 | 381 | 15 | 7,006 (0.003 %) |
+| 10,000 | 273 | 150 | 458,690 (0.20 %) |
+| 50,000 | 251 (and 17 repetition draws) | 264 of the 268 | 9,836,661 (4.1 %) |
+
+So with a limit of 4,000 to 5,000, where you plan to start, the option changes almost nothing
+for random play, and at 10,000 it removes half of the games at the limit but few plies. It
+pays where the limit is high. A rule that shortens this tail would have to act in the phase
+before: the 123 games at the limit have a median of 4 pieces left and at most 22. I have not
+added or measured such a rule. It would be a second training option and a decision for you;
+one candidate is a draw after N plies without a capture or promotion, a number the engine has
+already, since it is the length of the list of kept positions.
+
+The option never changed a result here: all 264 games it ended are draws by the rules as well
+(the 251 followed to 1,000,000 plies and the repetition draws of the first run). That is a
+property of play with the flag; see R7 in section 7 for play without it.
+
+Records of this run are in `data/records/` (`adjudicated_shortest.txt`, `adjudicated_median.txt`,
+`adjudicated_longest.txt`: 10,000 plies, move limit; `adjudicated_longest-ended.txt`: 9,966
+plies, adjudicated). The first two are the same games as `avoid_shortest.txt` and
+`avoid_median.txt`.
+
+### Perft 4, checked against Lean
+
+Perft 4 of the initial position is the sum, over the 282 first moves, of perft 3 of the
+position after the move. `scripts/check_perft4.py` lets the Lean executable count perft 3 after
+a first move (`taikyoku perft FILE 3`) and compares two things: Lean's whole output (perft 1, 2
+and 3 of that position and the count below each of its moves) with the engine's output for the
+same command, and Lean's perft 3 with the count that the engine printed for that first move in
+its own perft 4 run.
+
+**The sample: 13 first moves, all agree.**
+
+| first move | piece | perft 3 after it (Lean) | moves after it | Lean = engine, whole output | = engine's `divide 4` | Lean (s) | engine (s) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `10z10y` | Pawn | 28,753,851 | 282 | yes | yes | 173 | 2.33 |
+| `11y11x` | Go-between | 28,826,862 | 282 | yes | yes | 173 | 2.34 |
+| `15y15x` | Dog | 28,439,440 | 282 | yes | yes | 170 | 2.30 |
+| `19aa19x` | Lion dog | 36,735,107 | 282 | yes | yes | 220 | 2.43 |
+| `19bb16y` | Great master | 33,694,366 | 282 | yes | yes | 205 | 2.33 |
+| `12aa12y` | Horned falcon | 33,111,182 | 282 | yes | yes | 199 | 2.29 |
+| `19gg19b` | Great general, range capture of 17 pieces | 68,451,170 | 360 | yes | yes | 317 | 2.92 |
+| `19gg19g` | Great general, range capture of 12; Gote's Lion on 18h can then move | 50,310,524 | 307 | yes | yes | 272 | 2.51 |
+| `32hh9k` | Bishop general, range capture of 9 | 40,254,955 | 276 | yes | yes | 238 | 2.23 |
+| `32hh9k+` | the same move with promotion | 36,816,305 | 285 | yes | yes | 219 | 2.41 |
+| `31hh31d+` | Rook general, range capture of 18, with promotion | 27,743,640 | 251 | yes | yes | 152 | 2.36 |
+| `16gg1r` | Fierce dragon, range capture of 7 | 35,068,329 | 282 | yes | yes | 209 | 2.37 |
+| `18gg27x` | Vice general, range capture of 8 | 37,542,681 | 282 | yes | yes | 223 | 2.34 |
+
+- These 13 positions hold 485,748,412 of the 10,310,258,174 nodes of perft 4: 4.71 %.
+- **Lean took 152 to 317 s per position**, 2,770 s of processor time in all; with the 13
+  processes side by side the check was done after 5.3 minutes. The engine counts perft 3 of
+  such a position in 2.3 s on one thread, and the whole of perft 4 in 25.7 s on 64 threads
+  (during this check; 21.8 s on the idle machine).
+- **There is no Lion move on the first ply**, and no other move with more than one landing.
+  The 282 first moves are 30 Pawn, 2 Go-between, 12 Dog, 3 Roaring dog, 3 Lion dog, 2 Horned
+  falcon and 2 Great master moves and 228 range captures (Bishop general 64, Rook general 58,
+  Great general 44, Fierce dragon 42, Vice general 20), 34 of them with promotion. In place of
+  a Lion move I took the range capture `19gg19g`: after it Gote's Lion on 18h has 7 moves,
+  captures with two landings among them, so Lion moves are inside the tree that Lean counted.
+- Promotions on the first ply exist only as range captures; two are in the sample.
+
+**The whole of perft 4: all 282 first moves agree.** The sample showed that Lean can count
+everything in reasonable time, so I ran the script with `--all` afterwards. For each of the 282
+first moves Lean's output for perft 3 of the position after it is byte for byte the engine's
+output, and Lean's 282 counts are the engine's 282 counts of its perft 4 run. Their sum is
+10,310,258,174. So **perft 4 = 10,310,258,174 is confirmed by the Lean model**, not in part
+but in full.
+
+Lean time for the full run: 41 minutes from start to end with 64 processes on the 64 threads
+(32 cores), while the Lean replays of two long records were also running; 247 to 929 s per
+position under that load. From the undisturbed sample (175,000 nodes per second and process)
+the whole count is about 16 hours of processor time. The engine needed 56.6 s for perft 4
+under the same load.
+
+I did not add perft 4 to `golden/perft.txt`: `golden/` is test data of step 2
+(`scripts/make_golden.py`), and whether the number belongs there is your decision. The full
+output of the check (282 lines) is not in the repository; `check_perft4.py --all` reproduces
+it.
+
+### Comparisons repeated with the final binary
+
+All comparisons of section 1 were run again with the final binary (`engine/build`, built by
+CMake from the last code commit).
+
+| compared | input | result |
+| --- | --- | --- |
+| `golden/` (`taikyoku-engine verify`, the five `golden_*` tests of `ctest`) | all files of `golden/` | no mismatch |
+| Lean, `golden` | the 16,546 positions of section 1 | identical; 23,317,963 moves |
+| Lean, `strings` | the 1,034 positions of section 1 | identical; 30,390 strings |
+| Lean, `game` | the 60 games of section 1 | identical; 51,239 plies |
+| Lean, `game` | the 5 shorter records of the first experiment | identical; 10,480 plies |
+| Lean, `game` | the 2 long records of the adjudication run (10,000 and 9,966 plies) | identical; 19,966 plies |
+| Lean, `game` | the 2 records of about 50,000 plies (`avoid_longest.txt`, `avoid_longest-ended.txt`) | identical; 99,102 plies (Lean: 2 h 51 min and 3 h 36 min on the busy machine) |
+
+The Lean model compares boards for repetition, so the `game` comparisons check the exact
+repetition against an independent implementation. `avoid_longest-ended.txt` is the strongest
+case: 49,102 plies, the last 30,758 of them with one royal on each side, ended by a fourfold
+repetition.
+
+### CMake
+
+CMake 4.2.3 (`/usr/bin/cmake`) with g++ 15.2, on this machine, the final sources, in an empty
+build directory (a temporary one; `engine/build` was built the same way earlier in this round):
+
+```sh
+cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release
+cmake --build engine/build -j
+ctest --test-dir engine/build
+```
+
+- Configure and build: no error and no warning (`-Wall -Wextra -Wpedantic`), 19 s.
+- **`ctest`: 7 of 7 tests passed**, 54 s: `unit` (the 4,272,241 checks), `golden_special`,
+  `golden_games`, `golden_sfen`, `golden_perft`, `golden_positions`, `tables_up_to_date`.
+  The five `golden_*` tests are the comparison with `golden/` of section 1, so that comparison
+  is repeated with the final binary: no mismatch.
+- `ctest` also passed after each of the three code commits of this round.
+- The binaries used for everything in this section are the ones built by CMake in
+  `engine/build`.
+
+### Commits
+
+| commit | change |
+| --- | --- |
+| `845a44a` | exact repetition, with its tests |
+| `f692025` | 10,000 plies as the default move limit |
+| `b2bd5e6` | the option `--adjudicate-bare-royals`, with its test, the run script and `compare_runs.py` |
+| `afeda1e`, `019d701` | `scripts/check_perft4.py` |
+| `faf7513` | results of the adjudication run: `data/summary_adjudicated.md` and four records |
+| the commit after these | this report and the READMEs |
 
 ## 1. Correctness
 
@@ -68,9 +356,13 @@ crowded and empty boards are both covered:
 The comparison was run twice: once before and once after the last change to the check test
 and the mate search (section 2). Both runs were identical to Lean.
 
+Second round: all of these comparisons were run a third time with the final binary, and two
+more records were added. All are identical; the table is in "Second round".
+
 ### Unit tests
 
-`taikyoku-tests`: 4,190,047 checks, no failure. What they cover beyond `golden/`:
+`taikyoku-tests`: 4,272,241 checks, no failure (4,190,047 in the first round; the tests of the
+exact repetition and of the adjudication option were added). What they cover beyond `golden/`:
 
 - **Tables**: 404 notations per side (209 + 195), 14 kinds that cannot promote, 4 royal
   notations. Forced promotion is computed from the rule of section 4 (no move on an empty
@@ -91,13 +383,16 @@ and the mate search (section 2). Both runs were identical to Lean.
   check (either side; also when the repeated pass is written with different strings), as a draw
   when both sides always gave check; capture of the last royal; one of two royals captured (the
   game goes on); a Lion move cut short by the end of the game; no legal move.
+- **Exact repetition** (second round): positions forced to the same hash are not taken for a
+  repetition, and no repetition is counted across a capture or a promotion. See "Second round".
 - **Mate checker and player**: section 3 and 4.
 
 ### Perft 4
 
-Perft 4 of the initial position is **10,310,258,174** (21.8 s on 64 threads). This number is
-from the engine alone. Neither the Lean model nor the Python reference has counted it, so it
-is not verified.
+Perft 4 of the initial position is **10,310,258,174** (21.8 s on 64 threads). In the first
+round this number was from the engine alone. Second round: the Lean executable has now counted
+it as well, as perft 3 after each of the 282 first moves, and every one of the 282 counts
+agrees. See "Second round".
 
 ## 2. Speed
 
@@ -412,16 +707,20 @@ lose their royals by accident; players that defend them will play longer games, 
 measurement of how much longer. I would log the share of games that reach the limit during
 training and look at the limit again if that share goes above about 1 %.
 
-A separate point for you to decide, since it is not in the spec: in training, a game with only
-the two last royals left could be ended at once as a draw. In this experiment it would have
-ended 264 of the 268 undecided games thousands of plies earlier, and never changed a result
-that the rules would have given (all 251 games followed to the end were draws). I have not
-implemented it.
+A separate point, since it is not in the spec: in training, a game with only royals left could
+be ended at once as a draw. Second round: this is now the option `--adjudicate-bare-royals`,
+and it was measured. What I wrote here in the first round, that it would end 264 of the 268
+undecided games thousands of plies earlier, is true at a limit of 50,000 only. At a limit of
+10,000 it ends 150 games and saves 0.2 % of the plies, because half of these games are down to
+royals only after ply 9,000. The numbers are in "Second round".
 
 ## 7. Readings and ambiguities
 
 None of these changes anything that `golden/` or the Lean comparison checks. Each is what the
 engine does now; the alternative is given.
+
+Second round: you accepted R1, R2, R3, R4 and R6 as they are. R5 was replaced by an exact
+comparison. R7 and R8 are new and came with the two options of the second round.
 
 - **R1. "A legal move m that does not itself lose" (brief, win in 3).** A move cannot capture
   the mover's own royals, so by the rules the only way a move "itself loses" is by completing a
@@ -438,25 +737,45 @@ engine does now; the alternative is given.
   legal move, the player draws uniformly from all moves.
 - **R4. Game length at the limit.** A game that ends by the rules exactly on ply 50,000 counts
   as ended, not as "limit reached". No game did.
-- **R5. Repetition by hash (spec section 6, "positions are compared by the SFEN board field and
-  the side to move").** The engine compares 64-bit Zobrist hashes over notation, side and
-  square plus the side to move, not the boards. Two different positions with the same hash would
-  be taken for a repetition. With at most a million positions in a game the chance is below
-  one in ten million per game. The Lean model compares the boards; the 67 compared games agree.
-  Alternative: confirm a hash match by comparing the boards on the third repetition.
+- **R5. Repetition (spec section 6, "positions are compared by the SFEN board field and the
+  side to move").** The first version compared 64-bit Zobrist hashes only. **Second round: the
+  comparison is exact.** The hash selects the candidates; an earlier position counts as an
+  occurrence only if its side to move and its whole board equal the current ones. This holds
+  for the end of the game and for the player's check of R1. Details in "Second round".
 - **R6. SFEN fields (spec section 7.1).** As in the Lean model: exactly four fields separated by
   single spaces; the third field and the move number are not checked ("for information only").
   `golden/sfen.txt` does not have a case for a wrong third field or move number.
 
-Not done, because the brief does not ask for it: the option for the special lion rules that
-the last paragraph of spec section 6 leaves "to step 3".
+- **R7. Bare royals with a capture at hand (`--adjudicate-bare-royals`, second round).** The
+  option ends the game as soon as a position with only royals is on the board, before the side
+  to move plays, as you defined it ("ended at once"). It does not look whether that side could
+  capture the last royal with its next move. With the flag (`--avoid`) this cannot change a
+  result in practice: all 264 games that the option ended in the experiment were draws by the
+  rules as well. Without the flag it does change results, because there a royal walks into a
+  capture sooner or later: 3 of the 200,000 games without the flag reach a position with only
+  royals (two on each side) and are won by capture 461 to 3,217 plies later; with the option
+  they are draws. So the option fits play that guards its royals, which is what training aims
+  at. Alternative for the case of a capture at hand: adjudicate only if the side to move has
+  no win in 1.
+- **R8. The result at the move limit (second round).** The limit is not a rule of the spec. A
+  game that reaches it is reported with end reason `move_limit` and winner `none`, not as a
+  draw; what it counts as in training is yours to decide. The limit applies to games the engine
+  plays (`selfplay`, `replay`, `playGame`). `game`, which replays a given record and is compared
+  with Lean, has no limit.
+
+Not done: the option for the special lion rules that the last paragraph of spec section 6
+leaves "to step 3". Second round: you confirmed that it is not needed now.
 
 ## 8. Notes
 
-- **CMake is not installed on this machine.** I tested the CMake build and `ctest` (7 tests,
-  all pass) with CMake 4.5.1 from a temporary Python environment, which is gone after this
-  session. `engine/build.sh` builds the same binaries with the compiler alone.
+- **CMake** (second round): CMake 4.2.3 is now installed, and the build and `ctest` pass with
+  it; see "Second round". In the first round I had tested them with CMake 4.5.1 from a
+  temporary Python environment. `engine/build.sh` builds the same binaries with the compiler
+  alone.
 - **Piece tables** are generated by `scripts/gen_tables.py` from the JSON, and the test
   `tables_up_to_date` fails if `src/piece_data.inc` differs from what the script gives.
-- **Nothing was committed.** The directory is not a git repository.
-- **Data size**: `engine/data` is 35 MB, of which the two CSV files are 17 MB each.
+- **Repository** (second round): the project is now a git repository, published as
+  `jh85/taikyokushogi2`. The CSV files with one line per game are not in it (`.gitignore`);
+  the summaries and the move records are. The top-level README says how to regenerate the CSVs.
+- **Data size**: `engine/data` is 52 MB, of which the three CSV files of 200,000 games are
+  17 MB each.

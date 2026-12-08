@@ -92,11 +92,14 @@ seeds, so the files can be produced again:
 ```sh
 engine/scripts/run_experiment.sh 200000 50000 20261207   # games, move limit, base seed
 engine/scripts/run_extras.sh 10000 20261207
+engine/scripts/run_adjudication.sh 200000 10000 20261207
 ```
 
 The first command writes `games_plain.csv` and `games_avoid.csv`, the summary and the move
 records (about two hours on 64 threads); the second writes `games_avoid_limit_1000000.csv` and
-`games_nomate.csv`. Every column except `seconds` comes out the same. One game can be replayed
+`games_nomate.csv`; the third writes `games_avoid_adjudicated.csv`,
+`games_avoid_undecided_adjudicated.csv` and `summary_adjudicated.md` (about one hour; it reads
+`games_avoid.csv` for the comparison). Every column except `seconds` comes out the same. One game can be replayed
 from the `seed` and `limit` columns of its line:
 `engine/build/taikyoku-engine replay SEED --limit LIMIT [--avoid]`.
 
