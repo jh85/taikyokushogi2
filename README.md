@@ -12,7 +12,8 @@ of piece. This repository holds
   the positions with only one royal left on each side.
 
 It is groundwork for an AlphaZero-style agent. There is no search and no network here yet.
-The design of that agent is under review: a proposal and a review of it are in `docs/`.
+The design of that agent is in `docs/az_design_v0.2.md`; its Phase 0 (measurements before any
+self-play) is under way.
 
 [jh85/taikyokushogi](https://github.com/jh85/taikyokushogi) (also published as a Rust crate)
 is an earlier, unrelated implementation based on English Wikipedia. This repository follows a
@@ -26,9 +27,10 @@ different specification, the one in `taikyoku_spec_en.md`.
 2. [`REPORT.md`](REPORT.md): what the Lean check found in the specification.
 3. [`engine/REPORT.md`](engine/REPORT.md): the C++ engine. Agreement with the golden data and
    with Lean, speed, the game-length experiment, and the open readings.
-4. [`docs/az_design_v0.1.md`](docs/az_design_v0.1.md) and
-   [`docs/az_design_review.md`](docs/az_design_review.md): the proposed design of the
-   AlphaZero agent, and its review with measurements.
+4. [`docs/az_design_v0.2.md`](docs/az_design_v0.2.md): the design of the AlphaZero agent.
+   This copy is the master. [`docs/az_design_v0.1.md`](docs/az_design_v0.1.md) is the first
+   proposal and [`docs/az_design_review.md`](docs/az_design_review.md) its review with
+   measurements; both are kept for history.
 
 ## Layout
 
@@ -45,7 +47,7 @@ different specification, the one in `taikyoku_spec_en.md`.
 | `engine/` | the C++ engine core; see [`engine/README.md`](engine/README.md) |
 | `engine/REPORT.md` | report of the engine and of the game-length experiment |
 | `engine/data/` | results of the experiment: `summary.md`, `summary_nomate.md`, `summary_adjudicated.md`, the move records of a few games in `records/`; and the statistics of the bare-royal endgame table, `bare_royals.md` and `bare_royals_games.md` |
-| `docs/` | the design proposal for the AlphaZero agent (`az_design_v0.1.md`) and its review (`az_design_review.md`) |
+| `docs/` | the design of the AlphaZero agent (`az_design_v0.2.md`, the master), the first proposal (`az_design_v0.1.md`) and its review (`az_design_review.md`) |
 | `az/measure/` | measurement programs behind the review, with their results: legal moves per position, cost per position, GPU speed of the proposed layers; see [`az/measure/README.md`](az/measure/README.md) |
 
 ## Build and test
