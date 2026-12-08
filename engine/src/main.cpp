@@ -11,8 +11,10 @@
 //   taikyoku-engine genpos ...             SFENs sampled from random games
 //   taikyoku-engine selfplay ...           the game-length experiment (CSV); move limit 10,000 plies unless --limit
 //   taikyoku-engine replay SEED ...        one game of the experiment with all its moves
+//   taikyoku-engine tb ...                 the bare-royal endgame table: build, check, statistics, probe
 //
 // The first four print exactly what the Lean executable `taikyoku` prints for the same command.
+#include "tablebase.h"
 #include "tools.h"
 
 #include <atomic>
@@ -216,6 +218,7 @@ int cmdReplay(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--avoid") opt.avoidLoss = true;
+        else if (a == "--no-mate") opt.mate = false;
         else if (a == "--adjudicate-bare-royals") gopt.adjudicateBareRoyals = true;
         else if (a == "--limit" && i + 1 < argc) gopt.limit = std::atoi(argv[++i]);
         else {
@@ -242,7 +245,8 @@ int usage() {
                  "       taikyoku-engine genpos [--games N] [--every K] [--max-plies P] [--seed S] [--mate] [--capture-bias X]\n"
                  "       taikyoku-engine selfplay [--games N] [--first K] [--seed S] [--threads T] [--limit L] [--avoid]\n"
                  "                                [--adjudicate-bare-royals] [--no-mate] [--csv FILE]\n"
-                 "       taikyoku-engine replay GAME_SEED [--avoid] [--adjudicate-bare-royals] [--limit L]\n");
+                 "       taikyoku-engine replay GAME_SEED [--avoid] [--no-mate] [--adjudicate-bare-royals] [--limit L]\n"
+                 "       taikyoku-engine tb generate|verify|stats|playout|probe|records FILE ...   the bare-royal endgame table\n");
     return 2;
 }
 
@@ -302,5 +306,6 @@ int main(int argc, char** argv) {
     if (cmd == "genpos") return cmdGenpos(argc - 2, argv + 2);
     if (cmd == "selfplay") return selfplayMain(argc - 2, argv + 2);
     if (cmd == "replay") return cmdReplay(argc - 2, argv + 2);
+    if (cmd == "tb") return tablebaseMain(argc - 2, argv + 2);
     return usage();
 }

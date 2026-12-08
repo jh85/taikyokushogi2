@@ -12,13 +12,14 @@ not changed by anything here.
 ```sh
 cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release
 cmake --build engine/build -j
-ctest --test-dir engine/build          # unit tests, golden/, and "tables are up to date"
+ctest --test-dir engine/build          # unit tests, golden/, the bare-royal table, "tables are up to date"
 ```
 
 Without CMake: `engine/build.sh` compiles the same sources with the same flags into `engine/build/`.
 
-Tested with g++ 15.2 on Linux. The test `golden_positions` needs `sh` and `gzip`; the table
-generator and the scripts need Python 3 (standard library only).
+Tested with g++ 15.2 on Linux. The tests `golden_positions` and `bare_royal_table` need `sh`, the
+first also `gzip`; the generator of the piece tables and the scripts need Python 3 (standard
+library only).
 
 ## Piece tables
 
@@ -46,8 +47,9 @@ taikyoku-engine mate FILE [--slow]      win in 1 / win in 3 of every SFEN line (
 taikyoku-engine bench [FILE]            speed on the initial position and on FILE's positions ("name<TAB>SFEN" or SFEN)
 taikyoku-engine genpos [options]        SFENs sampled from random games
 taikyoku-engine selfplay [options]      the game-length experiment, CSV output
-taikyoku-engine replay GAME_SEED [--avoid] [--adjudicate-bare-royals] [--limit L]
+taikyoku-engine replay GAME_SEED [--avoid] [--no-mate] [--adjudicate-bare-royals] [--limit L]
                                         one game of the experiment with all its moves
+taikyoku-engine tb COMMAND FILE ...     the bare-royal endgame table (see below)
 ```
 
 `golden`, `strings`, `game` and `perft` print exactly what the Lean executable prints for the
@@ -102,6 +104,46 @@ The move limit of the engine is 10,000 plies (`kDefaultMoveLimit`); `selfplay` a
 unless `--limit` is given. The experiment script passes its own limit, 50,000 by default, which is
 what the published runs used. `game` replays a given record without a limit.
 
+## The bare-royal endgame table
+
+Every position with exactly one royal on each side and no other piece, solved exactly by
+retrograde analysis with the engine's own move generator. It is a tool for search and analysis,
+like an endgame tablebase. It is not a rule, and the player and the adjudication option do not
+use it. Results and what they mean: `REPORT.md`, "Third round"; numbers: `data/bare_royals.md`.
+
+```sh
+engine/scripts/run_bare_royals.sh        # all of the below, writes engine/data/bare_royals*.md
+taikyoku-engine tb generate FILE         # solve and write the table (4 s on 48 threads, 1 minute on one)
+taikyoku-engine tb verify FILE           # check every entry against the entries after its moves
+taikyoku-engine tb stats FILE            # the statistics, as Markdown
+taikyoku-engine tb playout FILE          # play decided positions and a sample of draws with the game rules
+taikyoku-engine tb probe FILE "SFEN"     # the value of one position and a line of best play
+taikyoku-engine tb records FILE RECORDS  # follow move records (the format of `game`) through the table
+```
+
+The table file is 30,233,152 bytes and is not in the repository (`engine/data/*.tkbr` is
+ignored); `tb generate` writes the same bytes every time. Format, all numbers little-endian:
+
+| bytes | content |
+| --- | --- |
+| 0 to 7 | `TKBRTB01` |
+| 8 to 11 | board size, 36 |
+| 12 to 15 | number of royal classes, 3 |
+| 16 to 19 | largest distance in the table, 3 |
+| 20 to 27 | number of entries, 30,233,088 |
+| 28 to 35 | FNV-1a (64 bit) of the entries |
+| 36 to 63 | zero |
+| 64 on | one byte per entry |
+
+Entry number `(((cS * 3 + cG) * 1296 + sS) * 1296 + sG) * 2 + t`: `cS` and `cG` are the class of
+Sente's and Gote's royal (0: King-like, `KI` or `+CP`; 1: Crown prince `CP`; 2: promoted Drunk
+elephant `+DE`), `sS` and `sG` their squares (rank index times 36 plus file index, in the order
+SFEN writes the board: `36a` is 0, `1jj` is 1295), `t` the side to move (0 Sente, 1 Gote).
+The byte: 0 draw; an odd `n`: the side to move captures the other royal in `n` plies at the
+latest (1: now); an even `n`: the side to move loses its royal in `n` plies; 255: not a position
+(both royals on one square). `BareRoyalTable` in `src/tablebase.h` loads the file and answers
+`probe(position, value)`.
+
 A game is determined by its game seed, the limit and the flags. The game seed of game number
 `k` is `splitmix64(S * 0x9E3779B97F4A7C15 + k)`; it is the `seed` column of the CSV and the
 argument of `replay`. The number of threads does not change the games.
@@ -126,6 +168,8 @@ mean_legal_moves, pieces_sente, pieces_gote, seconds, adjudicate_bare_royals`. `
 | `src/mate.cpp` | win in 1, win in 3 (and a brute-force version for the tests) |
 | `src/player.cpp` | the random player, one self-play game |
 | `src/selfplay.cpp` | the multi-threaded experiment |
+| `src/tablebase.h`, `src/tablebase.cpp` | the bare-royal endgame table: retrograde analysis, check, file, probe |
+| `src/tbtool.cpp` | the `tb` commands: statistics, play-outs, probing positions and records |
 | `src/blocks.cpp` | text output in the format of `golden/`, and the checker for `golden/` files |
 | `src/main.cpp` | command line |
 | `tests/test_engine.cpp` | unit tests |
@@ -133,4 +177,5 @@ mean_legal_moves, pieces_sente, pieces_gote, seconds, adjudicate_bare_royals`. `
 | `scripts/compare_lean.py` | byte-for-byte comparison with the Lean executable |
 | `scripts/check_perft4.py` | perft 4 of the initial position against Lean: perft 3 after a sample of first moves, or after all of them |
 | `scripts/run_experiment.sh`, `scripts/run_extras.sh`, `scripts/analyze_games.py` | data generation and statistics |
+| `scripts/run_bare_royals.sh`, `scripts/bare_royals_games.py` | the bare-royal table, its statistics, and the experiment games seen through it |
 | `scripts/run_adjudication.sh`, `scripts/compare_runs.py` | the run with `--adjudicate-bare-royals` and its comparison with the run without |

@@ -1,6 +1,7 @@
 // Unit tests of the engine core. No framework: CHECK counts failures, main returns non-zero if any.
 // The comparison with golden/ is done by `taikyoku-engine verify` (see CMakeLists.txt).
 #include "movegen_impl.h"
+#include "tablebase.h"
 #include "tools.h"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -905,6 +907,127 @@ static void testTrainingValue() {
     CHECK_EQ(std::string(winnerName(r)), std::string("sente"));
 }
 
+// The bare-royal table (tablebase.h): the classes of royals, the index, and the facts about the
+// royals' moves that the classes rest on. The table itself is built and checked by the test
+// `bare_royal_table` of CMakeLists.txt (taikyoku-engine tb generate / verify / playout).
+static void testBareRoyalTableBasics() {
+    using T = BareRoyalTable;
+    CHECK_EQ(T::classOf(pieceFromToken("KI")), int(T::KingLike));
+    CHECK_EQ(T::classOf(pieceFromToken("+CP")), int(T::KingLike));
+    CHECK_EQ(T::classOf(pieceFromToken("ki")), int(T::KingLike));
+    CHECK_EQ(T::classOf(pieceFromToken("+cp")), int(T::KingLike));
+    CHECK_EQ(T::classOf(pieceFromToken("CP")), int(T::CrownPrince));
+    CHECK_EQ(T::classOf(pieceFromToken("cp")), int(T::CrownPrince));
+    CHECK_EQ(T::classOf(pieceFromToken("+DE")), int(T::PromotedElephant));
+    CHECK_EQ(T::classOf(pieceFromToken("+de")), int(T::PromotedElephant));
+    CHECK_EQ(T::classOf(pieceFromToken("DE")), -1);
+    CHECK_EQ(T::classOf(pieceFromToken("PA")), -1);
+    CHECK_EQ(T::classOf(0), -1);
+    int royals = 0;
+    for (int p = 1; p < NPIECE; ++p) {
+        if (!g_info[p].royal) continue;
+        ++royals;
+        const int c = T::classOf(Piece(p));
+        CHECK(c >= 0 && c < T::kClasses);
+        CHECK_EQ(T::classOf(T::representative(c, Side(g_info[p].side))), c);
+        CHECK_EQ(int(g_info[T::representative(c, Side(g_info[p].side))].side), int(g_info[p].side));
+        // only the Crown prince promotes, and it becomes King-like
+        CHECK_EQ(g_info[p].canPromote, c == T::CrownPrince);
+        if (g_info[p].canPromote) CHECK_EQ(T::classOf(g_info[p].promotedId), int(T::KingLike));
+    }
+    CHECK_EQ(royals, 8);
+    CHECK_EQ(T::kEntries, size_t(9) * 1296 * 1296 * 2);
+
+    // The moves of a royal in a position of the table, as (destination, promotion, capture).
+    auto movesOf = [](const Position& pos) {
+        MoveList legal;
+        generateLegal(pos, legal);
+        std::set<std::tuple<int, int, int>> out;
+        for (size_t i = 0; i < legal.size(); ++i) {
+            CHECK(legal[i].nLand == 1 && legal[i].ncap <= 1);
+            CHECK(out.insert({int(legal[i].to), int(legal[i].promote), int(legal[i].ncap)}).second);
+        }
+        return out;
+    };
+    Rng rng(77);
+    const char* const tokens[2][4] = {{"KI", "+CP", "CP", "+DE"}, {"ki", "+cp", "cp", "+de"}};
+    int promotions = 0, captures = 0;
+    for (int n = 0; n < 4000; ++n) {
+        // near each other in half of the cases, so that captures and blocked squares occur
+        const Sq a = Sq(rng.below(NSQ));
+        Sq b;
+        do {
+            b = n % 2 ? Sq(rng.below(NSQ))
+                      : makeSq(std::clamp(sqX(a) + int(rng.below(7)) - 3, 0, N - 1), std::clamp(sqY(a) + int(rng.below(7)) - 3, 0, N - 1));
+        } while (b == a);
+        const Side stm = Side(rng.below(2));
+        const Sq sq[2] = {stm == SENTE ? a : b, stm == SENTE ? b : a};   // a is the royal that moves
+        for (int otherToken = 0; otherToken < 4; ++otherToken) {
+            auto position = [&](int moverToken) {
+                Position pos;
+                pos.put(sq[stm], pieceFromToken(tokens[stm][moverToken]));
+                pos.put(sq[1 - stm], pieceFromToken(tokens[1 - stm][otherToken]));
+                pos.stm = stm;
+                pos.hash = pos.computeHash();
+                return pos;
+            };
+            // KI and +CP have the same moves: one class
+            const auto king = movesOf(position(0));
+            CHECK(king == movesOf(position(1)));
+            // CP and +DE have the same moves, except that CP may also promote on a move that
+            // starts or ends in its zone, a capture of the other royal included
+            const auto prince = movesOf(position(2)), elephant = movesOf(position(3));
+            std::set<std::tuple<int, int, int>> expected;
+            for (const auto& [to, promote, cap] : elephant) {
+                CHECK_EQ(promote, 0);
+                expected.insert({to, 0, cap});
+                if (g_zone[stm][a] || g_zone[stm][to]) expected.insert({to, 1, cap});
+            }
+            CHECK(prince == expected);
+            promotions += int(prince.size() - elephant.size());
+            for (const auto& [to, promote, cap] : king) {
+                CHECK_EQ(promote, 0);
+                captures += cap;
+            }
+            // index and position
+            for (int moverToken = 0; moverToken < 4; ++moverToken) {
+                const Position pos = position(moverToken);
+                size_t idx = 0;
+                CHECK(T::indexOf(pos, idx) && idx < T::kEntries);
+                const T::Key k = T::keyOf(idx);
+                CHECK(k.sente == sq[SENTE] && k.gote == sq[GOTE] && k.stm == stm);
+                CHECK_EQ(k.clsSente, T::classOf(pos.board[sq[SENTE]]));
+                CHECK_EQ(k.clsGote, T::classOf(pos.board[sq[GOTE]]));
+                CHECK_EQ(T::index(k.clsSente, k.clsGote, k.sente, k.gote, k.stm), idx);
+                Position again;
+                T::setPosition(idx, again);
+                size_t idx2 = 0;
+                CHECK(T::indexOf(again, idx2) && idx2 == idx);
+                CHECK(movesOf(again) == movesOf(pos));
+            }
+        }
+    }
+    CHECK(promotions > 1000 && captures > 1000);
+    // what the table does not cover
+    size_t idx = 0;
+    Position start;
+    loadSfen(kStartSfen, start);
+    CHECK(!T::indexOf(start, idx));
+    CHECK(!T::indexOf(build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}, {"5m", "PA"}}), idx));
+    CHECK(!T::indexOf(build(SENTE, {{"19jj", "KI"}, {"18jj", "CP"}, {"18a", "ki"}}), idx));
+    CHECK(!T::indexOf(build(SENTE, {{"19jj", "KI"}, {"5m", "PA"}}), idx));
+    CHECK(T::indexOf(build(GOTE, {{"19jj", "+CP"}, {"18a", "+de"}}), idx));
+    BareRoyalTable empty;
+    int value = 7;
+    CHECK(!empty.loaded() && !empty.probe(build(SENTE, {{"19jj", "KI"}, {"18a", "ki"}}), value));
+    std::string error;
+    CHECK(!empty.load("/nonexistent/bare_royals.tkbr", &error) && !error.empty());
+    CHECK_EQ(T::valueOf(0), 0);
+    CHECK_EQ(T::valueOf(1), 1);
+    CHECK_EQ(T::valueOf(2), -2);
+    CHECK_EQ(T::valueOf(3), 3);
+}
+
 int main() {
     initTables();
     testTables();
@@ -919,6 +1042,7 @@ int main() {
     testPlayer();
     testBareRoyalsAdjudication();
     testTrainingValue();
+    testBareRoyalTableBasics();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

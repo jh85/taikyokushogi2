@@ -21,3 +21,6 @@ __pycache__/
 # Raw per-game data of the game-length experiment (17 MB per run).
 # Regenerate with engine/scripts/run_experiment.sh and engine/scripts/run_extras.sh; see README.md.
 engine/data/games_*.csv
+
+# The bare-royal endgame table (30 MB). Regenerate with engine/scripts/run_bare_royals.sh (a few seconds).
+engine/data/*.tkbr
