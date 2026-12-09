@@ -1,4 +1,4 @@
-# The AlphaZero agent's C++ side (docs/az_design_v0.2.md). It links the engine library.
+# The AlphaZero agent's C++ side (docs/az_design_v0.3.md). It links the engine library.
 #   cmake -S az -B az/build -DCMAKE_BUILD_TYPE=Release && cmake --build az/build -j && ctest --test-dir az/build -R az_
 # (ctest without -R also lists the engine's own tests, which are built and run from engine/build.)
 cmake_minimum_required(VERSION 3.16)
@@ -22,7 +22,8 @@ add_library(tkaz STATIC
   src/values.cpp
   src/players.cpp
   src/encode.cpp
-  src/samples.cpp)
+  src/samples.cpp
+  src/search.cpp)
 target_include_directories(tkaz PUBLIC src)
 target_link_libraries(tkaz PUBLIC taikyoku)
 
@@ -36,5 +37,9 @@ target_link_libraries(tk-az PRIVATE tkaz)
 add_executable(tkaz-tests tests/test_az.cpp)
 target_link_libraries(tkaz-tests PRIVATE tkaz)
 
+add_executable(tkaz-search-tests tests/test_search.cpp)
+target_link_libraries(tkaz-search-tests PRIVATE tkaz)
+
 enable_testing()
 add_test(NAME az_unit COMMAND tkaz-tests WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
+add_test(NAME az_search COMMAND tkaz-search-tests WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
