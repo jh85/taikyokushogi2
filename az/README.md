@@ -1,6 +1,6 @@
 # The AlphaZero agent
 
-Design: [`../docs/az_design_v0.2.md`](../docs/az_design_v0.2.md). This directory holds Phase 0
+Design: [`../docs/az_design_v0.3.md`](../docs/az_design_v0.3.md). This directory holds Phase 0
 of it: what can be measured before any self-play. There is no search and no self-play loop
 here yet. What Phase 0 found, with a recommendation: [REPORT.md](REPORT.md).
 
