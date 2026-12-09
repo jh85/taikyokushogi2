@@ -1,5 +1,6 @@
 // Tests of the game records, their replay and the worker, with stand-ins for the network.
 // Run from the repository root.
+#include "audit.h"
 #include "worker.h"
 
 #include <chrono>
@@ -11,6 +12,7 @@
 #include <limits>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace tkaz;
@@ -435,10 +437,25 @@ static void testOptions(const PieceValues& v) {
     CHECK(runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
     CHECK(sum[0].end == EpisodeEnd::Truncated && sum[0].plies == 4);
     w.endAtBareRoyals = true;
+    CHECK(!runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());      // it needs the table
+    static BareRoyalTable table;
+    if (!table.loaded()) table.generate(int(std::thread::hardware_concurrency()), nullptr);
+    w.bareRoyalTable = &table;
     CHECK(runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
-    CHECK(sum[0].end == EpisodeEnd::BareRoyals && sum[0].plies == 0 && sum[0].winner == -1);
+    CHECK(sum[0].end == EpisodeEnd::BareRoyals && sum[0].plies == 0 && sum[0].winner == -1);        // a draw by the table
     const GameData bare = readAll(g_dir + "/opt4", 1).at(0);
     CHECK(bare.plies.empty() && (bare.h.flags & kGameBareRoyalsEnd) && bare.finalSfen == bare.startSfen);
+    // the table's winner is the record's: the mover captures at once, or is captured
+    jobs[0].sfen = sfenOf(SENTE, {{"19b", "KI"}, {"19a", "ki"}});
+    CHECK(runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
+    CHECK(sum[0].end == EpisodeEnd::BareRoyals && sum[0].plies == 0 && sum[0].winner == 0);
+    jobs[0].sfen = sfenOf(GOTE, {{"19b", "KI"}, {"19a", "ki"}});
+    CHECK(runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
+    CHECK(sum[0].end == EpisodeEnd::BareRoyals && sum[0].winner == 1);
+    // two royals against one: the table does not cover it, and the episode goes on
+    jobs[0].sfen = sfenOf(SENTE, {{"19jj", "KI"}, {"20jj", "CP"}, {"19a", "ki"}});
+    CHECK(runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
+    CHECK(sum[0].end == EpisodeEnd::Truncated && sum[0].plies == 4);
     // the mover has no legal move: it has lost
     jobs[0].sfen = sfenOf(SENTE, {{"1a", "KI"}, {"2a", "GB"}, {"1b", "PA"}, {"2b", "PA"}, {"30jj", "ki"}, {"30ii", "go"}});
     CHECK(runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
@@ -452,6 +469,129 @@ static void testOptions(const PieceValues& v) {
     CHECK(!runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
     jobs[0].sfen.clear();
     CHECK(!runWorker(w, v, jobs, standInEvaluator("nothing"), sum).empty());
+}
+
+// ---------------------------------------------------------------- the scan of a record
+
+// A record of one position and one move of it, chosen by `pick`, cut after the move.
+template <class Pick>
+static GameData oneMove(const std::string& sfen, Pick pick) {
+    Position pos;
+    CHECK(loadSfen(sfen, pos).empty());
+    MoveList legal;
+    generateLegal(pos, legal);
+    int index = -1;
+    for (size_t i = 0; i < legal.size() && index < 0; ++i)
+        if (pick(pos, legal[i], legal.capsOf(legal[i]))) index = int(i);
+    CHECK(index >= 0);
+    GameStart st;
+    st.sfen = sfen;
+    st.horizon = 1;
+    st.agent[0].kind = st.agent[1].kind = AgentKind::NoMate;
+    GameRecorder rec;
+    rec.begin(st);
+    const Move m = legal[size_t(index)];
+    rec.addEngine(m, legal.capsOf(m), index, int(legal.size()));
+    Game game(pos);
+    game.play(m, legal.capsOf(m));
+    rec.end(EpisodeEnd::Truncated, -1, toSfen(game.pos, 2));
+    GameData g;
+    CHECK(parseGame(rec.bytes().data() + 4, rec.bytes().size() - 4, g).empty());
+    return g;
+}
+
+static void testScan(const PieceValues& v) {
+    Sq a10, a11, e10;
+    parseSquare("10a", a10);
+    parseSquare("11a", a11);
+    parseSquare("10e", e10);
+    auto takes = [](Sq target) {
+        return [target](const Position&, const Move& m, const Sq* caps) {
+            if (m.promote) return false;
+            for (int k = 0; k < m.ncap; ++k)
+                if (caps[k] == target) return true;
+            return false;
+        };
+    };
+    auto kingStep = [](const Position& pos, const Move& m, const Sq*) { return g_info[pos.board[m.from]].royal && m.ncap == 0 && pos.board[m.from] == pieceFromToken("KI"); };
+    ScanOptions royal;
+    royal.royalAudit = true;
+    std::vector<PlyScan> s;
+    // a free royal: the Rook takes the Crown prince and nothing can take the Rook
+    const std::string free = sfenOf(SENTE, {{"19jj", "KI"}, {"10e", "RO"}, {"19a", "ki"}, {"10a", "cp"}});
+    CHECK(scanGame(oneMove(free, takes(a10)), v, royal, s).empty());
+    CHECK(s.size() == 1 && s[0].audit == (kAuditRoyalCapturable | kAuditRoyalFree | kAuditTookFree));
+    CHECK(s[0].royalsTaken == 1 && s[0].captures == 1 && s[0].royals[0] == 1 && s[0].royals[1] == 2 && s[0].pieces[0] == 2);
+    CHECK(std::isnan(s[0].regret) && std::isnan(s[0].captureMargin));
+    // ... and is not taken
+    CHECK(scanGame(oneMove(free, kingStep), v, royal, s).empty());
+    CHECK(s[0].audit == (kAuditRoyalCapturable | kAuditRoyalFree) && s[0].royalsTaken == 0);
+    // not free: the King next to it takes the Rook back
+    const std::string guarded = sfenOf(SENTE, {{"19jj", "KI"}, {"10e", "RO"}, {"11a", "ki"}, {"10a", "cp"}});
+    CHECK(scanGame(oneMove(guarded, takes(a10)), v, royal, s).empty());
+    CHECK(s[0].audit == kAuditRoyalCapturable && s[0].royalsTaken == 1);
+    // a royal left where it can be taken, when stepping aside was possible; and when the mover left nothing
+    const std::string attacked = sfenOf(SENTE, {{"19jj", "KI"}, {"10jj", "CP"}, {"19a", "ki"}, {"10a", "ro"}});
+    CHECK(scanGame(oneMove(attacked, kingStep), v, royal, s).empty());
+    CHECK(s[0].audit == (kAuditLeftRoyal | kAuditCouldKeep));
+    auto princeAside = [](const Position& pos, const Move& m, const Sq*) {
+        return pos.board[m.from] == pieceFromToken("CP") && m.to % N != m.from % N && !m.promote;
+    };
+    CHECK(scanGame(oneMove(attacked, princeAside), v, royal, s).empty());
+    CHECK(s[0].audit == 0);
+    // the scan without the audit says nothing about royals
+    CHECK(scanGame(oneMove(free, takes(a10)), v, ScanOptions(), s).empty());
+    CHECK(s[0].audit == 0 && s[0].royalsTaken == 1);
+    // the capture audit: a Rook that nothing defends can be taken by a Rook
+    ScanOptions capture;
+    capture.captureEvery = 1;
+    const std::string hanging = sfenOf(SENTE, {{"19jj", "KI"}, {"10e", "RO"}, {"30a", "ki"}, {"10a", "ro"}});
+    // (the best move takes it and promotes; taking without promoting scores below promoting without taking)
+    auto takesAndPromotes = [a10](const Position&, const Move& m, const Sq* caps) { return m.promote && m.ncap == 1 && caps[0] == a10; };
+    CHECK(scanGame(oneMove(hanging, takesAndPromotes), v, capture, s).empty());
+    CHECK(s[0].audit == (kAuditScored | kAuditWinningCapture | kAuditTookWinning) && s[0].regret == 0 && s[0].captureMargin >= 1);
+    CHECK(scanGame(oneMove(hanging, takes(a10)), v, capture, s).empty());
+    CHECK(s[0].audit == (kAuditScored | kAuditWinningCapture) && s[0].regret > 1);
+    CHECK(scanGame(oneMove(hanging, kingStep), v, capture, s).empty());
+    CHECK(s[0].audit == (kAuditScored | kAuditWinningCapture) && s[0].regret >= 1);
+    // on whole games: the counters follow the moves, and the material is the table's
+    std::vector<Job> jobs(4);
+    for (uint32_t k = 0; k < 4; ++k) jobs[k].id = k;
+    WorkerOptions w;
+    w.agent[0].kind = AgentKind::Baseline;
+    w.agent[1].kind = AgentKind::NoMate;
+    w.threads = 4;
+    w.recordPrefix = g_dir + "/scan";
+    std::vector<GameSummary> sum;
+    CHECK(runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
+    ScanOptions all;
+    all.royalAudit = true;
+    all.captureEvery = 16;
+    for (const auto& [id, g] : readAll(g_dir + "/scan", 4)) {
+        CHECK(scanGame(g, v, all, s).empty());
+        CHECK(s.size() == sum[id].plies && !s.empty());
+        int lost[2] = {0, 0}, free = 0, took = 0, scored = 0;
+        for (size_t t = 0; t < s.size(); ++t) {
+            const int mover = int(t % 2);
+            lost[1 - mover] += s[t].royalsTaken;
+            if (t + 1 < s.size()) {
+                CHECK(s[t + 1].sinceIrreversible == (s[t].captures || s[t].promoted ? 0 : s[t].sinceIrreversible + 1));
+                CHECK(s[t + 1].royals[1 - mover] == s[t].royals[1 - mover] - s[t].royalsTaken || s[t].promoted);
+            }
+            free += (s[t].audit & kAuditRoyalFree) != 0;
+            took += (s[t].audit & kAuditTookFree) != 0;
+            scored += (s[t].audit & kAuditScored) != 0;
+            CHECK(!(s[t].audit & kAuditTookFree) || s[t].royalsTaken > 0);
+            CHECK(!(s[t].audit & kAuditRoyalFree) || (s[t].audit & kAuditRoyalCapturable));
+            // the baseline player (Sente here) plays one of its best moves, but for the mate checker's
+            if ((s[t].audit & kAuditScored) && mover == 0) CHECK(s[t].regret >= 0);
+            if ((s[t].audit & kAuditScored) && mover == 0 && !(s[t].audit & kAuditRoyalCapturable)) CHECK(s[t].regret < 1e-3f || t + 3 >= s.size());
+        }
+        CHECK(scored == int((s.size() + 15) / 16));
+        CHECK(std::fabs(s[0].material[0] - s[0].material[1]) < 0.01f && s[0].material[0] > 2000 && s[0].pieces[0] == 402 && s[0].royals[0] == 2);
+        CHECK(took <= free);
+        if (g.h.end == uint8_t(EpisodeEnd::RoyalsCaptured)) CHECK(lost[1 - g.h.winner] >= 2);
+    }
 }
 
 int main() {
@@ -482,6 +622,8 @@ int main() {
     lap("endings");
     testOptions(v);
     lap("options");
+    testScan(v);
+    lap("scan");
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     if (!g_failures) {
         const std::string cmd = "rm -rf '" + g_dir + "'";

@@ -1,4 +1,5 @@
 // The C interface of the encoder, for Python (ctypes): az/python/tkaz/lib.py.
+#include "audit.h"
 #include "players.h"
 #include "samples.h"
 #include "worker.h"
@@ -40,7 +41,7 @@ const char* tkaz_error() { return g_error.c_str(); }
 
 // Sizes: 0 tokens, 1 descriptor features, 2 planes, 3 global features, 4 bytes of a sample record,
 // 5 squares, 6 number of leap offsets; bytes of the parts of a game record: 7 header, 8 agent, 9 ply,
-// 10 detail header, 11 visited move.
+// 10 detail header, 11 visited move; 12 bytes of a PlyScan.
 int tkaz_info(int what) {
     switch (what) {
         case 0: return kTokens;
@@ -55,6 +56,7 @@ int tkaz_info(int what) {
         case 9: return int(sizeof(PlyRecord));
         case 10: return int(sizeof(DetailHeader));
         case 11: return int(sizeof(VisitRecord));
+        case 12: return int(sizeof(PlyScan));
         default: return -1;
     }
 }
@@ -239,6 +241,9 @@ struct SampleSink : ReplaySink {
     Sample* samples = nullptr;
     uint8_t* royal = nullptr;
     uint8_t* fate = nullptr;
+    Encoder enc{g_values};
+    Encoded sorted;
+    MoveList legal;
     void position(size_t index, const Position& pos, const Context& ctx, const ReplayLabels& l) override {
         Sample& s = samples[index];
         std::memset(&s, 0, sizeof(s));
@@ -261,7 +266,15 @@ struct SampleSink : ReplaySink {
         if (l.ply < game->plies.size()) {
             const PlyRecord& p = game->plies[l.ply];
             s.legal = p.legal;
-            if (p.sorted != 0xFFFF) s.played = int16_t(p.sorted);
+            if (p.sorted != 0xFFFF) {
+                s.played = int16_t(p.sorted);
+            } else if (!(p.flags & kPlyNoMove)) {
+                // an engine player's move: its place in the encoder's order
+                generateLegal(pos, legal);
+                enc.sortMoves(pos, legal, sorted);
+                for (size_t q = 0; q < sorted.order.size(); ++q)
+                    if (sorted.order[q] == p.engineIndex) s.played = int16_t(q);
+            }
         }
         if (royal) {
             royal[index * 4 + 0] = l.moverLosesRoyal[0];
@@ -301,6 +314,54 @@ int tkaz_replay(const uint8_t* record, long size, const uint32_t* plies, long n,
     sink.fate = fateOut;
     g_error = replayGame(g, std::vector<uint32_t>(plies, plies + n), opt, sink);
     return g_error.empty() ? 0 : 1;
+}
+
+// What a game record says about every ply (src/audit.h): one PlyScan per move, `cap` of them at most.
+// royalAudit: the royal audit; captureEvery: the capture audit on every k-th ply (0: never).
+// Returns the number of moves of the record (nothing is written if that is more than `cap`), or -1 with
+// tkaz_error() set. It may be called from several threads at once, but then the error text is not reliable.
+long tkaz_scan(const uint8_t* record, long size, int royalAudit, int captureEvery, void* out, long cap) {
+    GameData g;
+    std::string err = parseGame(record, size_t(size), g);
+    std::vector<PlyScan> scan;
+    if (err.empty()) {
+        ScanOptions opt;
+        opt.royalAudit = royalAudit != 0;
+        opt.captureEvery = captureEvery;
+        err = scanGame(g, g_values, opt, scan);
+    }
+    if (!err.empty()) {
+        g_error = err;
+        return -1;
+    }
+    if (long(scan.size()) <= cap && !scan.empty()) std::memcpy(out, scan.data(), scan.size() * sizeof(PlyScan));
+    return long(scan.size());
+}
+
+// The value of the bare-royal table for the positions of n sample records: 0 draw, +n the mover wins in
+// n plies, -n it loses; 32767 if the table does not cover the position. Returns 0, or 1 with tkaz_error()
+// set if the table cannot be loaded.
+int tkaz_bare_royals(const char* tablePath, const void* samples, long n, long stride, int16_t* out) {
+    static BareRoyalTable table;
+    static std::string loadedPath;
+    if (loadedPath != tablePath) {
+        std::string err;
+        if (!table.load(tablePath, &err)) {
+            g_error = err;
+            return 1;
+        }
+        loadedPath = tablePath;
+    }
+    Position pos;
+    Context ctx;
+    Sample s;
+    for (long i = 0; i < n; ++i) {
+        std::memcpy(&s, static_cast<const char*>(samples) + i * stride, sizeof(Sample));
+        sampleToPosition(s, pos, ctx);
+        int value = 0;
+        out[i] = table.probe(pos, value) ? int16_t(value) : int16_t(32767);
+    }
+    return 0;
 }
 
 // The line of a job file that starts an episode from the position of a sample record, with its ply

@@ -25,6 +25,7 @@ add_library(tkaz STATIC
   src/samples.cpp
   src/search.cpp
   src/records.cpp
+  src/audit.cpp
   src/worker.cpp
   src/netclient.cpp)
 target_include_directories(tkaz PUBLIC src)
