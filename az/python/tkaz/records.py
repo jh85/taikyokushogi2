@@ -48,6 +48,7 @@ def check_sizes(encoder):
 class Game:
     def __init__(self, raw):
         self.raw = raw                                  # the bytes of the record, for Encoder.replay
+        self.offset = None
         self.header = np.frombuffer(raw, HEADER, 1)[0]
         h = self.header
         at = HEADER.itemsize
@@ -87,11 +88,12 @@ class Game:
 
 
 def read_games(path):
-    """The games of a record file, one after the other."""
+    """The games of a record file, one after the other. game.offset is where its record starts in the file."""
     with open(path, "rb") as f:
         if f.read(8) != MAGIC:
             raise ValueError("%s is not a game record file" % path)
         while True:
+            offset = f.tell()
             head = f.read(4)
             if not head:
                 return
@@ -99,7 +101,23 @@ def read_games(path):
             raw = f.read(size)
             if len(head) != 4 or len(raw) != size:
                 raise ValueError("%s: a game record is cut short" % path)
-            yield Game(raw)
+            game = Game(raw)
+            game.offset = offset
+            yield game
+
+
+def read_game_at(path, offset):
+    """The game whose record starts at `offset` (Game.offset)."""
+    with open(path, "rb") as f:
+        f.seek(offset)
+        head = f.read(4)
+        size = int.from_bytes(head, "little")
+        raw = f.read(size)
+        if len(head) != 4 or len(raw) != size:
+            raise ValueError("%s: no game record at %d" % (path, offset))
+        game = Game(raw)
+        game.offset = offset
+        return game
 
 
 def improved_policy(logits, raw, visited, c_visit=50.0, c_scale=1.0):
@@ -133,7 +151,7 @@ def improved_policy(logits, raw, visited, c_visit=50.0, c_scale=1.0):
     return (pi / pi.sum()).astype(np.float32), mix.astype(np.float32)
 
 
-def value_targets(game, lam, source="mix", bare_royals=(0.0, 1.0, 0.0)):
+def value_targets(game, lam, source="mix", cut_average=0, bare_royals=None):
     """The value target of every position of an episode, as W/D/L for its mover: the lambda-return
     over the search's values, ending in the result of the game or, in a cut episode, in a value.
 
@@ -141,11 +159,13 @@ def value_targets(game, lam, source="mix", bare_royals=(0.0, 1.0, 0.0)):
     episode ends with,
         G[T - 1] = E,    G[t] = (1 - lam) * V[t + 1] + lam * G[t + 1]
     all turned to the mover of position t. lam = 1 gives E everywhere. A position without a search
-    value (an engine player's move) passes G on unchanged.
-    E: the winner; a draw if the game ended without one by the rules or by the move limit; for a
-    truncated episode the value of the search of its last position, or, without one, the value of the
-    last ply that has one; for an episode stopped at bare royals `bare_royals` (W/D/L for Sente; the
-    rule for this is open, R7).
+    value (an engine player's move) passes G on unchanged. A proven root (a forced win, or every move
+    loses) has its exact value as V.
+    E: the winner; a draw if the game ended without one by the rules or by the move limit. For a
+    truncated episode: the mean of the values of its last `cut_average` plies and of the search of its
+    last position, turned to one view (cut_average = 0: that search alone; without it, the plies alone).
+    For an episode stopped at bare royals (a training option, not a rule): the winner by the
+    bare-royal table, which the record keeps, or `bare_royals` (W/D/L for Sente) if that is given.
     Returns (targets [moves, 3], boot [moves]): boot[t] is the weight in G[t] of an E that is a value
     and not a result (0 for a finished game).
     """
@@ -158,22 +178,22 @@ def value_targets(game, lam, source="mix", bare_royals=(0.0, 1.0, 0.0)):
     mover_is_sente = (np.arange(len(plies)) % 2 == 0) == sente_first
     v_sente = np.where(mover_is_sente[:, None], v, v[:, ::-1])
     end, winner = int(h["end"]), int(h["winner"])
+    by_winner = np.array([1.0, 0.0, 0.0]) if winner == 0 else np.array([0.0, 0.0, 1.0]) if winner == 1 else np.array([0.0, 1.0, 0.0])
     boot_end = 0.0
     if end == END_TRUNCATED:
         with_value = np.nonzero(has)[0]
-        if len(plies) > moves:
-            e = v_sente[moves]
-        elif len(with_value):
-            e = v_sente[with_value[-1]]
-        else:
-            e = np.array([0.0, 1.0, 0.0])
+        final = len(plies) > moves
+        take = with_value[with_value < moves][-cut_average:] if cut_average > 0 else with_value[:0]
+        if final:
+            take = np.append(take, moves)
+        if len(take) == 0:
+            take = with_value[-1:]
+        e = v_sente[take].mean(0) if len(take) else np.array([0.0, 1.0, 0.0])
         boot_end = 1.0
-    elif end == END_BARE_ROYALS:
+    elif end == END_BARE_ROYALS and bare_royals is not None:
         e = np.asarray(bare_royals, np.float64)
-    elif winner >= 0:
-        e = np.array([1.0, 0.0, 0.0]) if winner == 0 else np.array([0.0, 0.0, 1.0])
     else:
-        e = np.array([0.0, 1.0, 0.0])
+        e = by_winner
     g = np.zeros((moves, 3))
     boot = np.zeros(moves)
     g[moves - 1], boot[moves - 1] = e, boot_end
