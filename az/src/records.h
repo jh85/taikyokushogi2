@@ -30,7 +30,8 @@ enum class EpisodeEnd : uint8_t {
     NoLegalMove = 5,
     MoveLimit = 6,       // the rule-level limit of the whole game: no winner
     Truncated = 7,       // the episode reached its horizon; the game was not over
-    BareRoyals = 8       // stopped with only royals left: a training option, not a rule
+    BareRoyals = 8       // stopped with one royal a side and nothing else, the winner by the bare-royal table:
+                         // a training option, not a rule
 };
 const char* episodeEndName(EpisodeEnd e);
 
@@ -70,7 +71,7 @@ struct GameHeader {
     uint8_t startKind;           // from the job: the trainer's code for the kind of start position
     uint8_t senteAgent;          // the agent that played Sente: 0 or 1
     uint8_t end;                 // EpisodeEnd
-    int8_t winner;               // 0 Sente, 1 Gote, -1 nobody
+    int8_t winner;               // 0 Sente, 1 Gote, -1 nobody. After a stop at bare royals: by the table
     uint32_t startPly;           // plies of the whole game before the start position
     uint32_t horizon;            // plies the episode may last; 0: no bound
     uint32_t moveLimit;          // the rule-level limit, in plies of the whole game

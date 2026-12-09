@@ -3,6 +3,7 @@
 #pragma once
 
 #include "records.h"
+#include "tablebase.h"
 
 #include <functional>
 #include <memory>
@@ -60,8 +61,10 @@ std::string readJobs(const std::string& path, std::vector<Job>& out);
 struct WorkerOptions {
     AgentSpec agent[2];
     int moveLimit = kDefaultMoveLimit;   // the rule-level limit, in plies of the whole game
-    // Training option, off by default, not a rule: stop an episode when only royals are left.
+    // Training option, off by default, not a rule: stop an episode when each side has exactly one royal
+    // and no other piece, with the exact value of the bare-royal table as its result. It needs the table.
     bool endAtBareRoyals = false;
+    const BareRoyalTable* bareRoyalTable = nullptr;
     // A truncated episode ends with a full search of its last position (not played), so that the
     // record has a value to bootstrap from.
     bool finalSearch = true;

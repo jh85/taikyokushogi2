@@ -286,7 +286,11 @@ private:
             const Status st = game.status(1);
             if (st.over) return finish(s, EpisodeEnd(int(st.reason)), st.winner);
             if (s.ctx.ply >= opt_.moveLimit) return finish(s, EpisodeEnd::MoveLimit, -1);
-            if (opt_.endAtBareRoyals && bareRoyals(game.pos)) return finish(s, EpisodeEnd::BareRoyals, -1);
+            if (opt_.endAtBareRoyals) {
+                int value = 0;       // for the side to move: 0 draw, +n it wins, -n it loses
+                if (opt_.bareRoyalTable->probe(game.pos, value))
+                    return finish(s, EpisodeEnd::BareRoyals, value > 0 ? int(stm) : value < 0 ? int(other(stm)) : -1);
+            }
             const int who = stm == SENTE ? s.job->senteAgent : 1 - s.job->senteAgent;
             const AgentSpec& a = opt_.agent[who];
             const bool last = s.job->horizon && s.plies >= s.job->horizon;
@@ -393,6 +397,7 @@ std::string runWorker(const WorkerOptions& opt, const PieceValues& values, const
     for (const AgentSpec& a : opt.agent)
         if (a.kind == AgentKind::Search && (a.params.m < 1 || a.params.n < 0 || a.fastM < 1 || a.fastN < 0 || a.params.m > 65535 ||
                                             a.params.n > 65535)) return "search settings out of range";
+    if (opt.endAtBareRoyals && !(opt.bareRoyalTable && opt.bareRoyalTable->loaded())) return "the stop at bare royals needs the bare-royal table";
     summaries.assign(jobs.size(), GameSummary());
     Shared sh(opt, values, jobs, summaries);
     const auto t0 = std::chrono::steady_clock::now();

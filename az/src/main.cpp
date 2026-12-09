@@ -533,6 +533,8 @@ int playMain(Args a) {
     long games = 0;
     bool alternate = false;
     std::string agentName[2] = {"net", "net"}, jobsPath, server, standIn, csv, valuesPath, opt;
+    std::string tablePath = "engine/data/bare_royals.tkbr";
+    BareRoyalTable table;
     while (a.next(opt)) {
         if (opt == "--jobs") jobsPath = a.value(opt);
         else if (opt == "--games") games = std::atol(a.value(opt));
@@ -569,6 +571,7 @@ int playMain(Args a) {
         }
         else if (opt == "--limit") w.moveLimit = std::atoi(a.value(opt));
         else if (opt == "--bare-royals-end") w.endAtBareRoyals = true;       // a training option, not a rule
+        else if (opt == "--bare-royals-table") tablePath = a.value(opt);
         else if (opt == "--no-final-search") w.finalSearch = false;
         else if (opt == "--fast-detail") w.recordFastDetail = true;
         else if (opt == "--threads") w.threads = std::atoi(a.value(opt));
@@ -585,6 +588,14 @@ int playMain(Args a) {
     if (!err.empty()) {
         std::fprintf(stderr, "%s\n", err.c_str());
         return 2;
+    }
+    if (w.endAtBareRoyals) {
+        std::string terr;
+        if (!table.load(tablePath, &terr)) {
+            std::fprintf(stderr, "play: the bare-royal table: %s (engine/scripts/run_bare_royals.sh writes it)\n", terr.c_str());
+            return 2;
+        }
+        w.bareRoyalTable = &table;
     }
     bool network = false;
     for (int k = 0; k < 2; ++k) {
@@ -690,7 +701,8 @@ int main(int argc, char** argv) {
                      "                  [--m 16] [--n 64] [--fast-m 4] [--fast-n 8] [--full-prob 1] [--gumbel 1] [--c-visit 50]\n"
                      "                  [--c-scale 1] [--root-test 1] [--root-wins 1] [--prior-boost 0] [--material-blend 0]\n"
                      "                  [--material-scale 0.1] [--root-temp 1] [--sample-improved 0] [--limit L]\n"
-                     "                  [--bare-royals-end] [--no-final-search] [--fast-detail] [--threads T] [--slots G] [--seed S]\n"
+                     "                  [--bare-royals-end [--bare-royals-table FILE]] [--no-final-search] [--fast-detail]\n"
+                     "                  [--threads T] [--slots G] [--seed S]\n"
                      "players: random, avoid, nomate, baseline\n"
                      "agents: net[:ID] (the network with the search), policy[:ID] (the network's policy alone), or a player\n");
         return 2;
