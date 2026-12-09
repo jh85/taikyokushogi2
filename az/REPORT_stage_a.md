@@ -209,7 +209,73 @@ the code that digests self-play.
 
 No E episode of the baseline ended at bare royals. Winning capture taken: 99.8 %.
 
-## 8. Next
+## 8. The two throwaway iterations
+
+Added after the exit test. Both ran the whole loop on the pre-trained network: plan, self-play
+next to the match of the policy alone, digest, rows, archive, scores, drift, training,
+tripwires. One error came out and is fixed (the report of T2 read the baseline's number from
+the wrong place). Their rows and networks are not used.
+
+| | 1 | 2 |
+| --- | --- | --- |
+| Plies | 119,808 | 286,951 |
+| Games in flight | 12 threads of 12 | 32 threads of 16 |
+| Plies per second | 111 | 181 |
+| Evaluations per second | 2,556 | 4,141 |
+| E episodes that end with a real result (baseline: 75.3 %) | 62.5 % | 62.5 % |
+| T4 (baseline: 78.7 %; fires below 39.4 %) | 67.4 % of 92 | 67.8 % of 199 |
+| Free royal taken (T2 fires below 95 %) | 94.0 % of 100 | 96.0 % of 250 |
+| Value loss on unseen rows, and the constant guess | 0.337, 0.826 | 0.322, 0.828 |
+| AUC up to 64 plies before the end, value and material | 0.998, 0.990 | 0.998, 0.995 |
+| Sampled root moves outside the prior's first 16 | 83.8 % | 82.2 % |
+| Improved policy outside the prior's first 16 | 65.1 % | 63.2 % |
+| Root test: moves removed | 0.18 % | 0.25 % |
+
+**Games in flight.** I had planned about 144 games in flight, because with 512 a full game of
+6,000 plies seemed to take hours. That was wrong: when the job list is empty the batches get
+small and the games still running get fast. 32 threads of 16 games give the planned 181 plies a
+second, and day 1 uses them.
+
+**T2** fired in the first iteration (94 of 100; the six misses are in two endgame episodes) and
+not in the second (240 of 250). These iterations were not armed. On day 1 it is.
+
+**Self-play plays much worse than the same network in a match.** This is the finding of these
+iterations, and no tripwire is defined on it.
+
+| | Search in a match | Policy alone in a match | Self-play, throwaway 1 | Self-play, throwaway 2 |
+| --- | --- | --- | --- | --- |
+| Left a royal to be taken when it could keep all, per 100,000 plies | 3.5 | 19 to 21 | 127 | 90 |
+| Winning capture taken | 97.1 % | 96.3 % | 70.0 % | 72.5 % |
+| Mean regret by the baseline's score, in Pawns | 0.19 | 0.21 to 0.27 | 1.68 | 1.44 |
+
+In a match the 16 candidates of a search are the 16 moves with the highest prior. In self-play
+they are drawn with Gumbel noise, and the prior is flat in most positions: in 77 % of the
+positions searched in full no move has a prior above 0.3, and the first 16 moves hold 5.6 % of
+the prior in the median. That is what the baseline's play looks like: in a quiet position
+hundreds of moves tie for its best score, and the target of stage A spreads evenly over them.
+So 13 of the 16 candidates are moves from far down the list. Each gets a few visits, and the
+final choice adds (50 + visits) times the value to the logit, so a candidate whose value came
+out 0.04 higher than that of the prior's first move is played. The value is not that exact
+after a few visits. On the plies searched in full of throwaway 1:
+
+- the move played is the prior's first move in 16 % of the positions and outside its first 16
+  in 66 %;
+- where the prior is sharp (a move above 0.9; 4 % of the positions), that move is played in
+  81 %, and the mean regret there is 8.5 Pawns;
+- of the winning captures 32 % are not played; the move played instead is at rank 241 of the
+  prior in the median, and the search valued it 0.10 above the position.
+
+By the one measure here that does not depend on the baseline's judgement, leaving a royal to be
+taken, self-play is four to six times worse than the policy alone. The plies searched in full
+(16 candidates, 64 simulations) are no better than the fast ones.
+
+I have not changed anything: the candidates, the noise and the weight of the value are the
+design's (v0.3). Day 1 will show whether training on these games sharpens the policy and brings
+the numbers down by itself; the report of every iteration has them. If it does not, the
+settings to look at are the noise (`--gumbel`), the weight of the value (`--c-visit`), and
+drawing the candidates from the prior's leading moves only.
+
+## 9. Next
 
 As instructed: two throwaway iterations of 100,000 plies, in which the number of games in
 flight is tuned, then day 1 of stage B: 12 iterations and the first strength checkpoint. The
