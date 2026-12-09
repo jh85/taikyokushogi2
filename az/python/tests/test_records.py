@@ -171,6 +171,25 @@ def main():
             check(samples["ply"][0] == 12 and samples["last_known"][0] == 1 and samples["ply"][1] == 12 + g.moves, "the context of the start")
             policy = g.plies[g.plies["kind"] != records.KIND_ENGINE]
             check(len(policy) >= 13 and np.all(policy["flags"] & records.PLY_FULL) and np.all(policy["sorted"] != records.NOT_KNOWN), "the policy's plies")
+        # From a record back to a job: positions of a game start new episodes, with their counters and last move.
+        source = games[0]
+        at = [7, 16, 24]
+        samples, _royal, _fate = enc.replay(source.raw, at)
+        with open(jobs, "w") as f:
+            for k, sample in enumerate(samples):
+                f.write(enc.job_line(sample, 50 + k, archive_id=900 + k, start_kind=2, sente_agent=k % 2, horizon=5) + "\n")
+        play("--jobs", jobs, "--stand-in", "hash", "--m", 4, "--n", 8, "--threads", 1, "--out", os.path.join(tmp, "again"))
+        again = sorted(records.read_games(os.path.join(tmp, "again-0.tkg")), key=lambda g: int(g.header["job"]))
+        check(len(again) == 3, "three episodes from positions of a record")
+        for k, g in enumerate(again):
+            h = g.header
+            check((h["job"], h["archive_id"], h["start_kind"], h["sente_agent"], h["horizon"]) == (50 + k, 900 + k, 2, k % 2, 5), "the job in the record")
+            first, _r, _f = enc.replay(g.raw, [0], verify=True)
+            for name in ("board", "stm", "ply", "since_irreversible", "last_known", "last_ncap", "last_from", "last_to"):
+                check(np.array_equal(first[name][0], samples[name][k]), "the episode starts from the position of the record: " + name)
+            n = int(samples["last_ncap"][k])
+            check(sorted(first["last_captured"][0][:n]) == sorted(samples["last_captured"][k][:n]), "the squares the last move emptied")
+            check(g.moves == 5 and h["end"] == records.END_TRUNCATED, "five plies")
         # damage is refused
         bad = bytearray(lim.raw)
         bad[records.HEADER.itemsize + 3] ^= 1

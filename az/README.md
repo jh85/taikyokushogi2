@@ -236,7 +236,9 @@ For the trainer, `Encoder.replay` gives positions of a record as sample records 
 (result, plies to the end, a royal captured within two horizons, the fate of the piece on every
 square), marking what a cut leaves open; `records.improved_policy` and `records.value_targets`
 build the policy target and the lambda-return. Which value, which lambda, which horizons are
-arguments: the training method decides them.
+arguments: the training method decides them. `Encoder.job_line` turns a position of a record,
+with its ply counters and last move, into a job, so that episodes can start from positions of
+earlier games.
 
 ## Tests
 

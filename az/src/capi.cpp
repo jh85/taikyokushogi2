@@ -303,6 +303,27 @@ int tkaz_replay(const uint8_t* record, long size, const uint32_t* plies, long n,
     return g_error.empty() ? 0 : 1;
 }
 
+// The line of a job file that starts an episode from the position of a sample record, with its ply
+// counters and last move (src/worker.h). Returns its length; if that is not less than `cap`, nothing is
+// written.
+long tkaz_sample_job(const void* sample, uint32_t id, uint32_t archiveId, int startKind, int senteAgent, uint32_t horizon, char* out,
+                     long cap) {
+    Sample s;
+    std::memcpy(&s, sample, sizeof(s));
+    Position pos;
+    Job job;
+    sampleToPosition(s, pos, job.ctx);
+    job.id = id;
+    job.archiveId = archiveId;
+    job.startKind = uint8_t(startKind);
+    job.senteAgent = uint8_t(senteAgent);
+    job.horizon = horizon;
+    job.sfen = toSfen(pos, job.ctx.ply + 1);
+    const std::string line = jobLine(job);
+    if (long(line.size()) < cap) std::memcpy(out, line.c_str(), line.size() + 1);
+    return long(line.size());
+}
+
 // The improved policy of a searched position, as the search computes it (Search::improvedPolicy).
 // logits: one per legal move; raw: the network's value (3); the moves the search looked at: sorted
 // index, visits, value (3 each), removed by the root test. pi gets `legal` numbers, mix 3.

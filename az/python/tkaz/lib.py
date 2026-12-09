@@ -61,6 +61,9 @@ class Encoder:
         self.c.tkaz_batch_pack.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_long]
         self.c.tkaz_replay.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_void_p, ctypes.c_long, ctypes.c_int, ctypes.c_int,
                                        ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+        self.c.tkaz_sample_job.restype = ctypes.c_long
+        self.c.tkaz_sample_job.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int, ctypes.c_int,
+                                           ctypes.c_uint32, ctypes.c_char_p, ctypes.c_long]
         self.c.tkaz_improved_policy.restype = None
         self.c.tkaz_improved_policy.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
                                                 ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long, ctypes.c_float, ctypes.c_float,
@@ -126,6 +129,17 @@ class Encoder:
                               p(samples), p(royal), p(fate)) != 0:
             raise ValueError(self.c.tkaz_error().decode())
         return samples, royal, fate
+
+    def job_line(self, sample, job_id, archive_id=0, start_kind=0, sente_agent=0, horizon=0):
+        """The line of a job file (`tk-az play --jobs`) that starts an episode from the position of one
+        sample record, with its ply counters and last move."""
+        sample = np.ascontiguousarray(sample).reshape(1)
+        buf = ctypes.create_string_buffer(8192)
+        size = self.c.tkaz_sample_job(sample.ctypes.data_as(ctypes.c_void_p), job_id, archive_id, start_kind, sente_agent, horizon,
+                                      buf, len(buf))
+        if size >= len(buf):
+            raise ValueError("the job line is too long")
+        return buf.value.decode()
 
     def improved_policy(self, logits, raw, visited, c_visit=50.0, c_scale=1.0):
         """The improved policy and v_mix by the search's own code; see tkaz.records.improved_policy."""
