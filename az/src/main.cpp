@@ -1,13 +1,16 @@
-// tk-az: tools of the AlphaZero agent that need no network.
+// tk-az: the command-line tools of the AlphaZero agent's C++ side.
 #include "players.h"
 #include "samples.h"
+#include "worker.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -440,6 +443,235 @@ int rootTestMain(Args a) {
     return 0;
 }
 
+// ---------------------------------------------------------------- play: self-play and matches
+
+// Start positions for matches: the position after `plies` plies of a game between engine players.
+int jobsMain(Args a) {
+    long count = 100;
+    int plies = 40, horizon = 0;
+    uint64_t seed = 1;
+    bool pairs = false;
+    std::string player = "random", out, valuesPath, opt;
+    while (a.next(opt)) {
+        if (opt == "--count") count = std::atol(a.value(opt));
+        else if (opt == "--plies") plies = std::atoi(a.value(opt));
+        else if (opt == "--horizon") horizon = std::atoi(a.value(opt));
+        else if (opt == "--seed") seed = std::strtoull(a.value(opt), nullptr, 10);
+        else if (opt == "--player") player = a.value(opt);
+        else if (opt == "--pairs") pairs = true;
+        else if (opt == "--out") out = a.value(opt);
+        else if (opt == "--values") valuesPath = a.value(opt);
+        else {
+            std::fprintf(stderr, "jobs: unknown option %s\n", opt.c_str());
+            return 2;
+        }
+    }
+    PieceValues values;
+    const std::string err = values.load(valuesPath.empty() ? defaultValues() : valuesPath);
+    if (!err.empty() || out.empty()) {
+        std::fprintf(stderr, "%s\n", err.empty() ? "jobs: --out FILE is needed" : err.c_str());
+        return 2;
+    }
+    std::unique_ptr<Player> p = makePlayer(player, &values);
+    if (!p) {
+        std::fprintf(stderr, "jobs: unknown player %s\n", player.c_str());
+        return 2;
+    }
+    std::FILE* f = std::fopen(out.c_str(), "w");
+    if (!f) {
+        std::fprintf(stderr, "cannot write %s\n", out.c_str());
+        return 1;
+    }
+    std::fprintf(f, "# %ld start positions after %d plies of %s against itself, seed %llu%s\n", count, plies, player.c_str(),
+                 static_cast<unsigned long long>(seed), pairs ? ", each with both colours" : "");
+    MoveList legal;
+    uint32_t id = 0;
+    long tries = 0;
+    for (long k = 0; k < count; ++tries) {
+        if (tries > 100 * count + 1000) {
+            std::fprintf(stderr, "jobs: the games end before ply %d\n", plies);
+            return 1;
+        }
+        Position start;
+        loadSfen(kStartSfen, start);
+        Game game(start);
+        Rng rng(gameSeed(seed, tries));
+        Job job;
+        bool over = false;
+        for (int ply = 0; ply < plies && !over; ++ply) {
+            generateLegal(game.pos, legal);
+            over = game.status(legal.size() ? 1 : 0).over;
+            if (over) break;
+            const int i = p->choose(game, legal, rng);
+            const Move m = legal[size_t(i)];
+            game.play(m, legal.capsOf(m));
+            advanceContext(job.ctx, m, legal.capsOf(m));
+        }
+        generateLegal(game.pos, legal);
+        if (over || game.status(legal.size() ? 1 : 0).over) continue;
+        job.archiveId = uint32_t(k);
+        job.horizon = uint32_t(horizon);
+        job.sfen = toSfen(game.pos, job.ctx.ply + 1);
+        for (int colour = 0; colour < (pairs ? 2 : 1); ++colour) {
+            job.id = id++;
+            job.senteAgent = uint8_t(colour);
+            std::fprintf(f, "%s\n", jobLine(job).c_str());
+        }
+        ++k;
+    }
+    std::fclose(f);
+    std::printf("%u jobs written to %s\n", id, out.c_str());
+    return 0;
+}
+
+int playMain(Args a) {
+    WorkerOptions w;
+    w.threads = int(std::thread::hardware_concurrency());
+    SearchParams sp;
+    int fastM = 4, fastN = 8, horizon = 0;
+    float fullProb = 1;
+    long games = 0;
+    bool alternate = false;
+    std::string agentName[2] = {"net", "net"}, jobsPath, server, standIn, csv, valuesPath, opt;
+    while (a.next(opt)) {
+        if (opt == "--jobs") jobsPath = a.value(opt);
+        else if (opt == "--games") games = std::atol(a.value(opt));
+        else if (opt == "--alternate") alternate = true;
+        else if (opt == "--horizon") horizon = std::atoi(a.value(opt));
+        else if (opt == "--out") w.recordPrefix = a.value(opt);
+        else if (opt == "--csv") csv = a.value(opt);
+        else if (opt == "--server") server = a.value(opt);
+        else if (opt == "--stand-in") standIn = a.value(opt);
+        else if (opt == "--a") agentName[0] = a.value(opt);
+        else if (opt == "--b") agentName[1] = a.value(opt);
+        else if (opt == "--m") sp.m = std::atoi(a.value(opt));
+        else if (opt == "--n") sp.n = std::atoi(a.value(opt));
+        else if (opt == "--fast-m") fastM = std::atoi(a.value(opt));
+        else if (opt == "--fast-n") fastN = std::atoi(a.value(opt));
+        else if (opt == "--full-prob") fullProb = float(std::atof(a.value(opt)));
+        else if (opt == "--gumbel") sp.gumbelScale = float(std::atof(a.value(opt)));
+        else if (opt == "--c-visit") sp.cVisit = float(std::atof(a.value(opt)));
+        else if (opt == "--c-scale") sp.cScale = float(std::atof(a.value(opt)));
+        else if (opt == "--root-test") sp.rootTest = std::atoi(a.value(opt)) != 0;
+        else if (opt == "--root-wins") sp.rootWins = std::atoi(a.value(opt)) != 0;
+        else if (opt == "--prior-boost") sp.priorBoost = float(std::atof(a.value(opt)));
+        else if (opt == "--material-blend") sp.materialBlend = float(std::atof(a.value(opt)));
+        else if (opt == "--material-scale") sp.materialScale = float(std::atof(a.value(opt)));
+        else if (opt == "--root-temp") sp.rootPriorTemp = float(std::atof(a.value(opt)));
+        else if (opt == "--sample-improved") sp.sampleFromImproved = std::atoi(a.value(opt)) != 0;
+        else if (opt == "--match") {
+            // The settings of a match: no noise, every move searched in full, no aids.
+            sp.gumbelScale = 0;
+            fullProb = 1;
+            sp.priorBoost = sp.materialBlend = 0;
+            sp.rootPriorTemp = 1;
+            sp.sampleFromImproved = false;
+        }
+        else if (opt == "--limit") w.moveLimit = std::atoi(a.value(opt));
+        else if (opt == "--bare-royals-end") w.endAtBareRoyals = true;       // a training option, not a rule
+        else if (opt == "--no-final-search") w.finalSearch = false;
+        else if (opt == "--fast-detail") w.recordFastDetail = true;
+        else if (opt == "--threads") w.threads = std::atoi(a.value(opt));
+        else if (opt == "--slots") w.slots = std::atoi(a.value(opt));
+        else if (opt == "--seed") w.seed = std::strtoull(a.value(opt), nullptr, 10);
+        else if (opt == "--values") valuesPath = a.value(opt);
+        else {
+            std::fprintf(stderr, "play: unknown option %s\n", opt.c_str());
+            return 2;
+        }
+    }
+    PieceValues values;
+    const std::string err = values.load(valuesPath.empty() ? defaultValues() : valuesPath);
+    if (!err.empty()) {
+        std::fprintf(stderr, "%s\n", err.c_str());
+        return 2;
+    }
+    bool network = false;
+    for (int k = 0; k < 2; ++k) {
+        AgentSpec& g = w.agent[k];
+        g.params = sp;
+        g.fastM = fastM;
+        g.fastN = fastN;
+        g.fullProb = fullProb;
+        if (!parseAgent(agentName[k], g)) {      // "policy" sets n = 0
+            std::fprintf(stderr, "play: unknown agent %s (net[:ID], policy[:ID], baseline, random, avoid, nomate)\n", agentName[k].c_str());
+            return 2;
+        }
+        network |= g.kind == AgentKind::Search;
+    }
+    if ((jobsPath.empty()) == (games <= 0) || (network && server.empty() == standIn.empty())) {
+        std::fprintf(stderr, "play: give --jobs FILE or --games N, and for a network agent --server HOST:PORT or --stand-in NAME\n");
+        return 2;
+    }
+    std::vector<Job> jobs;
+    if (!jobsPath.empty()) {
+        const std::string jerr = readJobs(jobsPath, jobs);
+        if (!jerr.empty()) {
+            std::fprintf(stderr, "%s\n", jerr.c_str());
+            return 2;
+        }
+    } else {
+        for (long k = 0; k < games; ++k) {
+            Job j;
+            j.id = uint32_t(k);
+            j.horizon = uint32_t(horizon);
+            j.senteAgent = uint8_t(alternate ? k & 1 : 0);
+            jobs.push_back(j);
+        }
+    }
+    std::vector<GameSummary> sum;
+    WorkerTotals t;
+    const EvaluatorFactory make = server.empty() ? standInEvaluator(standIn.empty() ? "uniform" : standIn) : socketEvaluator(server, values);
+    const std::string werr = runWorker(w, values, jobs, make, sum, &t);
+    if (!werr.empty()) {
+        std::fprintf(stderr, "play: %s\n", werr.c_str());
+        return 1;
+    }
+    if (!csv.empty()) {
+        std::FILE* f = std::fopen(csv.c_str(), "w");
+        if (!f) {
+            std::fprintf(stderr, "cannot write %s\n", csv.c_str());
+            return 1;
+        }
+        std::fprintf(f, "job,sente_agent,end,winner,plies,searches,full,win1,win3,all_lose,root_tested,root_fired,evaluations\n");
+        for (const GameSummary& g : sum)
+            std::fprintf(f, "%u,%d,%s,%d,%u,%u,%u,%u,%u,%u,%u,%u,%llu\n", g.job, int(g.senteAgent), episodeEndName(g.end), g.winner, g.plies,
+                         g.searches, g.full, g.byKind[1], g.byKind[2], g.byKind[3], g.rootTested, g.rootFired,
+                         static_cast<unsigned long long>(g.evaluations));
+        std::fclose(f);
+    }
+    // Results for agent a.
+    long ends[9] = {0}, wdl[2][3] = {{0, 0, 0}, {0, 0, 0}};      // by the colour of a: win, no winner, loss
+    for (const GameSummary& g : sum) {
+        ++ends[int(g.end)];
+        const int colour = g.senteAgent == 0 ? 0 : 1;                  // 0: a played Sente
+        const int aSide = colour == 0 ? 0 : 1;
+        ++wdl[colour][g.winner < 0 ? 1 : g.winner == aSide ? 0 : 2];
+    }
+    std::printf("%llu games, %llu plies, %.1f s: %.0f plies/s", static_cast<unsigned long long>(t.games),
+                static_cast<unsigned long long>(t.plies), t.seconds, double(t.plies) / std::max(t.seconds, 1e-9));
+    if (t.searches)
+        std::printf("; %llu searches, %llu evaluations (%.0f/s) in %llu frames (%.1f positions each)",
+                    static_cast<unsigned long long>(t.searches), static_cast<unsigned long long>(t.evaluations),
+                    double(t.evaluations) / std::max(t.seconds, 1e-9), static_cast<unsigned long long>(t.frames),
+                    double(t.evaluations) / double(std::max<uint64_t>(t.frames, 1)));
+    std::printf("\nends:");
+    for (int e = 0; e < 9; ++e)
+        if (ends[e]) std::printf(" %s %ld", episodeEndName(EpisodeEnd(e)), ends[e]);
+    std::printf("\n");
+    if (t.rootTested)
+        std::printf("root test: %llu moves tested, %llu removed (%.2f %%)\n", static_cast<unsigned long long>(t.rootTested),
+                    static_cast<unsigned long long>(t.rootFired), 100.0 * double(t.rootFired) / double(t.rootTested));
+    const long n = long(sum.size()), wins = wdl[0][0] + wdl[1][0], none = wdl[0][1] + wdl[1][1], losses = wdl[0][2] + wdl[1][2];
+    const double score = (double(wins) + 0.5 * double(none)) / double(std::max(n, 1L));
+    const double var = (double(wins) * (1 - score) * (1 - score) + double(none) * (0.5 - score) * (0.5 - score) +
+                        double(losses) * score * score) / double(std::max(n, 1L));
+    std::printf("%s against %s: %ld won, %ld without winner, %ld lost; score %.1f %% +- %.1f (95 %%)\n", agentName[0].c_str(),
+                agentName[1].c_str(), wins, none, losses, 100 * score, 196 * std::sqrt(var / double(std::max(n, 1L))));
+    std::printf("  as Sente: %ld / %ld / %ld, as Gote: %ld / %ld / %ld\n", wdl[0][0], wdl[0][1], wdl[0][2], wdl[1][0], wdl[1][1], wdl[1][2]);
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -452,7 +684,15 @@ int main(int argc, char** argv) {
                      "       tk-az samples --out FILE [--a NAME] [--b NAME] [--games N] [--first K] [--seed S] [--limit L]\n"
                      "                     [--rate R] [--tail T] [--tail-rate R] [--tactics] [--threads T] [--values FILE]\n"
                      "       tk-az roottest --samples FILE [--moves K] [--limit N] [--threads T] [--seed S] [--values FILE]\n"
-                     "players: random, avoid, nomate, baseline\n");
+                     "       tk-az jobs --out FILE [--count N] [--plies P] [--player NAME] [--pairs] [--horizon H] [--seed S]\n"
+                     "       tk-az play (--jobs FILE | --games N [--alternate] [--horizon H]) [--a AGENT] [--b AGENT]\n"
+                     "                  (--server HOST:PORT | --stand-in uniform|hash) [--out PREFIX] [--csv FILE] [--match]\n"
+                     "                  [--m 16] [--n 64] [--fast-m 4] [--fast-n 8] [--full-prob 1] [--gumbel 1] [--c-visit 50]\n"
+                     "                  [--c-scale 1] [--root-test 1] [--root-wins 1] [--prior-boost 0] [--material-blend 0]\n"
+                     "                  [--material-scale 0.1] [--root-temp 1] [--sample-improved 0] [--limit L]\n"
+                     "                  [--bare-royals-end] [--no-final-search] [--fast-detail] [--threads T] [--slots G] [--seed S]\n"
+                     "players: random, avoid, nomate, baseline\n"
+                     "agents: net[:ID] (the network with the search), policy[:ID] (the network's policy alone), or a player\n");
         return 2;
     }
     const std::string cmd = argv[1];
@@ -461,6 +701,8 @@ int main(int argc, char** argv) {
     if (cmd == "match") return matchMain(a);
     if (cmd == "samples") return samplesMain(a);
     if (cmd == "roottest") return rootTestMain(a);
+    if (cmd == "jobs") return jobsMain(a);
+    if (cmd == "play") return playMain(a);
     std::fprintf(stderr, "tk-az: unknown command %s\n", cmd.c_str());
     return 2;
 }

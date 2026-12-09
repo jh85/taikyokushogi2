@@ -1,0 +1,491 @@
+// Tests of the game records, their replay and the worker, with stand-ins for the network.
+// Run from the repository root.
+#include "worker.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <limits>
+#include <map>
+#include <string>
+#include <vector>
+
+using namespace tkaz;
+
+static int g_checks = 0, g_failures = 0;
+#define CHECK(cond)                                                                              \
+    do {                                                                                         \
+        ++g_checks;                                                                              \
+        if (!(cond) && ++g_failures <= 30) std::printf("FAILED %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+    } while (0)
+
+static std::string g_dir;
+
+static std::string sfenOf(Side stm, const std::vector<std::pair<const char*, const char*>>& pieces, int moveNumber = 1) {
+    Position pos;
+    for (const auto& [sq, tok] : pieces) {
+        Sq s;
+        const bool ok = parseSquare(sq, s);
+        const Piece p = pieceFromToken(tok);
+        if (!ok || !p || pos.board[s]) {
+            std::printf("bad placement %s %s\n", sq, tok);
+            std::exit(2);
+        }
+        pos.put(s, p);
+    }
+    pos.stm = stm;
+    pos.hash = pos.computeHash();
+    return toSfen(pos, moveNumber);
+}
+
+static std::map<uint32_t, GameData> readAll(const std::string& prefix, int threads) {
+    std::map<uint32_t, GameData> out;
+    for (int t = 0; t < threads; ++t) {
+        const std::string path = prefix + "-" + std::to_string(t) + ".tkg";
+        std::FILE* f = std::fopen(path.c_str(), "rb");
+        CHECK(f != nullptr);
+        if (!f) continue;
+        CHECK(readGameFileHeader(f).empty());
+        GameData g;
+        std::string error;
+        int r;
+        while ((r = readGame(f, g, error)) == 1) {
+            CHECK(!out.count(g.h.job));
+            out[g.h.job] = g;
+        }
+        CHECK(r == 0);
+        if (r < 0) std::printf("%s: %s\n", path.c_str(), error.c_str());
+        std::fclose(f);
+    }
+    return out;
+}
+
+static bool sameGame(const GameData& a, const GameData& b) {
+    return std::memcmp(&a.h, &b.h, sizeof(a.h)) == 0 && a.startSfen == b.startSfen && a.finalSfen == b.finalSfen &&
+           a.plies.size() == b.plies.size() && std::memcmp(a.plies.data(), b.plies.data(), a.plies.size() * sizeof(PlyRecord)) == 0 &&
+           a.pool == b.pool;
+}
+
+struct Collect : ReplaySink {
+    std::vector<Position> pos;
+    std::vector<Context> ctx;
+    std::vector<ReplayLabels> labels;
+    void position(size_t index, const Position& p, const Context& c, const ReplayLabels& l) override {
+        if (pos.size() <= index) {
+            pos.resize(index + 1);
+            ctx.resize(index + 1);
+            labels.resize(index + 1);
+        }
+        pos[index] = p;
+        ctx[index] = c;
+        labels[index] = l;
+    }
+};
+
+static std::vector<uint32_t> allPlies(const GameData& g) {
+    std::vector<uint32_t> p;
+    for (uint32_t t = 0; t < g.plies.size(); ++t) p.push_back(t);
+    return p;
+}
+
+static void testHalf() {
+    CHECK(toHalf(0.0f) == 0 && toHalf(1.0f) == 0x3C00 && toHalf(-2.0f) == 0xC000 && toHalf(0.5f) == 0x3800);
+    CHECK(toHalf(65504.0f) == 0x7BFF && toHalf(1e6f) == 0x7C00 && toHalf(-1e6f) == 0xFC00);
+    CHECK(toHalf(std::numeric_limits<float>::infinity()) == 0x7C00 && toHalf(-std::numeric_limits<float>::infinity()) == 0xFC00);
+    CHECK(toHalf(0.1f) == 0x2E66 && toHalf(1.0f / 3) == 0x3555);
+    CHECK(toHalf(5.9604645e-8f) == 0x0001 && toHalf(1e-9f) == 0 && toHalf(6.1035156e-5f) == 0x0400);
+    CHECK(std::isnan(fromHalf(toHalf(std::nanf("")))));
+    // every half comes back as itself
+    int bad = 0;
+    for (uint32_t h = 0; h < 65536; ++h) {
+        const float x = fromHalf(uint16_t(h));
+        if (std::isnan(x)) continue;
+        bad += toHalf(x) != h;
+    }
+    CHECK(bad == 0);
+    // rounding to nearest: the error is at most half a step
+    Rng rng(3);
+    for (int k = 0; k < 20000; ++k) {
+        const float x = (float(rng.below(2000001)) - 1000000.0f) / 37000.0f;
+        const uint16_t h = toHalf(x);
+        const float back = fromHalf(h), up = fromHalf(uint16_t(h + 1)), down = fromHalf(uint16_t(h - 1));
+        CHECK(std::fabs(back - x) <= std::fabs(up - x) + 1e-12f && std::fabs(back - x) <= std::fabs(down - x) + 1e-12f);
+    }
+}
+
+static void testJobs() {
+    Job a;
+    a.id = 7;
+    a.archiveId = 99;
+    a.startKind = 2;
+    a.senteAgent = 1;
+    a.horizon = 256;
+    a.ctx.ply = 1234;
+    a.ctx.sinceIrreversible = 17;
+    a.ctx.lastKnown = true;
+    parseSquare("19jj", a.ctx.lastFrom);
+    parseSquare("3b", a.ctx.lastTo);
+    Sq sq;
+    parseSquare("3b", sq);
+    a.ctx.lastCaptured.push_back(sq);
+    parseSquare("4c", sq);
+    a.ctx.lastCaptured.push_back(sq);
+    a.sfen = sfenOf(GOTE, {{"19jj", "KI"}, {"19a", "ki"}, {"19e", "RO"}}, 1235);
+    Job b;
+    b.id = 8;
+    const std::string path = g_dir + "/jobs.txt";
+    {
+        std::ofstream out(path);
+        out << "# a comment\n" << jobLine(a) << "\n\n" << jobLine(b) << "\n";
+    }
+    std::vector<Job> back;
+    CHECK(readJobs(path, back).empty() && back.size() == 2);
+    if (back.size() != 2) return;
+    CHECK(jobLine(back[0]) == jobLine(a) && jobLine(back[1]) == jobLine(b));
+    CHECK(back[0].ctx.lastCaptured.size() == 2 && back[0].ctx.lastCaptured[1] == sq && back[0].sfen == a.sfen && back[1].sfen.empty());
+    {
+        std::ofstream out(path);
+        out << "1 2 3 0 5 6 7 - not an sfen\n";
+    }
+    back.clear();
+    CHECK(!readJobs(path, back).empty());
+}
+
+// The same jobs give the same games however the threads and slots are arranged, and every game
+// replays, with all checks, to its final position.
+static void testDeterminism(const PieceValues& v) {
+    std::vector<Job> jobs;
+    for (uint32_t k = 0; k < 10; ++k) {
+        Job j;
+        j.id = 100 + k;
+        j.horizon = 12 + k;
+        j.senteAgent = uint8_t(k & 1);
+        jobs.push_back(j);
+    }
+    WorkerOptions w;
+    for (AgentSpec& a : w.agent) {
+        a.params.n = 16;
+        a.params.m = 8;
+        a.fullProb = 0.5f;
+    }
+    w.agent[1].network = 3;
+    w.seed = 11;
+    std::vector<GameSummary> s1, s2, s3;
+    WorkerTotals t1, t2;
+    w.threads = 1;
+    w.slots = 1;
+    w.recordPrefix = g_dir + "/det1";
+    CHECK(runWorker(w, v, jobs, standInEvaluator("hash"), s1, &t1).empty());
+    w.threads = 3;
+    w.slots = 4;
+    w.recordPrefix = g_dir + "/det2";
+    CHECK(runWorker(w, v, jobs, standInEvaluator("hash"), s2, &t2).empty());
+    const auto g1 = readAll(g_dir + "/det1", 1), g2 = readAll(g_dir + "/det2", 3);
+    CHECK(g1.size() == 10 && g2.size() == 10);
+    CHECK(t1.games == 10 && t1.plies == t2.plies && t1.evaluations == t2.evaluations && t1.frames > t2.frames);
+    long fullPlies = 0, fastPlies = 0;
+    for (const auto& [id, g] : g1) {
+        const auto it = g2.find(id);
+        CHECK(it != g2.end() && sameGame(g, it->second));
+        CHECK(g.h.end == uint8_t(EpisodeEnd::Truncated) && g.h.horizon == 12 + (id - 100) && g.plies.size() == g.h.horizon + 1);
+        CHECK(g.h.agent[1].network == 3 && g.h.agent[0].n == 16 && g.h.senteAgent == ((id - 100) & 1) && g.h.seed == 11);
+        CHECK((g.plies.back().flags & kPlyNoMove) && (g.plies.back().flags & kPlyFull));
+        Collect sink;
+        ReplayOptions ro;
+        ro.verify = true;
+        const std::string err = replayGame(g, allPlies(g), ro, sink);
+        CHECK(err.empty());
+        if (!err.empty()) std::printf("replay: %s\n", err.c_str());
+        CHECK(sink.pos.size() == g.plies.size());
+        std::vector<float> logits, pi;
+        std::vector<RootMove> moves;
+        for (size_t t = 0; t < sink.pos.size(); ++t) {
+            const PlyRecord& p = g.plies[t];
+            CHECK(sink.ctx[t].ply == int(t) && sink.labels[t].pliesToEnd == g.h.horizon - t && sink.labels[t].result == 0);
+            CHECK(sink.ctx[t].lastKnown == (t > 0));
+            CHECK(p.kind == uint8_t(RootKind::Searched));
+            ((p.flags & kPlyFull) ? fullPlies : fastPlies) += 1;
+            CHECK(bool(p.flags & kPlyDetail) == bool(p.flags & kPlyFull));
+            if (!g.detail(t, logits, moves)) continue;
+            // What the trainer does: the improved policy and the value of the position from the record.
+            int visits = 0;
+            for (const RootMove& m : moves) visits += m.visits;
+            CHECK(logits.size() == p.legal && moves.size() == 8 && visits == 16);
+            Wdl mix;
+            const Wdl raw{fromHalf(p.raw[0]), fromHalf(p.raw[1]), fromHalf(p.raw[2])};
+            Search::improvedPolicy(logits, raw, moves, 50, 1, pi, &mix);
+            CHECK(std::fabs(mix.w - fromHalf(p.mix[0])) < 2e-3f && std::fabs(mix.l - fromHalf(p.mix[2])) < 2e-3f);
+            double sum = 0;
+            for (float x : pi) sum += x;
+            CHECK(std::fabs(sum - 1) < 1e-4);
+            if (!(p.flags & kPlyNoMove)) CHECK(pi[p.sorted] > 0);
+        }
+    }
+    CHECK(fullPlies > 40 && fastPlies > 40);
+    // another seed: other games
+    w.seed = 12;
+    w.recordPrefix = g_dir + "/det3";
+    CHECK(runWorker(w, v, jobs, standInEvaluator("hash"), s3).empty());
+    const auto g3 = readAll(g_dir + "/det3", 3);
+    int same = 0;
+    for (const auto& [id, g] : g1) same += g3.count(id) && g.finalSfen == g3.at(id).finalSfen;
+    CHECK(same < 3);
+}
+
+// Games that end by the rules, and the labels of their positions.
+static void testEndings(const PieceValues& v) {
+    std::vector<Job> jobs;
+    Job j;
+    // 0: Sente takes the last royal at once.
+    j.id = 0;
+    j.sfen = sfenOf(SENTE, {{"19jj", "KI"}, {"19a", "ki"}, {"19e", "RO"}, {"5e", "pa"}});
+    jobs.push_back(j);
+    // 1 to 6: two royals each and a rook each; the search (it knows nothing but the exact part)
+    // against the uniform random player, which leaves its royals to be taken.
+    for (uint32_t k = 1; k <= 6; ++k) {
+        j.id = k;
+        j.senteAgent = uint8_t(k & 1);
+        j.sfen = sfenOf(k & 1 ? GOTE : SENTE, {{"19jj", "KI"}, {"18jj", "CP"}, {"19a", "ki"}, {"30a", "cp"}, {"30e", "RO"}, {"7ff", "ro"}});
+        jobs.push_back(j);
+    }
+    // 7: the limit of the whole game is two plies away.
+    j.id = 7;
+    j.senteAgent = 0;
+    j.sfen.clear();
+    j.ctx.ply = 9998;
+    jobs.push_back(j);
+    WorkerOptions w;
+    w.threads = 2;
+    w.slots = 3;
+    w.agent[0].params.n = 16;
+    CHECK(parseAgent("nomate", w.agent[1]));
+    w.recordPrefix = g_dir + "/end";
+    std::vector<GameSummary> sum;
+    CHECK(runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
+    const auto games = readAll(g_dir + "/end", 2);
+    CHECK(games.size() == 8);
+    if (games.size() != 8) return;
+    {
+        const GameData& g = games.at(0);
+        CHECK(g.plies.size() == 1 && g.h.end == uint8_t(EpisodeEnd::RoyalsCaptured) && g.h.winner == 0);
+        CHECK(g.plies[0].kind == uint8_t(RootKind::Win1) && fromHalf(g.plies[0].raw[0]) == 1 && g.plies[0].ncap == 1);
+        CHECK(sum[0].end == EpisodeEnd::RoyalsCaptured && sum[0].winner == 0 && sum[0].plies == 1 && sum[0].byKind[1] == 1);
+        Collect sink;
+        ReplayOptions ro;
+        ro.verify = true;
+        CHECK(replayGame(g, {0, 1}, ro, sink).empty() && sink.labels.size() == 2);
+        const ReplayLabels& l = sink.labels[0];
+        CHECK(l.result == 1 && l.pliesToEnd == 1 && l.end == uint8_t(EpisodeEnd::RoyalsCaptured));
+        CHECK(l.oppLosesRoyal[0] == 1 && l.oppLosesRoyal[1] == 1 && l.moverLosesRoyal[0] == 0 && l.moverLosesRoyal[1] == 0);
+        Sq king, rook, own, pawn, empty;
+        parseSquare("19a", king);
+        parseSquare("19e", rook);
+        parseSquare("19jj", own);
+        parseSquare("5e", pawn);
+        parseSquare("1a", empty);
+        CHECK(l.fate[king] == 2 && l.fate[rook] == 1 && l.fate[own] == 1 && l.fate[pawn] == 1 && l.fate[empty] == 0);
+        // the last position: Gote to move has lost; the rook stands where the king was
+        CHECK(sink.labels[1].result == -1 && sink.labels[1].pliesToEnd == 0 && sink.labels[1].fate[king] == 1 && sink.labels[1].fate[rook] == 0);
+        CHECK(sink.pos[1].royals[GOTE] == 0 && sink.ctx[1].lastKnown && sink.ctx[1].lastFrom == rook && sink.ctx[1].lastTo == king &&
+              sink.ctx[1].lastCaptured.size() == 1 && sink.ctx[1].sinceIrreversible == 0);
+    }
+    int decided = 0;
+    for (uint32_t k = 1; k <= 6; ++k) {
+        const GameData& g = games.at(k);
+        Collect sink;
+        ReplayOptions ro;
+        ro.verify = true;
+        std::vector<uint32_t> plies = allPlies(g);
+        plies.push_back(uint32_t(g.plies.size()));
+        const std::string err = replayGame(g, plies, ro, sink);
+        CHECK(err.empty());
+        if (!err.empty()) {
+            std::printf("replay of game %u: %s\n", k, err.c_str());
+            continue;
+        }
+        CHECK(g.h.end >= 1 && g.h.end <= 6 && sum[k].plies == g.plies.size());
+        if (std::getenv("TKAZ_SHOW")) std::printf("game %u: %s after %zu plies, winner %d\n", k, episodeEndName(EpisodeEnd(g.h.end)), g.plies.size(), int(g.h.winner));
+        if (g.h.end == uint8_t(EpisodeEnd::RoyalsCaptured)) {
+            ++decided;
+            CHECK(g.h.winner == (g.h.senteAgent == 0 ? 0 : 1));       // the search won
+            CHECK(g.h.winner >= 0 && sink.pos.back().royals[1 - g.h.winner] == 0 && sink.pos.back().royals[g.h.winner] > 0);
+            // every position: the result is the winner's, seen by the mover; royal labels agree with the board
+            for (size_t t = 0; t + 1 < sink.pos.size(); ++t) {
+                const Side mover = sink.pos[t].stm;
+                CHECK(sink.labels[t].result == (int(mover) == g.h.winner ? 1 : -1));
+                const size_t to = std::min(t + 16, sink.pos.size() - 1);
+                CHECK((sink.labels[t].moverLosesRoyal[0] == 1) == (sink.pos[to].royals[mover] < sink.pos[t].royals[mover]));
+                CHECK((sink.labels[t].oppLosesRoyal[0] == 1) == (sink.pos[to].royals[other(mover)] < sink.pos[t].royals[other(mover)]));
+                CHECK(sink.labels[t].moverLosesRoyal[0] != 2 && sink.labels[t].oppLosesRoyal[1] != 2);
+                // fate against the boards: pieces now, less those captured in the next 16 plies
+                int alive = 0, taken = 0;
+                for (int s = 0; s < NSQ; ++s) {
+                    alive += sink.labels[t].fate[s] == 1;
+                    taken += sink.labels[t].fate[s] == 2;
+                    CHECK((sink.labels[t].fate[s] != 0) == (sink.pos[t].board[s] != 0) && sink.labels[t].fate[s] != 3);
+                }
+                CHECK(alive == sink.pos[to].pieces[0] + sink.pos[to].pieces[1] && alive + taken == sink.pos[t].pieces[0] + sink.pos[t].pieces[1]);
+            }
+        }
+    }
+    std::printf("endings: %d of 6 games decided by royals\n", decided);
+    CHECK(decided == 6);
+    {
+        const GameData& g = games.at(7);
+        CHECK(g.h.end == uint8_t(EpisodeEnd::MoveLimit) && g.h.winner == -1 && g.plies.size() == 2 && g.h.startPly == 9998);
+        Collect sink;
+        CHECK(replayGame(g, {0}, ReplayOptions(), sink).empty());
+        // the limit is a result of the game: nothing is left open
+        CHECK(sink.labels[0].moverLosesRoyal[0] == 0 && sink.labels[0].fate[0] != 3 && sink.ctx[0].ply == 9998);
+    }
+}
+
+// The options: truncation with and without the last search, what a cut leaves open, engine players,
+// the policy alone, the stop at bare royals.
+static void testOptions(const PieceValues& v) {
+    std::vector<Job> jobs(1);
+    jobs[0].horizon = 6;
+    WorkerOptions w;
+    w.agent[0].params.n = 8;
+    w.agent[0].params.m = 4;
+    w.agent[1] = w.agent[0];
+    std::vector<GameSummary> sum;
+    w.recordPrefix = g_dir + "/opt1";
+    CHECK(runWorker(w, v, jobs, standInEvaluator("hash"), sum).empty());
+    w.finalSearch = false;
+    w.recordPrefix = g_dir + "/opt2";
+    CHECK(runWorker(w, v, jobs, standInEvaluator("hash"), sum).empty());
+    const GameData a = readAll(g_dir + "/opt1", 1).at(0), b = readAll(g_dir + "/opt2", 1).at(0);
+    CHECK(a.plies.size() == 7 && b.plies.size() == 6 && a.finalSfen == b.finalSfen && (a.h.flags & kGameFinalSearch) && !(b.h.flags & kGameFinalSearch));
+    CHECK(std::memcmp(a.plies.data(), b.plies.data(), 6 * sizeof(PlyRecord)) == 0);
+    {
+        Collect sink;
+        CHECK(replayGame(a, {0, 6}, ReplayOptions(), sink).empty());
+        // nothing was captured in six plies and the episode was cut: not known
+        CHECK(sink.labels[0].moverLosesRoyal[0] == 2 && sink.labels[0].oppLosesRoyal[1] == 2 && sink.labels[0].result == 0);
+        int open = 0, taken = 0;
+        for (int s = 0; s < NSQ; ++s) {
+            open += sink.labels[0].fate[s] == 3;
+            taken += sink.labels[0].fate[s] == 2;
+        }
+        CHECK(open == sink.pos[1].pieces[0] + sink.pos[1].pieces[1] && open + taken == sink.pos[0].pieces[0] + sink.pos[0].pieces[1]);
+        ReplayOptions ro;
+        ro.fateHorizon = 6;
+        ro.royalHorizon[0] = 6;
+        Collect known;
+        CHECK(replayGame(a, {0}, ro, known).empty());
+        CHECK(known.labels[0].moverLosesRoyal[0] == 0 && known.labels[0].moverLosesRoyal[1] == 2 && known.labels[0].fate[0] != 3);
+        std::vector<uint32_t> beyond = {8};
+        CHECK(!replayGame(a, beyond, ReplayOptions(), sink).empty());
+    }
+    // a damaged record is refused
+    {
+        GameData bad = a;
+        bad.finalSfen = b.startSfen;
+        Collect sink;
+        CHECK(!replayGame(bad, {0}, ReplayOptions(), sink).empty());
+        bad = a;
+        bad.plies[2].engineIndex ^= 1;
+        ReplayOptions ro;
+        ro.verify = true;
+        CHECK(!replayGame(bad, {0}, ro, sink).empty());
+        bad = a;
+        bad.plies[2].legal += 1;
+        CHECK(!replayGame(bad, {0}, ro, sink).empty());
+    }
+    // the baseline player against the policy alone, both colours
+    jobs.assign(2, Job());
+    jobs[1].id = 1;
+    jobs[1].senteAgent = 1;
+    jobs[0].horizon = jobs[1].horizon = 9;
+    w = WorkerOptions();
+    CHECK(parseAgent("baseline", w.agent[0]) && parseAgent("policy:2", w.agent[1]) && !parseAgent("net:x", w.agent[1]) && !parseAgent("queen", w.agent[1]));
+    w.agent[1].params.gumbelScale = 0;
+    w.recordPrefix = g_dir + "/opt3";
+    CHECK(runWorker(w, v, jobs, standInEvaluator("hash"), sum).empty());
+    const auto games = readAll(g_dir + "/opt3", 1);
+    CHECK(games.size() == 2);
+    for (const auto& [id, g] : games) {
+        CHECK(g.h.agent[0].kind == uint8_t(AgentKind::Baseline) && g.h.agent[1].n == 0 && g.h.agent[1].network == 2);
+        // job 0: the policy plays Gote and is to move after nine plies, so the last position is searched
+        const bool policyLast = id == 0;
+        CHECK(g.plies.size() == (policyLast ? 10u : 9u));
+        for (size_t t = 0; t < 9; ++t) {
+            const bool engine = (t % 2 == 0) == (id == 0);
+            CHECK((g.plies[t].kind == kPlyEngine) == engine);
+            if (!engine) CHECK(g.plies[t].kind == uint8_t(RootKind::Searched) && g.plies[t].sorted != 0xFFFF);
+        }
+        Collect sink;
+        ReplayOptions ro;
+        ro.verify = true;
+        CHECK(replayGame(g, {0}, ro, sink).empty());
+    }
+    // the policy alone without noise plays the move with the highest logit; one evaluation per move
+    CHECK(sum[0].evaluations == sum[0].searches && sum[1].evaluations == sum[1].searches);
+    // only royals left: the option stops the episode, and it is off by default
+    jobs.assign(1, Job());
+    jobs[0].sfen = sfenOf(SENTE, {{"19jj", "KI"}, {"19a", "ki"}});
+    jobs[0].horizon = 4;
+    w = WorkerOptions();
+    w.agent[0].params.n = w.agent[1].params.n = 8;
+    w.recordPrefix = g_dir + "/opt4";
+    CHECK(runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
+    CHECK(sum[0].end == EpisodeEnd::Truncated && sum[0].plies == 4);
+    w.endAtBareRoyals = true;
+    CHECK(runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
+    CHECK(sum[0].end == EpisodeEnd::BareRoyals && sum[0].plies == 0 && sum[0].winner == -1);
+    const GameData bare = readAll(g_dir + "/opt4", 1).at(0);
+    CHECK(bare.plies.empty() && (bare.h.flags & kGameBareRoyalsEnd) && bare.finalSfen == bare.startSfen);
+    // the mover has no legal move: it has lost
+    jobs[0].sfen = sfenOf(SENTE, {{"1a", "KI"}, {"2a", "GB"}, {"1b", "PA"}, {"2b", "PA"}, {"30jj", "ki"}, {"30ii", "go"}});
+    CHECK(runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
+    CHECK(sum[0].end == EpisodeEnd::NoLegalMove && sum[0].winner == 1 && sum[0].plies == 0);
+    CHECK(parseAgent("random", w.agent[0]) && parseAgent("random", w.agent[1]));
+    CHECK(runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
+    CHECK(sum[0].end == EpisodeEnd::NoLegalMove && sum[0].winner == 1 && sum[0].plies == 0);
+    w.agent[0] = w.agent[1] = AgentSpec();
+    // a job the engine refuses, a stand-in that does not exist
+    jobs[0].sfen = "nonsense";
+    CHECK(!runWorker(w, v, jobs, standInEvaluator("uniform"), sum).empty());
+    jobs[0].sfen.clear();
+    CHECK(!runWorker(w, v, jobs, standInEvaluator("nothing"), sum).empty());
+}
+
+int main() {
+    initTables();
+    PieceValues v;
+    const std::string err = v.load("az/data/piece_values.tsv");
+    if (!err.empty()) {
+        std::printf("%s (run the tests from the repository root)\n", err.c_str());
+        return 2;
+    }
+    const char* base = std::getenv("TMPDIR");
+    std::string dir = std::string(base && *base ? base : "/tmp") + "/tkaz-worker-XXXXXX";
+    if (!mkdtemp(dir.data())) {
+        std::printf("cannot make a directory for the test files\n");
+        return 2;
+    }
+    g_dir = dir;
+    const auto t0 = std::chrono::steady_clock::now();
+    auto lap = [&](const char* name) {
+        if (std::getenv("TKAZ_SHOW")) std::printf("%s: %.1f s\n", name, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+    };
+    testHalf();
+    testJobs();
+    lap("jobs");
+    testDeterminism(v);
+    lap("determinism");
+    testEndings(v);
+    lap("endings");
+    testOptions(v);
+    lap("options");
+    std::printf("%d checks, %d failures\n", g_checks, g_failures);
+    if (!g_failures) {
+        const std::string cmd = "rm -rf '" + g_dir + "'";
+        if (std::system(cmd.c_str()) != 0) std::printf("could not remove %s\n", g_dir.c_str());
+    }
+    return g_failures ? 1 : 0;
+}

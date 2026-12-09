@@ -23,7 +23,10 @@ add_library(tkaz STATIC
   src/players.cpp
   src/encode.cpp
   src/samples.cpp
-  src/search.cpp)
+  src/search.cpp
+  src/records.cpp
+  src/worker.cpp
+  src/netclient.cpp)
 target_include_directories(tkaz PUBLIC src)
 target_link_libraries(tkaz PUBLIC taikyoku)
 
@@ -40,6 +43,10 @@ target_link_libraries(tkaz-tests PRIVATE tkaz)
 add_executable(tkaz-search-tests tests/test_search.cpp)
 target_link_libraries(tkaz-search-tests PRIVATE tkaz)
 
+add_executable(tkaz-worker-tests tests/test_worker.cpp)
+target_link_libraries(tkaz-worker-tests PRIVATE tkaz)
+
 enable_testing()
 add_test(NAME az_unit COMMAND tkaz-tests WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
 add_test(NAME az_search COMMAND tkaz-search-tests WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
+add_test(NAME az_worker COMMAND tkaz-worker-tests WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
