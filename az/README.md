@@ -198,7 +198,9 @@ Agents (`--a`, `--b`): `net[:ID]` the network with the search, `policy[:ID]` its
 or an engine player (`baseline`, `random`, `avoid`, `nomate`). The search settings are options
 (`--m`, `--n`, `--fast-m`, `--fast-n`, `--full-prob`, `--gumbel`, `--root-test`, the aids), as
 are the rule-level move limit and `--bare-royals-end`, which stops an episode when only royals
-are left: a training option, off by default, not a rule. `--stand-in hash` or `uniform` runs
+are left and the bare-royal table of the engine (`--bare-royals-table`) knows the position; the
+record then names the winner the table gives. It is a training option, off by default, not a
+rule. `--stand-in hash` or `uniform` runs
 without a server, for tests and for timing the worker alone.
 
 A match is the same command with `--match` (no noise, every move searched in full, no aids) on
@@ -240,6 +242,59 @@ arguments: the training method decides them. `Encoder.job_line` turns a position
 with its ply counters and last move, into a job, so that episodes can start from positions of
 earlier games.
 
+## Training
+
+The method is [`docs/az_training_v0.2.md`](../docs/az_training_v0.2.md). Everything of a run is
+kept under one directory (`az/data/run*/`, not in the repository); `RUN/config.json` holds the
+settings of the loop and `RUN/log.txt` what happened.
+
+```sh
+export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0                 # one GPU only
+az/scripts/make_baseline_games.sh RUN/baseline/games                        # stage A: 200,000 games of the baseline, in 20 parts
+az/scripts/stage_a_curve.sh RUN                                             # rows of every part; the runs of the learning curve
+.venv/bin/python az/python/pretrain.py train --run RUN                      # the pre-training, as long as the held-out loss falls
+.venv/bin/python az/python/loop.py baseline --run RUN                       # statistics of the games; the first archive
+.venv/bin/python az/python/loop.py reference --run RUN                      # the baseline's own numbers for the tripwires
+.venv/bin/python az/python/loop.py exit --run RUN                           # the exit test: four matches
+.venv/bin/python az/python/loop.py iterate --run RUN --first 1 --last 12    # stage B: self-play, report, training, tripwires
+.venv/bin/python az/python/loop.py checkpoint --run RUN --iteration 12      # 200 games against the baseline
+```
+
+**Rows** (`python/tkaz/rows.py`). A row is a position with its targets, cut out of a game
+record. Of a baseline game: 32 positions, the baseline's best moves as the policy target, the
+result of the game as the value target on half of them. Of a self-play episode: every ply
+searched in full, with the improved policy, the lambda-return over the search's values (the
+value a cut episode ends with is the mean over its last 16 plies), a second return with a short
+horizon, the royal labels and the fate of every piece. A block of rows is a directory of arrays
+that are read through memory maps.
+
+**The trainer** (`python/tkaz/train.py`). The losses with their weights, the window of blocks
+with a weight for each, a loader that encodes batches on threads, the optimiser, and the scores
+of a network on rows: against the targets, and against the real results of decided games next
+to a predictor that knows material only (every royal at its ordinary value; with the baseline's
+higher value for a last royal the side that lost a royal would look ahead).
+
+**The digest and the archive** (`python/tkaz/episodes.py`, `python/tkaz/archive.py`). After
+self-play every record is scanned once (`tkaz_scan`): material, pieces, royals and the plies
+since the last capture or promotion at every ply, and two audits. The royal audit asks whether
+the mover could take a royal for free (afterwards the opponent can take neither the capturing
+piece nor a royal) and whether it did, and whether it left a royal to be taken when it could
+have kept all. The capture audit scores the moves as the baseline does and asks whether a
+capture that wins a Pawn's worth or more over the best quiet move was played. Every eighth
+position is a candidate for the archive of start positions, with its phase (middle game, or
+endgame once a royal has fallen), the plies since the first royal fell, and its chain: the
+source game it descends from. Episodes start from archive entries drawn chain first, endgame
+starts by classes of plies since the royal fell with fixed shares; the depth of a chain is
+limited, and entries leave after 16 iterations.
+
+**The loop** (`python/loop.py`, with `python/tkaz/selfplay.py` and `python/tkaz/report.py`). An
+iteration plans its episodes (full games, openings, middle-game and endgame starts), plays them
+while the policy alone plays 200 games against the baseline on the same server, digests the
+records, builds the rows, scores the network on them before it has trained on them, measures
+the drift of stored values by the age of the rows, trains, and writes `report.json` with the
+eight tripwires of the method. `iterate` stops with exit code 3 when one fires. Every step
+leaves a file, so an interrupted command can be given again.
+
 ## Tests
 
 ```sh
@@ -249,9 +304,10 @@ ctest --test-dir az/build -R az_                     # players and encoder, the 
 .venv/bin/python az/python/tests/test_wire.py        # a request frame packed and unpacked
 .venv/bin/python az/python/tests/test_records.py     # records read, replayed, targets rebuilt; a match
 .venv/bin/python az/python/tests/test_server.py      # server and worker together, with fresh weights
+.venv/bin/python az/python/tests/test_train.py       # rows, losses, digest, archive, tripwires
 ```
 
-They run on the CPU.
+They run on the CPU, except `test_server.py`, which uses the GPU when there is one.
 
 ## Source
 
@@ -264,13 +320,19 @@ They run on the CPU.
 | `src/search.h`, `src/search.cpp` | the Gumbel search with its exact knowledge |
 | `src/records.h`, `src/records.cpp` | game records: writing, reading, replay with labels |
 | `src/worker.h`, `src/worker.cpp`, `src/netclient.cpp` | jobs, the worker that steps many games together, its connection to the server |
-| `src/capi.cpp` | the C interface for Python (`libtkaz_c.so`): encoder, replay of records, improved policy |
+| `src/audit.h`, `src/audit.cpp` | the scan of a record's plies, with the royal audit and the capture audit |
+| `src/capi.cpp` | the C interface for Python (`libtkaz_c.so`): encoder, replay and scan of records, improved policy, the bare-royal table |
 | `src/main.cpp` | `tk-az`: `mobility`, `match`, `samples`, `roottest`, `jobs`, `play` |
 | `python/tkaz/lib.py` | the encoder and the sample files in Python |
 | `python/tkaz/model.py`, `python/tkaz/data.py`, `python/tkaz/gpu.py` | the network, batches and targets from sample files, the one-GPU guard |
 | `python/tkaz/wire.py` | the frames between a worker and the server |
 | `python/tkaz/server.py`, `python/serve.py` | the server that holds the networks |
 | `python/tkaz/records.py` | game records in Python, the policy and value targets |
+| `python/tkaz/rows.py` | training rows of baseline games and of self-play episodes, in blocks |
+| `python/tkaz/train.py`, `python/pretrain.py` | losses, window, loader, optimiser, scores; the pre-training of stage A and its learning curve |
+| `python/tkaz/episodes.py`, `python/tkaz/archive.py` | the digest of an iteration's records; the archive of start positions |
+| `python/tkaz/selfplay.py`, `python/tkaz/report.py`, `python/loop.py` | server and matches from Python, the plan of an iteration; its report and the tripwires; the loop of stage B |
+| `scripts/make_baseline_games.sh`, `scripts/stage_a_curve.sh` | the baseline games of stage A; their rows and the learning curve |
 | `python/train_probe.py`, `scripts/run_probes.sh`, `scripts/summarize_probes.py` | the probe runs and their table |
 | `python/bench_speed.py`, `python/bench_server.py` | the speed measurements |
 | `python/tkaz/reference_encoder.py` | the slow second encoder, for the tests |
