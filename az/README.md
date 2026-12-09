@@ -1,8 +1,12 @@
 # The AlphaZero agent
 
 Design: [`../docs/az_design_v0.3.md`](../docs/az_design_v0.3.md). This directory holds Phase 0
-of it: what can be measured before any self-play. There is no search and no self-play loop
-here yet. What Phase 0 found, with a recommendation: [REPORT.md](REPORT.md).
+of it (what can be measured before any self-play; what it found is in [REPORT.md](REPORT.md))
+and the parts of the system that do not depend on the training method: the search, the worker,
+the server, the game records and what the trainer reads from them, and matches. There is no
+trainer and no training loop here yet: the method is under review
+([`../docs/az_training_v0.1.md`](../docs/az_training_v0.1.md),
+[`../docs/az_training_review.md`](../docs/az_training_review.md)).
 
 ## Build
 
@@ -154,12 +158,95 @@ every position of a sample file and asks whether the opponent then has a win in 
 az/build/tk-az roottest --samples az/data/samples/baseline_test.bin      # one row of az/data/root_test.tsv
 ```
 
-## Python tests
+## The search
+
+`src/search.h`: the Gumbel search of the design (6). At the root it samples m moves by Gumbel
+noise and prior and halves them over n simulations (16 and 64: 16 moves once, 8 twice, 4 four
+times, 2 eight times); below the root the choice is the deterministic one of the method. Values
+are win, draw and loss for the side to move. What it knows exactly, without the network:
+
+- the endings of the rules, with the fourth occurrence counted over the game and the path;
+- a win when the mover can capture all royals; at the root also a win in 3, claimed only if no
+  fourth occurrence can cut it short (the engine's finder does not look at repetition);
+- the royal-safety pass: a move that leaves all of the mover's royals capturable gets no prior.
+  Two exceptions: a move that completes a fourth occurrence is judged by that rule, and if every
+  move loses the position is a loss in 2;
+- the root test: a sampled move after which the opponent has a win in 3 is a proven loss and is
+  not searched.
+
+A search is a state machine that lists the positions it needs the network for, so that many
+games can be stepped together. `n = 0` plays the policy alone. The aids of the training
+proposal (a share of the prior for moves the engine can name, a blend of material into the
+value, a temperature on the root prior, the move drawn from the improved policy) are parameters,
+off by default, and a game record says which were on.
+
+## Self-play and matches
+
+`tk-az play` plays episodes. A worker thread steps several games together and sends what their
+searches need to the server in one frame. An episode is a job: a start position with its ply
+counters and last move, a horizon, and which agent plays Sente; a job file has one per line
+(`src/worker.h`). Without a job file the games start from the initial position.
 
 ```sh
+export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0                 # one GPU only
+.venv/bin/python az/python/serve.py --port 47611 --net 0=NET.pt &            # or --random 0=S:R:1, fresh weights
+az/build/tk-az play --games 512 --horizon 256 --full-prob 0.25 --server 127.0.0.1:47611 --out DIR/games
+.venv/bin/python az/python/serve.py --stop 127.0.0.1:47611
+```
+
+Agents (`--a`, `--b`): `net[:ID]` the network with the search, `policy[:ID]` its policy alone,
+or an engine player (`baseline`, `random`, `avoid`, `nomate`). The search settings are options
+(`--m`, `--n`, `--fast-m`, `--fast-n`, `--full-prob`, `--gumbel`, `--root-test`, the aids), as
+are the rule-level move limit and `--bare-royals-end`, which stops an episode when only royals
+are left: a training option, off by default, not a rule. `--stand-in hash` or `uniform` runs
+without a server, for tests and for timing the worker alone.
+
+A match is the same command with `--match` (no noise, every move searched in full, no aids) on
+start positions that both sides get with both colours:
+
+```sh
+az/build/tk-az jobs --out openings.txt --count 200 --plies 40 --pairs      # positions after 40 plies of random play
+az/build/tk-az play --jobs openings.txt --match --a net:1 --b net:0 --server 127.0.0.1:47611 --csv match.csv
+az/build/tk-az play --jobs openings.txt --match --a net:0 --b baseline --server 127.0.0.1:47611 --csv match.csv
+```
+
+It prints wins, games without a winner and losses of agent a, by colour, and the score with its
+95 % interval; the CSV has one row per game.
+
+### The server
+
+`python/serve.py` holds the networks. A worker first says hello: the version of the frames, the
+sizes of the encoder and a checksum of the piece values must agree, or it is refused. Networks
+have ids; commands on a connection load a checkpoint as a network, drop one, ask for statistics
+or stop the server (`python/tkaz/wire.py`). A checkpoint is the file the training scripts write
+and is unpickled, so the server listens on the loopback address by default. Measured together
+with the worker: [`data/speed.md`](data/speed.md), section 6.
+
+### Game records
+
+A record (`src/records.h`, read in Python by `python/tkaz/records.py`) keeps the job, the
+settings of both agents, how the episode ended (the endings of the rules, the move limit, or
+that it was cut at its horizon or stopped at bare royals, which are not results), every move,
+and for every searched ply three values: the network's, the search's for the move played, and
+the search's for the position. Plies searched in full also keep the logits of all legal moves
+and the moves the search looked at, from which the trainer rebuilds the improved policy. A cut
+episode ends with a search of its last position, so that there is a value to go on from.
+
+For the trainer, `Encoder.replay` gives positions of a record as sample records with labels
+(result, plies to the end, a royal captured within two horizons, the fate of the piece on every
+square), marking what a cut leaves open; `records.improved_policy` and `records.value_targets`
+build the policy target and the lambda-return. Which value, which lambda, which horizons are
+arguments: the training method decides them.
+
+## Tests
+
+```sh
+ctest --test-dir az/build -R az_                     # players and encoder, the search, records and worker
 .venv/bin/python az/python/tests/test_encoder.py     # the two encoders compared
 .venv/bin/python az/python/tests/test_model.py       # the move scorer against a per-move loop
 .venv/bin/python az/python/tests/test_wire.py        # a request frame packed and unpacked
+.venv/bin/python az/python/tests/test_records.py     # records read, replayed, targets rebuilt; a match
+.venv/bin/python az/python/tests/test_server.py      # server and worker together, with fresh weights
 ```
 
 They run on the CPU.
@@ -172,15 +259,21 @@ They run on the CPU.
 | `src/players.h`, `src/players.cpp` | the baseline player, the random players behind one interface, one game between two players |
 | `src/encode.h`, `src/encode.cpp` | the encoder |
 | `src/samples.h`, `src/samples.cpp` | sample records and their generation from games |
-| `src/capi.cpp` | the C interface of the encoder (`libtkaz_c.so`) |
-| `src/main.cpp` | `tk-az`: `mobility`, `match`, `samples`, `roottest` |
+| `src/search.h`, `src/search.cpp` | the Gumbel search with its exact knowledge |
+| `src/records.h`, `src/records.cpp` | game records: writing, reading, replay with labels |
+| `src/worker.h`, `src/worker.cpp`, `src/netclient.cpp` | jobs, the worker that steps many games together, its connection to the server |
+| `src/capi.cpp` | the C interface for Python (`libtkaz_c.so`): encoder, replay of records, improved policy |
+| `src/main.cpp` | `tk-az`: `mobility`, `match`, `samples`, `roottest`, `jobs`, `play` |
 | `python/tkaz/lib.py` | the encoder and the sample files in Python |
 | `python/tkaz/model.py`, `python/tkaz/data.py`, `python/tkaz/gpu.py` | the network, batches and targets from sample files, the one-GPU guard |
-| `python/tkaz/wire.py` | the request and reply frames between a worker and the GPU server |
+| `python/tkaz/wire.py` | the frames between a worker and the server |
+| `python/tkaz/server.py`, `python/serve.py` | the server that holds the networks |
+| `python/tkaz/records.py` | game records in Python, the policy and value targets |
 | `python/train_probe.py`, `scripts/run_probes.sh`, `scripts/summarize_probes.py` | the probe runs and their table |
 | `python/bench_speed.py`, `python/bench_server.py` | the speed measurements |
 | `python/tkaz/reference_encoder.py` | the slow second encoder, for the tests |
-| `python/tests/test_encoder.py`, `test_model.py`, `test_wire.py` | the Python tests |
+| `python/tests/` | the Python tests |
+| `tests/test_az.cpp`, `test_search.cpp`, `test_worker.cpp` | the C++ tests |
 | `scripts/make_best_sets.py` | the baseline player's best moves on the positions of its sample files |
 | `scripts/refit_values.py` | piece values refitted on baseline games |
 | `tests/test_az.cpp` | unit tests |

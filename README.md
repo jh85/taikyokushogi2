@@ -11,10 +11,11 @@ of piece. This repository holds
   random player, an experiment that measures game length, and an exact endgame table for
   the positions with only one royal left on each side.
 
-It is groundwork for an AlphaZero-style agent. There is no search and no network here yet.
-The design of that agent is in `docs/az_design_v0.3.md`; its Phase 0 (measurements before any
-self-play) is done and reported in `az/REPORT.md`. The training method is under discussion
-(`docs/az_training_v0.1.md`).
+It is groundwork for an AlphaZero-style agent, which is being built in `az/`. Its design is
+in `docs/az_design_v0.3.md`; Phase 0 (measurements before any self-play) is done and reported
+in `az/REPORT.md`; the search, the self-play worker, the server and the game records exist and
+are tested. Nothing has been trained: the training method is under discussion
+(`docs/az_training_v0.1.md`, reviewed in `docs/az_training_review.md`).
 
 [jh85/taikyokushogi](https://github.com/jh85/taikyokushogi) (also published as a Rust crate)
 is an earlier, unrelated implementation based on English Wikipedia. This repository follows a
@@ -53,7 +54,7 @@ different specification, the one in `taikyoku_spec_en.md`.
 | `engine/REPORT.md` | report of the engine and of the game-length experiment |
 | `engine/data/` | results of the experiment: `summary.md`, `summary_nomate.md`, `summary_adjudicated.md`, the move records of a few games in `records/`; and the statistics of the bare-royal endgame table, `bare_royals.md` and `bare_royals_games.md` |
 | `docs/` | the design of the AlphaZero agent (`az_design_v0.3.md`, the master), its earlier versions (`az_design_v0.1.md`, `az_design_v0.2.md`) and the review of the first (`az_design_review.md`); the proposal for the training method (`az_training_v0.1.md`) |
-| `az/` | Phase 0 of the agent: the baseline player, the encoder, the network, the probe runs and speed measurements; see [`az/README.md`](az/README.md) |
+| `az/` | the agent: Phase 0 (the baseline player, the encoder, the network, the probe runs and speed measurements) and the system for self-play (the search, the worker, the server, game records, matches); see [`az/README.md`](az/README.md) |
 | `az/REPORT.md` | report of Phase 0 |
 | `az/measure/` | measurement programs behind the review, with their results: legal moves per position, cost per position, GPU speed of the proposed layers; see [`az/measure/README.md`](az/measure/README.md) |
 
