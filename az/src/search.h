@@ -26,11 +26,13 @@ struct Wdl {
     static Wdl loss() { return Wdl{0, 0, 1}; }
 };
 
-enum class RootTest : uint8_t { Off = 0, Full = 1, All = 2 };
-
 struct SearchParams {
     int m = 16;                  // root moves sampled
-    int n = 64;                  // simulations
+    // Simulations. 0: no tree; the move is the first of the root sample (the policy alone: its best
+    // move without noise, a draw from it with noise).
+    int n = 64;
+    // A win in 1 and a win in 3 at the root are played at once. Off only to measure a network alone.
+    bool rootWins = true;
     // The Gumbel method's weight of a value against a prior logit: sigma(q) = (cVisit + most visits
     // of a move) * cScale * q, with q in [0, 1] (0 a loss, 1 a win).
     float cVisit = 50, cScale = 1;
@@ -38,7 +40,7 @@ struct SearchParams {
     // every time (matches).
     float gumbelScale = 1;
     // The root test of the sampled moves: a move after which the opponent has a win in 3 is a proven
-    // loss. Whether it runs depends on RootTest and on the kind of the search (the worker decides).
+    // loss, is not searched and gets no share of the improved policy.
     bool rootTest = true;
 
     // ---- Aids for self-play (design 6.4). None of them is a part of the method, all are off by
@@ -68,7 +70,8 @@ enum class RootKind : uint8_t {
     Searched = 0,        // priors from the network, moves chosen by the search
     Win1 = 1,            // the mover captures all royals: played at once
     Win3 = 2,            // the mover has a win in 3: its first move is played at once
-    AllLose = 3          // every move leaves all of the mover's royals capturable: a loss in 2
+    AllLose = 3,         // every move leaves all of the mover's royals capturable: a loss in 2
+    NoMove = 4           // the mover has no legal move and has lost (spec 6); move is -1
 };
 
 struct SearchResult {
@@ -98,7 +101,7 @@ public:
     Search(const PieceValues& values, Encoder& encoder) : v_(values), encoder_(encoder) {}
 
     // Starts the search of the present position of `game`. `ctx` is the context of that position
-    // (ctx.occurrences is recomputed from the game). The game must not be over and must not change
+    // (ctx.occurrences is recomputed from the game). The game must not be over by royals or repetition and must not change
     // until the search is done. `rng` is used during the search and must outlive it.
     void start(Game& game, const Context& ctx, const SearchParams& params, Rng& rng);
     bool done() const { return done_; }

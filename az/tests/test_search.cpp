@@ -193,6 +193,53 @@ static void testExactRoots(const PieceValues& v) {
     }
 }
 
+// The policy alone, the switch for the wins at the root, and a position without a legal move.
+static void testModes(const PieceValues& v) {
+    Encoder enc(v);
+    Search s(v, enc);
+    Position start;
+    loadSfen(kStartSfen, start);
+    Game game(start);
+    SearchParams p;
+    p.n = 0;
+    p.gumbelScale = 0;
+    const Net net = [&](const Encoded& e, float value[3], std::vector<float>& logits) {
+        value[0] = 1;
+        value[1] = value[2] = 0;
+        logits.assign(e.moves(), 0.0f);
+        logits[37] = 3;
+    };
+    std::vector<int> batches;
+    Rng rng(1);
+    const SearchResult r = run(s, game, Context(), p, rng, net, &batches);
+    CHECK(batches == std::vector<int>{1} && r.kind == RootKind::Searched && r.evaluations == 1 && r.nodes == 1);
+    CHECK(r.move == 37 && r.moves.size() == 1 && r.moves[0].visits == 0 && r.played.w == r.raw.w && r.mix.w == r.raw.w);
+    // with noise it is a draw from the policy: the move with twenty times the prior of any other comes often, not always
+    p.gumbelScale = 1;
+    int hits = 0;
+    for (int k = 0; k < 400; ++k) hits += run(s, game, Context(), p, rng, net).move == 37;
+    const double share = std::exp(3.0) / (std::exp(3.0) + 281);
+    CHECK(std::fabs(hits / 400.0 - share) < 0.06);
+    // a win in 1 is not played at once if the switch is off
+    const Position win = build(SENTE, {{"19jj", "KI"}, {"19a", "ki"}, {"19e", "RO"}});
+    Game wg(win);
+    SearchParams q;
+    Rng rng2(1);
+    s.start(wg, Context(), q, rng2);
+    CHECK(s.done() && s.result().kind == RootKind::Win1);
+    q.rootWins = false;
+    const SearchResult off = run(s, wg, Context(), q, rng2, uniformNet);
+    CHECK(off.kind == RootKind::Searched && off.evaluations > 1);
+    // no legal move: the king in the corner behind its own pieces, which cannot move either
+    const Position stuck = build(SENTE, {{"1a", "KI"}, {"2a", "GB"}, {"1b", "PA"}, {"2b", "PA"}, {"30jj", "ki"}});
+    Game sg(stuck);
+    MoveList legal;
+    generateLegal(sg.pos, legal);
+    CHECK(legal.size() == 0 && sg.status().over && sg.status().winner == GOTE);
+    s.start(sg, Context(), SearchParams(), rng2);
+    CHECK(s.done() && s.result().kind == RootKind::NoMove && s.result().move == -1 && s.result().raw.l == 1);
+}
+
 // With a value that counts royals and every move in the sample, the search takes one of two royals,
 // for either side. A wrong sign anywhere in the backup would make it avoid the capture.
 static void testTakesRoyal(const PieceValues& v) {
@@ -487,6 +534,7 @@ int main() {
     testSchedule();
     testImprovedPolicy();
     testShape(v);
+    testModes(v);
     testExactRoots(v);
     testTakesRoyal(v);
     testSafety(v);

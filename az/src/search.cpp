@@ -415,7 +415,7 @@ void Search::sampleRoot() {
     std::stable_sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
     cands_.clear();
     removed_.clear();
-    const size_t want = size_t(std::max(1, params_.m));
+    const size_t want = params_.n <= 0 ? 1 : size_t(std::max(1, params_.m));
     const int maxTests = 2 * int(want);
     for (const auto& [key, i] : order) {
         if (cands_.size() == want) break;
@@ -617,13 +617,22 @@ void Search::start(Game& game, const Context& ctx, const SearchParams& params, R
     root.ctx.occurrences = std::clamp(game.seen(root.pos).count, 1, 3);
     encoder_.encode(root.pos, root.ctx, root.enc, &root.legal);
     result_.legalMoves = int(root.enc.moves());
-    assert(result_.legalMoves > 0);
+    if (result_.legalMoves == 0) {
+        result_.kind = RootKind::NoMove;
+        result_.move = result_.engineMove = -1;
+        result_.raw = result_.played = result_.mix = Wdl::loss();
+        result_.nodes = 1;
+        done_ = true;
+        return;
+    }
     // Exact knowledge at the root: a win in 1, then a win in 3 that no fourth occurrence can cut short.
-    int w = findWinIn1(root.pos, root.legal);
-    if (w >= 0) return finishExact(RootKind::Win1, w, Wdl::win());
-    for (int from = 0; (w = findWinIn3(root.pos, root.legal, from)) >= 0; from = w + 1)
-        if (winIn3Exact(root.pos, root.legal, w, true)) break;
-    if (w >= 0) return finishExact(RootKind::Win3, w, Wdl::win());
+    if (params.rootWins) {
+        int w = findWinIn1(root.pos, root.legal);
+        if (w >= 0) return finishExact(RootKind::Win1, w, Wdl::win());
+        for (int from = 0; (w = findWinIn3(root.pos, root.legal, from)) >= 0; from = w + 1)
+            if (winIn3Exact(root.pos, root.legal, w, true)) break;
+        if (w >= 0) return finishExact(RootKind::Win3, w, Wdl::win());
+    }
     if (!safetyPass(0)) {
         // Every move loses. One has to be played: any.
         return finishExact(RootKind::AllLose, int(rng.below(root.legal.size())), Wdl::loss());
@@ -638,7 +647,8 @@ void Search::advance() {
         rootWaiting_ = false;
         ++nodes_[0]->visits;
         sampleRoot();
-        runRounds();
+        if (params_.n <= 0) finish();
+        else runRounds();
         return;
     }
     for (int node : waiting_) backup(node, nodes_[size_t(node)]->raw);
