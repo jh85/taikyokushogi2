@@ -521,6 +521,32 @@ static void testAids(const PieceValues& v) {
     Rng rng3(4);
     const SearchResult mb = run(s, game, Context(), p, rng3, uniformNet);
     CHECK(mb.raw.scalar() > 0);      // Sente has the rook and a pawn more
+    // A temperature above 1 flattens the root prior: logits are divided by it.
+    const Net peaked = [&](const Encoded& e, float value[3], std::vector<float>& logits) {
+        uniformNet(e, value, logits);
+        logits[0] = 4;
+    };
+    p = SearchParams();
+    Rng rng4(4);
+    const SearchResult cold = run(s, game, Context(), p, rng4, peaked);
+    p.rootPriorTemp = 2;
+    Rng rng5(4);
+    const SearchResult warm = run(s, game, Context(), p, rng5, peaked);
+    CHECK(cold.logits[0] == 4 && warm.logits[0] == 2 && warm.logits[1] == 0);
+    // The move drawn from the improved policy over all moves: not always the survivor of the halving,
+    // and only moves that the improved policy gives weight.
+    p = SearchParams();
+    p.sampleFromImproved = true;
+    int other = 0;
+    std::vector<float> pi;
+    Rng rng6(6);
+    for (int k = 0; k < 40; ++k) {
+        const SearchResult r6 = run(s, game, Context(), p, rng6, uniformNet);
+        Search::improvedPolicy(r6.logits, r6.raw, r6.moves, p.cVisit, p.cScale, pi);
+        CHECK(pi[size_t(r6.move)] > 0 && r6.engineMove == int(s.rootEncoded().order[size_t(r6.move)]));
+        other += r6.move != int(r6.moves[0].move);
+    }
+    CHECK(other > 5);
 }
 
 int main() {
