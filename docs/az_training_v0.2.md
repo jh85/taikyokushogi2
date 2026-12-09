@@ -68,8 +68,9 @@ its own hanging, so that the search has a prior and a value that mean something 
 self-play game.
 
 - **Data.** 200,000 games of the baseline player against itself, from the initial position, by the
-  rules alone with the limit of 10,000 plies. They are kept as game records. The last 10,000 games
-  are held out and never trained on.
+  rules alone with the limit of 10,000 plies. They are kept as game records. The first 10,000 games
+  (the first of the twenty parts they are played in) are held out and never trained on, so that the
+  learning curve can be measured while the later parts are still being played.
 - **Rows.** 32 positions of every game, drawn evenly over the game: one from each 32nd of it.
 - **Policy target.** (1 − ε) spread evenly over the baseline's best moves in the position, and ε
   spread evenly over all legal moves, with ε = 0.1. Without the second part every other move
