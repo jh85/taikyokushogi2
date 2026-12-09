@@ -70,8 +70,10 @@ def window_of(blocks, games=None):
 
 
 def held_out_loss(r, w):
-    """The loss the length of stage A is set by: the losses of the run on the held-out rows, the value loss on all of them."""
-    return w.policy * r["loss_policy"] + w.value * r["loss_value"] + w.royal * r["loss_royal"] + w.fate * r["loss_fate"]
+    """The loss the length of stage A is set by: policy, value and royal losses on the held-out rows with
+    their weights, the value loss on all of them. The fate loss is left out: it is an aid, and a run
+    with it and a run without it are compared and stopped by the same number."""
+    return w.policy * r["loss_policy"] + w.value * r["loss_value"] + w.royal * r["loss_royal"]
 
 
 def make_net(a, device):
