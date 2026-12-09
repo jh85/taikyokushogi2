@@ -73,3 +73,33 @@ H is with the offset bias, as in section 2. What the table says:
   trunk again for every new batch size, which takes tens of seconds each time. In the first run of this benchmark
   the measured 10 seconds fell into such a compilation and showed 45 evaluations per second. A server that uses a
   compiled trunk has to pad its batches to a few fixed sizes.
+
+## 6. Worker and server together
+
+The real path, measured on 2026-12-08: `az/python/serve.py` with a size-S network of trunk R with fresh weights
+on one GPU, and `tk-az play` with 32 threads of 16 games each: 512 episodes of 40 plies from the initial position,
+a quarter of the plies searched in full (16 moves, 64 simulations), the others fast (4 moves, 8 simulations),
+root test on. Nothing is trained here.
+
+| | |
+| --- | --- |
+| evaluations per second | 4,258 |
+| plies per second | 173 (15 million a day) |
+| evaluations per search | 24.0 |
+| positions per frame of a worker thread | 43.8 |
+| positions per batch of the server | 422 |
+| time of the server in its evaluation step | 118.2 of 118.5 seconds |
+| CPU time of the worker | 5 threads busy of 32 |
+| root test | 151,656 moves tested, 91 removed (0.06 %) |
+
+- The server is the limit, as expected: the worker's threads wait for it. 4,258 is 74 % of the 5,786 of section 5.
+  The positions differ: those of section 5 are spread over whole games, these are the first 40 plies, where a
+  position has about 1,000 legal moves to score. The step timed in the server includes joining the frames and the
+  copy to the GPU.
+- With the stand-in for the network (`--stand-in hash`, the same episodes) the worker alone, encoder and search
+  included, does 4,385 evaluations per second on 4 threads, 28,304 on 32 and 34,322 on 64: eight times what one GPU
+  evaluates at size S. The encoder becomes the limit only with a network several times faster.
+- One of the 512 games ended inside its 40 plies: with fresh weights the range-capturing pieces cut through both
+  camps, Gote found a win in 3, Sente had only losing moves, Gote took the last royal. All three were decided by
+  the exact part of the search, without the network.
+
