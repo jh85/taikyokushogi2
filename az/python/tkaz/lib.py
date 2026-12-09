@@ -56,6 +56,15 @@ class Encoder:
         self.c.tkaz_baseline_best.restype = ctypes.c_long
         self.c.tkaz_baseline_best.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_long, ctypes.c_int, ctypes.c_void_p,
                                               ctypes.c_void_p, ctypes.c_long]
+        self.c.tkaz_value_checksum.restype = ctypes.c_uint32
+        self.c.tkaz_batch_pack.restype = ctypes.c_long
+        self.c.tkaz_batch_pack.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_long]
+        self.c.tkaz_replay.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_void_p, ctypes.c_long, ctypes.c_int, ctypes.c_int,
+                                       ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+        self.c.tkaz_improved_policy.restype = None
+        self.c.tkaz_improved_policy.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                                ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long, ctypes.c_float, ctypes.c_float,
+                                                ctypes.c_void_p, ctypes.c_void_p]
         if self.c.tkaz_init(values.encode()) != 0:
             raise RuntimeError(self.c.tkaz_error().decode())
         self.tokens, self.desc, self.planes, self.globals, sample_size = (self.c.tkaz_info(i) for i in range(5))
@@ -89,6 +98,48 @@ class Encoder:
         out = np.zeros(self.tokens, np.int32)
         self.c.tkaz_promotion_table(out.ctypes.data_as(ctypes.c_void_p))
         return out
+
+    def value_checksum(self):
+        """The checksum of the piece values that the handshake of the server compares."""
+        return int(self.c.tkaz_value_checksum())
+
+    def pack_last(self, network_id=0):
+        """The batch of the last encode() as a request frame, packed by the C++ code of the worker."""
+        size = self.c.tkaz_batch_pack(self.batch, network_id, None, 0)
+        out = np.empty(size, np.uint8)
+        self.c.tkaz_batch_pack(self.batch, network_id, out.ctypes.data_as(ctypes.c_void_p), size)
+        return out.tobytes()
+
+    def replay(self, record, plies, royal_horizons=(16, 64), fate_horizon=16, verify=False):
+        """Positions of a game record (its bytes, tkaz.records.Game.raw) before the plies asked for, ascending.
+        Returns (samples, royal, fate): SAMPLE records for encode(); royal [n, 4]: a royal of the mover is
+        captured within the two horizons, then of the opponent (0 no, 1 yes, 2 not known); fate [n, 1296]
+        by engine square: 0 empty, 1 the piece is not captured within the horizon, 2 it is, 3 not known."""
+        plies = np.ascontiguousarray(plies, np.uint32)
+        n = len(plies)
+        buf = np.frombuffer(record, np.uint8)
+        samples = np.zeros(n, SAMPLE)
+        royal = np.zeros((n, 4), np.uint8)
+        fate = np.zeros((n, NSQ), np.uint8)
+        p = lambda a: a.ctypes.data_as(ctypes.c_void_p)
+        if self.c.tkaz_replay(p(buf), len(buf), p(plies), n, royal_horizons[0], royal_horizons[1], fate_horizon, int(verify),
+                              p(samples), p(royal), p(fate)) != 0:
+            raise ValueError(self.c.tkaz_error().decode())
+        return samples, royal, fate
+
+    def improved_policy(self, logits, raw, visited, c_visit=50.0, c_scale=1.0):
+        """The improved policy and v_mix by the search's own code; see tkaz.records.improved_policy."""
+        logits = np.ascontiguousarray(logits, np.float32)
+        raw = np.ascontiguousarray(raw, np.float32)
+        move = np.ascontiguousarray(visited["move"], np.uint16)
+        visits = np.ascontiguousarray(visited["visits"], np.uint16)
+        q = np.ascontiguousarray(visited["q"], np.float32)
+        proven = np.ascontiguousarray(visited["proven_loss"], np.uint8)
+        pi, mix = np.zeros(len(logits), np.float32), np.zeros(3, np.float32)
+        p = lambda a: a.ctypes.data_as(ctypes.c_void_p)
+        self.c.tkaz_improved_policy(p(logits), len(logits), p(raw), p(move), p(visits), p(q), p(proven), len(move), c_visit, c_scale,
+                                    p(pi), p(mix))
+        return pi, mix
 
     def baseline_best(self, samples, threads=1):
         """The moves the baseline player scores best on each sample position, as indices of the sorted

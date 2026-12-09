@@ -1,6 +1,7 @@
 // The C interface of the encoder, for Python (ctypes): az/python/tkaz/lib.py.
 #include "players.h"
 #include "samples.h"
+#include "worker.h"
 
 #include <algorithm>
 #include <atomic>
@@ -38,7 +39,8 @@ int tkaz_init(const char* valuesPath) {
 const char* tkaz_error() { return g_error.c_str(); }
 
 // Sizes: 0 tokens, 1 descriptor features, 2 planes, 3 global features, 4 bytes of a sample record,
-// 5 squares, 6 number of leap offsets.
+// 5 squares, 6 number of leap offsets; bytes of the parts of a game record: 7 header, 8 agent, 9 ply,
+// 10 detail header, 11 visited move.
 int tkaz_info(int what) {
     switch (what) {
         case 0: return kTokens;
@@ -48,6 +50,11 @@ int tkaz_info(int what) {
         case 4: return int(sizeof(Sample));
         case 5: return NSQ;
         case 6: return kLeaps;
+        case 7: return int(sizeof(GameHeader));
+        case 8: return int(sizeof(AgentRecord));
+        case 9: return int(sizeof(PlyRecord));
+        case 10: return int(sizeof(DetailHeader));
+        case 11: return int(sizeof(VisitRecord));
         default: return -1;
     }
 }
@@ -204,6 +211,118 @@ void tkaz_batch_fetch(void* h, uint16_t* board, uint8_t* planes, float* global, 
         m += int64_t(n);
     }
     if (moveBegin) moveBegin[b.items.size()] = m;
+}
+
+// ---------------------------------------------------------------- the server protocol
+
+// The checksum of the piece values that the handshake compares.
+uint32_t tkaz_value_checksum() { return valueChecksum(g_values); }
+
+// The last batch as a request frame, as the worker sends it. Returns its size; if that is more than
+// `cap`, nothing is written.
+long tkaz_batch_pack(void* h, uint32_t network, uint8_t* out, long cap) {
+    const Batch& b = *static_cast<Batch*>(h);
+    std::vector<const Encoded*> items;
+    for (const Encoded& e : b.items) items.push_back(&e);
+    std::vector<uint8_t> frame;
+    packRequest(network, items, frame);
+    if (long(frame.size()) <= cap) std::memcpy(out, frame.data(), frame.size());
+    return long(frame.size());
+}
+
+// ---------------------------------------------------------------- game records, for the trainer
+
+namespace {
+
+struct SampleSink : ReplaySink {
+    const GameData* game = nullptr;
+    Sample* samples = nullptr;
+    uint8_t* royal = nullptr;
+    uint8_t* fate = nullptr;
+    void position(size_t index, const Position& pos, const Context& ctx, const ReplayLabels& l) override {
+        Sample& s = samples[index];
+        std::memset(&s, 0, sizeof(s));
+        for (int i = 0; i < NSQ; ++i) s.board[i] = pos.board[i];
+        s.stm = uint8_t(pos.stm);
+        s.occurrences = uint8_t(ctx.occurrences);
+        s.sinceIrreversible = uint16_t(std::min(ctx.sinceIrreversible, 65535));
+        s.ply = uint32_t(ctx.ply);
+        s.game = game->h.job;
+        s.lastKnown = ctx.lastKnown;
+        s.lastNcap = uint8_t(std::min<size_t>(ctx.lastCaptured.size(), 36));
+        s.lastFrom = uint16_t(ctx.lastFrom);
+        s.lastTo = uint16_t(ctx.lastTo);
+        for (int k = 0; k < s.lastNcap; ++k) s.lastCaptured[k] = uint16_t(ctx.lastCaptured[size_t(k)]);
+        s.result = l.result;
+        s.endKind = l.end;
+        s.pliesToEnd = l.pliesToEnd;
+        s.played = -1;
+        for (int16_t& m : s.win3Moves) m = -1;
+        if (l.ply < game->plies.size()) {
+            const PlyRecord& p = game->plies[l.ply];
+            s.legal = p.legal;
+            if (p.sorted != 0xFFFF) s.played = int16_t(p.sorted);
+        }
+        if (royal) {
+            royal[index * 4 + 0] = l.moverLosesRoyal[0];
+            royal[index * 4 + 1] = l.moverLosesRoyal[1];
+            royal[index * 4 + 2] = l.oppLosesRoyal[0];
+            royal[index * 4 + 3] = l.oppLosesRoyal[1];
+        }
+        if (fate) std::memcpy(fate + index * NSQ, l.fate, NSQ);
+    }
+};
+
+}  // namespace
+
+// Replays one game record (its bytes without the size in front) and gives the positions before the
+// plies asked for (ascending; the number of plies played is the last position), as sample records
+// that tkaz_batch_encode takes. In a sample: result (of the episode for the mover), endKind (the
+// EpisodeEnd of the record), pliesToEnd, played (sorted index; -1 if not known), legal, game (job id);
+// the other label fields are 0. royal: n * 4 bytes (a royal of the mover captured within the two
+// horizons, then of the opponent: 0 no, 1 yes, 2 not known); fate: n * 1296 bytes (0 empty, 1 the
+// piece is not captured within the horizon, 2 it is, 3 not known). Null pointers skip them.
+// With verify the legal moves of every ply are generated and compared with the record.
+// Returns 0, or 1 with tkaz_error() set.
+int tkaz_replay(const uint8_t* record, long size, const uint32_t* plies, long n, int royalHorizon1, int royalHorizon2, int fateHorizon,
+                int verify, void* samplesOut, uint8_t* royalOut, uint8_t* fateOut) {
+    GameData g;
+    g_error = parseGame(record, size_t(size), g);
+    if (!g_error.empty()) return 1;
+    ReplayOptions opt;
+    opt.royalHorizon[0] = royalHorizon1;
+    opt.royalHorizon[1] = royalHorizon2;
+    opt.fateHorizon = fateHorizon;
+    opt.verify = verify != 0;
+    SampleSink sink;
+    sink.game = &g;
+    sink.samples = static_cast<Sample*>(samplesOut);
+    sink.royal = royalOut;
+    sink.fate = fateOut;
+    g_error = replayGame(g, std::vector<uint32_t>(plies, plies + n), opt, sink);
+    return g_error.empty() ? 0 : 1;
+}
+
+// The improved policy of a searched position, as the search computes it (Search::improvedPolicy).
+// logits: one per legal move; raw: the network's value (3); the moves the search looked at: sorted
+// index, visits, value (3 each), removed by the root test. pi gets `legal` numbers, mix 3.
+void tkaz_improved_policy(const float* logits, long legal, const float* raw, const uint16_t* move, const uint16_t* visits, const float* q,
+                          const uint8_t* provenLoss, long count, float cVisit, float cScale, float* pi, float* mix) {
+    const std::vector<float> l(logits, logits + legal);
+    std::vector<RootMove> moves{size_t(count)};
+    for (long i = 0; i < count; ++i) {
+        moves[size_t(i)].move = move[i];
+        moves[size_t(i)].visits = visits[i];
+        moves[size_t(i)].q = Wdl{q[3 * i], q[3 * i + 1], q[3 * i + 2]};
+        moves[size_t(i)].provenLoss = provenLoss[i] != 0;
+    }
+    std::vector<float> out;
+    Wdl m;
+    Search::improvedPolicy(l, Wdl{raw[0], raw[1], raw[2]}, moves, cVisit, cScale, out, &m);
+    std::memcpy(pi, out.data(), size_t(legal) * sizeof(float));
+    mix[0] = m.w;
+    mix[1] = m.d;
+    mix[2] = m.l;
 }
 
 }  // extern "C"

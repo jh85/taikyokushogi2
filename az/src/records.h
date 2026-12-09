@@ -171,6 +171,8 @@ bool writeGameFileHeader(std::FILE* f);
 std::string readGameFileHeader(std::FILE* f);
 // Reads the next game. Returns 1, 0 at the end of the file, -1 with `error` set.
 int readGame(std::FILE* f, GameData& out, std::string& error);
+// The same from the bytes of one game record (without the size in front of it). Returns "" or what is wrong.
+std::string parseGame(const uint8_t* data, size_t size, GameData& out);
 
 // What a game says about one of its positions, for the trainer. Squares are engine squares.
 struct ReplayLabels {

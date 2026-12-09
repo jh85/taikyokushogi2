@@ -5,6 +5,16 @@ Request:  header, then board u16 [n, 1296], planes u8 [n, 14, 1296], global f32 
           royals after u8; then the pooled emptied squares: move index within the frame u32, square u16.
 Reply:    header, then value logits f16 [n, 3] and one logit f16 per move.
 Header:   magic, format version, network id, positions, moves, emptied squares (six u32, little endian).
+
+Every frame starts with six u32. Besides requests and replies:
+Hello:    the first frame of a connection: HELLO, version, tokens, planes, global features, checksum of the
+          piece values. The answer: WELCOME, version, status, networks loaded, 0, 0. A status other than
+          OK means that the two sides would not mean the same by a position; the server then closes.
+Error:    in place of a reply: ERROR, version, network id, code, 0, 0.
+Control:  CONTROL, version, command, network id, bytes of text that follow, 0; the text is a path.
+          The answer: CONTROL_REPLY, version, status, networks loaded, bytes of text that follow, 0.
+          Commands: LOAD (the checkpoint at the path becomes the network with that id), DROP, STOP, STATS
+          (the text of the answer is JSON).
 """
 import struct
 
@@ -14,6 +24,12 @@ from . import lib
 
 VERSION = 1
 REQUEST, REPLY = 0x51524B54, 0x50524B54      # "TKRQ", "TKRP"
+HELLO, WELCOME = 0x49484B54, 0x4F484B54      # "TKHI", "TKHO"
+ERROR = 0x52454B54                           # "TKER"
+CONTROL, CONTROL_REPLY = 0x54434B54, 0x52434B54      # "TKCT", "TKCR"
+OK, BAD_VERSION, BAD_ENCODER, BAD_VALUES = 0, 1, 2, 3            # status of a hello
+NO_NETWORK, BAD_FRAME = 1, 2                                     # code of an error
+LOAD, DROP, STOP, STATS = 1, 2, 3, 4                             # commands
 HEADER = struct.Struct("<6I")
 PER_MOVE = [("from", np.uint16), ("to", np.uint16), ("flags", np.uint8), ("ncap", np.uint8),
             ("royals_captured", np.uint8), ("royals_after", np.uint8)]
@@ -72,3 +88,30 @@ def recv_exact(sock, size):
             raise ConnectionError("closed")
         got += k
     return buf
+
+
+def value_checksum(values, last_royal):
+    """FNV-1a over the float32 table of the piece values (every token, then the last royal)."""
+    h = 2166136261
+    for b in np.append(np.asarray(values, np.float32), np.float32(last_royal)).astype("<f4").tobytes():
+        h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+    return h
+
+
+def hello(sock, encoder):
+    """The handshake of a client. Returns the number of networks the server holds; raises if it refuses."""
+    sock.sendall(HEADER.pack(HELLO, VERSION, encoder.tokens, encoder.planes, encoder.globals, encoder.value_checksum()))
+    magic, _version, status, networks, _a, _b = HEADER.unpack(recv_exact(sock, HEADER.size))
+    if magic != WELCOME or status != OK:
+        raise ConnectionError("the server refused the handshake (status %d)" % status)
+    return networks
+
+
+def control(sock, command, network_id=0, text=""):
+    """Sends a command on a connection that has said hello. Returns (status, networks loaded, text)."""
+    data = text.encode()
+    sock.sendall(HEADER.pack(CONTROL, VERSION, command, network_id, len(data), 0) + data)
+    magic, _version, status, networks, size, _ = HEADER.unpack(recv_exact(sock, HEADER.size))
+    if magic != CONTROL_REPLY:
+        raise ConnectionError("not an answer to a command")
+    return status, networks, bytes(recv_exact(sock, size)).decode()

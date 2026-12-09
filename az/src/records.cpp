@@ -262,39 +262,35 @@ std::string readGameFileHeader(std::FILE* f) {
     return "";
 }
 
+std::string parseGame(const uint8_t* data, size_t total, GameData& out) {
+    if (total < sizeof(GameHeader)) return "a game record is cut short";
+    std::memcpy(&out.h, data, sizeof(GameHeader));
+    const GameHeader& h = out.h;
+    const uint64_t need = uint64_t(h.size) + uint64_t(h.plyCount) * sizeof(PlyRecord) + h.poolBytes;
+    if (h.size != sizeof(GameHeader) + h.startSfenBytes + h.finalSfenBytes || need != total) return "the sizes of a game record do not agree";
+    const char* at = reinterpret_cast<const char*>(data) + sizeof(GameHeader);
+    out.startSfen.assign(at, h.startSfenBytes);
+    out.finalSfen.assign(at + h.startSfenBytes, h.finalSfenBytes);
+    out.plies.resize(h.plyCount);
+    std::memcpy(out.plies.data(), data + h.size, size_t(h.plyCount) * sizeof(PlyRecord));
+    const uint8_t* pool = data + h.size + size_t(h.plyCount) * sizeof(PlyRecord);
+    out.pool.assign(pool, data + total);
+    for (const PlyRecord& p : out.plies)
+        if (uint64_t(p.pool) + uint64_t(p.ncap) * 2 > out.pool.size()) return "a ply points outside the pool";
+    return "";
+}
+
 int readGame(std::FILE* f, GameData& out, std::string& error) {
     uint32_t total = 0;
     const size_t got = std::fread(&total, 1, 4, f);
     if (got == 0) return 0;
-    if (got != 4 || total < sizeof(GameHeader)) {
+    std::vector<uint8_t> buf(got == 4 ? total : 0);
+    if (got != 4 || std::fread(buf.data(), 1, total, f) != total) {
         error = "a game record is cut short";
         return -1;
     }
-    std::vector<uint8_t> buf(total);
-    if (std::fread(buf.data(), 1, total, f) != total) {
-        error = "a game record is cut short";
-        return -1;
-    }
-    std::memcpy(&out.h, buf.data(), sizeof(GameHeader));
-    const GameHeader& h = out.h;
-    const uint64_t need = uint64_t(h.size) + uint64_t(h.plyCount) * sizeof(PlyRecord) + h.poolBytes;
-    if (h.size != sizeof(GameHeader) + h.startSfenBytes + h.finalSfenBytes || need != total) {
-        error = "the sizes of a game record do not agree";
-        return -1;
-    }
-    const char* at = reinterpret_cast<const char*>(buf.data()) + sizeof(GameHeader);
-    out.startSfen.assign(at, h.startSfenBytes);
-    out.finalSfen.assign(at + h.startSfenBytes, h.finalSfenBytes);
-    out.plies.resize(h.plyCount);
-    std::memcpy(out.plies.data(), buf.data() + h.size, size_t(h.plyCount) * sizeof(PlyRecord));
-    out.pool.assign(buf.begin() + long(h.size + size_t(h.plyCount) * sizeof(PlyRecord)), buf.end());
-    for (const PlyRecord& p : out.plies) {
-        if (uint64_t(p.pool) + uint64_t(p.ncap) * 2 > out.pool.size()) {
-            error = "a ply points outside the pool";
-            return -1;
-        }
-    }
-    return 1;
+    error = parseGame(buf.data(), buf.size(), out);
+    return error.empty() ? 1 : -1;
 }
 
 Move GameData::move(size_t ply, Sq* caps) const {
