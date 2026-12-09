@@ -307,7 +307,7 @@ ctest --test-dir az/build -R az_                     # players and encoder, the 
 .venv/bin/python az/python/tests/test_train.py       # rows, losses, digest, archive, tripwires
 ```
 
-They run on the CPU, except `test_server.py`, which uses the GPU when there is one.
+They run on the CPU.
 
 ## Source
 
