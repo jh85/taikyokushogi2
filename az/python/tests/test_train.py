@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""The trainer's side of the training method: rows and their targets, the losses, the digest of
+records, the archive and the tripwires. Runs on the CPU, with a stand-in for the network in the games.
+
+    .venv/bin/python az/python/tests/test_train.py
+"""
+import glob
+import os
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+import torch
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from tkaz import archive as A  # noqa: E402
+from tkaz import episodes as E  # noqa: E402
+from tkaz import lib, model, records, report, rows, selfplay, server, train  # noqa: E402
+
+failures = checks = 0
+TK = os.path.join(lib.ROOT, "az", "build", "tk-az")
+
+
+def check(cond, what):
+    global failures, checks
+    checks += 1
+    if not cond:
+        failures += 1
+        if failures <= 30:
+            print("FAILED:", what)
+
+
+def play(*args):
+    r = subprocess.run([TK, "play"] + [str(a) for a in args], cwd=lib.ROOT, capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit("tk-az play failed: " + r.stderr)
+    return r.stdout
+
+
+def test_scores():
+    rng = np.random.default_rng(1)
+    score = rng.integers(0, 6, 300).astype(float)
+    positive = rng.random(300) < 0.4
+    pairs = sum((a > b) + 0.5 * (a == b) for a in score[positive] for b in score[~positive])
+    check(abs(train.auc(score, positive) - pairs / (positive.sum() * (~positive).sum())) < 1e-12, "AUC against all pairs")
+    check(np.isnan(train.auc([1, 2], [True, True])), "AUC without a second class")
+    t = np.array([[1, 0, 0], [0, 0, 1], [0, 0, 1], [0, 0, 1]], float)
+    check(abs(train.entropy_of_mean(t) + 0.25 * np.log(0.25) + 0.75 * np.log(0.75)) < 1e-9, "the constant guess")
+    value = np.array([0.9, 0.8, -0.7, -0.9, 0.1, 0.0])
+    result = np.array([1, 1, -1, -1, -1, 0])
+    s = train.result_scores(value, -value, result, np.array([10, 100, 10, 100, 2000, 5]))
+    check(s["auc_value_64"] == 1 and s["auc_material_64"] == 0 and s["n_64"] == 2 and s["n_more"] == 1 and s["n"] == 5, "scores by distance to the end")
+    check(sum(row[0] for row in s["calibration"]) == 6 and s["calibration"][9][0] == 2 and s["calibration"][9][2] == 1, "calibration counts every row once")
+
+
+def test_baseline_rows(tmp, enc):
+    play("--games", 6, "--alternate", "--a", "baseline", "--b", "baseline", "--limit", 500, "--threads", 2, "--seed", 11, "--out", os.path.join(tmp, "base"))
+    files = sorted(glob.glob(os.path.join(tmp, "base-*.tkg")))
+    metas = rows.build_block("baseline", files, os.path.join(tmp, "base_rows"), processes=2, per_game=32, value_rows=16, seed=3)
+    block = rows.Block(os.path.join(tmp, "base_rows"))
+    check(sum(m["games"] for m in metas) == 6 and len(block) == 6 * 32, "32 rows of every game")
+    r, policy = block.take(np.arange(len(block)))
+    back, policy_back = block.take(np.arange(len(block))[::-1])
+    check(back[::-1].tobytes() == r.tobytes() and all(np.array_equal(a, b) for a, b in zip(policy, policy_back[::-1])), "rows come back in the order asked for")
+    check(np.all(r["flags"] & rows.ROW_SET) and int((r["flags"] & rows.ROW_VALUE != 0).sum()) == 6 * 16, "half of the rows carry the value loss")
+    games = {}
+    at = 0
+    for f in files:
+        for g in records.read_games(f):
+            games[at] = g
+            at += 1
+    by_part = np.searchsorted(block.begin, np.arange(len(block)), side="right") - 1
+    base = np.cumsum([0] + [m["games"] for m in block.meta])
+    for i in range(0, len(block), 7):
+        g = games[int(base[by_part[i]] + r["game"][i])]
+        ply = int(r["ply"][i])
+        winner = int(g.header["winner"])
+        sente = (ply % 2 == 0) == (g.start_sfen.split()[1] == "b")
+        expect = [0, 1, 0] if winner < 0 else [1, 0, 0] if (winner == 0) == sente else [0, 0, 1]
+        check(list(r["value"][i]) == expect and r["plies_to_end"][i] == g.moves - ply, "the value target is the result of the game")
+        s, royal, fate = enc.replay(g.raw, [ply])
+        check(s.tobytes() == np.ascontiguousarray(r["sample"][i:i + 1]).tobytes() and np.array_equal(royal[0], r["royal"][i]) and
+              np.array_equal(fate[0], r["fate"][i]), "position and labels are those of the replay")
+        begin, index = enc.baseline_best(s)
+        played = int(s["played"][0])
+        check(played >= 0 and (np.array_equal(policy[i], index) if played in index else list(policy[i]) == [played]), "the policy target: the best set, or the mate checker's move")
+    limit, n = block.first_games(4)
+    check(n <= 4 and limit == int(block.begin[np.searchsorted(base, n)]), "the first games of a block")
+    # the targets of a batch
+    w = train.Losses(flagged_value_rows=True, epsilon=0.1)
+    e = enc.encode(r["sample"][:16])
+    t = train.targets_of(r[:16], policy[:16], e, w, np.random.default_rng(0))
+    counts = np.diff(e["move_begin"])
+    for i in range(16):
+        tg = t["policy_target"][e["move_begin"][i]:e["move_begin"][i + 1]]
+        inside = np.zeros(counts[i], bool)
+        inside[policy[i]] = True
+        check(abs(tg.sum() - 1) < 1e-5 and np.allclose(tg[~inside], 0.1 / counts[i]) and
+              np.allclose(tg[inside], 0.1 / counts[i] + 0.9 / inside.sum()), "the smoothed set target")
+        frame = r["fate"][i][::-1] if r["sample"]["stm"][i] else r["fate"][i]
+        check(np.array_equal(t["fate_known"][i], frame > 0) and np.array_equal(t["fate_target"][i] > 0, frame == 2), "piece fate in the mover's frame")
+        check(np.array_equal(e["board"][i] > 0, frame > 0), "a fate label for every piece and for nothing else")
+    check(np.array_equal(t["value_weight"] > 0, r["flags"][:16] & rows.ROW_VALUE != 0) and not t["short_rows"].any(), "stage A: flagged value rows, no short-term target")
+    t2 = train.targets_of(r, policy, enc.encode(r["sample"]), train.Losses(value_fraction=0.25), np.random.default_rng(0))
+    check(0.1 < t2["value_weight"].mean() < 0.4, "a quarter of the rows carry the value loss")
+    return block, files
+
+
+def test_selfplay_rows(tmp, enc):
+    play("--games", 3, "--horizon", 40, "--stand-in", "hash", "--m", 8, "--n", 16, "--full-prob", 0.5, "--threads", 1, "--seed", 5, "--out", os.path.join(tmp, "self"))
+    path = os.path.join(tmp, "self-0.tkg")
+    lam, lam_short = 0.9, 0.5
+    meta = rows.selfplay_part(path, os.path.join(tmp, "self_rows", "p0000") if os.makedirs(os.path.join(tmp, "self_rows"), exist_ok=True) is None else "",
+                              lam=lam, lam_short=lam_short, cut_average=16)
+    block = rows.Block(os.path.join(tmp, "self_rows"))
+    games = list(records.read_games(path))
+    detail = sum(int((g.plies[:g.moves]["flags"] & records.PLY_DETAIL != 0).sum()) for g in games)
+    check(len(block) == detail and meta["searched"] + meta["proven"] == detail and detail > 30, "a row for every ply searched in full")
+    r, policy = block.take(np.arange(len(block)))
+    for i in range(len(block)):
+        g = games[int(r["game"][i])]
+        ply = int(r["ply"][i])
+        value, boot = records.value_targets(g, lam, "mix", 16)
+        short, _ = records.value_targets(g, lam_short, "mix", 16)
+        check(np.allclose(r["value"][i], value[ply]) and np.allclose(r["short"][i], short[ply]) and np.isclose(r["boot"][i], boot[ply]), "the value targets of a row")
+        logits, visited, _d = g.detail(ply)
+        pi, _mix = records.improved_policy(logits, g.plies["raw"][ply].astype(np.float32), visited)
+        stored = policy[i].view(np.float16).astype(np.float32)
+        check(len(stored) == g.plies["legal"][ply] and np.abs(stored - pi).max() < 2e-3 and r["flags"][i] == rows.ROW_POLICY | rows.ROW_SHORT, "the improved policy of a row")
+        check(np.allclose(r["mix"][i], g.plies["mix"][ply]) and np.allclose(r["raw"][i], g.plies["raw"][ply]), "the stored values of a row")
+    # a cut episode: e is the mean of the last 16 values and of the search of the last position
+    g = games[0]
+    check(g.header["end"] == records.END_TRUNCATED and len(g.plies) == g.moves + 1, "the episodes are cut, with a search of the last position")
+    v = g.plies["mix"].astype(np.float64)
+    sente = (np.arange(len(v)) % 2 == 0) == (g.start_sfen.split()[1] == "b")
+    v = np.where(sente[:, None], v, v[:, ::-1])
+    e = v[g.moves - 16:].mean(0)
+    value, boot = records.value_targets(g, 0.9, "mix", 16)
+    last = e if sente[g.moves - 1] else e[::-1]
+    check(np.allclose(value[-1], last, atol=1e-6) and boot[-1] == 1 and np.isclose(boot[0], 0.9 ** (g.moves - 1)), "the value a cut episode ends with")
+    value0, _ = records.value_targets(g, 0.9, "mix", 0)
+    check(np.allclose(value0[-1], v[g.moves] if sente[g.moves - 1] else v[g.moves][::-1], atol=1e-6), "without averaging: the search of the last position")
+    s, o, m = rows.top_outside(np.array([0.0, 5, 4, -np.inf, 3, 1]), np.array([1, 5, 0]), np.array([0.1, 0.5, 0.2, 0, 0.1, 0.1]), top=3)
+    check((s, o) == (3, 2) and abs(m - 0.2) < 1e-9, "sampled moves and policy outside the prior's first moves")
+    return block
+
+
+def test_losses(enc, base_block, self_block):
+    torch.manual_seed(0)
+    net = model.Net(model.Config.of_size("S", trunk="R"), server.tables_of(enc))
+    w = train.Losses(fate=0.1, value_fraction=1.0)
+    ra, pa = base_block.take(np.arange(4))
+    rb, pb = self_block.take(np.arange(4))
+    r, policy = np.concatenate([ra, rb]), pa + pb
+    e = enc.encode(r["sample"])
+    tn = train.targets_of(r, policy, e, w, np.random.default_rng(0))
+    batch, t = train.to_torch(e, tn, torch.device("cpu"))
+    net.eval()
+    with torch.no_grad():
+        out = net(batch)
+        ls = train.losses(out, batch, t, w)
+    # by hand, row by row
+    begin = e["move_begin"]
+    logits = out["policy"].numpy().astype(np.float64)
+    pol = 0.0
+    for i in range(8):
+        x = logits[begin[i]:begin[i + 1]]
+        logp = x - x.max() - np.log(np.exp(x - x.max()).sum())
+        pol -= (tn["policy_target"][begin[i]:begin[i + 1]] * logp).sum()
+    check(abs(float(ls["policy"]) - pol / 8) < 1e-3, "the policy loss")
+    lv = torch.log_softmax(out["value"], 1).numpy()
+    check(abs(float(ls["value"]) + (r["value"] * lv).sum() / 8) < 1e-4, "the value loss")
+    lsh = torch.log_softmax(out["short"], 1).numpy()
+    check(abs(float(ls["short"]) + (rb["short"] * lsh[4:]).sum() / 8) < 1e-4, "the short-term loss, on the self-play rows only")
+    z = out["royals"].numpy().astype(np.float64)
+    y = (r["royal"] == 1).astype(np.float64)
+    known = r["royal"] != 2
+    bce = np.logaddexp(0, z) - y * z
+    check(abs(float(ls["royal"]) - bce[known].sum() / known.sum()) < 1e-4, "the royal loss, on the labels that are known")
+    z = out["fate"].numpy().astype(np.float64)
+    bce = np.logaddexp(0, z) - tn["fate_target"] * z
+    check(abs(float(ls["fate"]) - (bce * tn["fate_known"]).sum() / 8) / float(ls["fate"]) < 1e-4, "the fate loss, summed over the pieces of a position")
+    total = float(train.total_loss(ls, w))
+    check(abs(total - float(ls["policy"] + ls["value"] + 0.25 * ls["short"] + 0.5 * ls["royal"] + 0.1 * ls["fate"])) < 1e-3, "the weights")
+    # one step changes the network; a checkpoint brings it back
+    tr = train.Trainer(net, torch.device("cpu"), lr=1e-3)
+    before = tr.checkpoint()
+    state = {k: v.clone() for k, v in before["state"].items()}
+    step = tr.step(batch, t, w)
+    check(step["total"] > 0 and any(not torch.equal(v, state[k]) for k, v in net.state_dict().items()), "a step changes the network")
+    net2 = model.Net(model.Config(**before["config"]), server.tables_of(enc))
+    net2.load_state_dict(state)
+    net2.eval()
+    with torch.no_grad():
+        check(torch.allclose(net2(batch)["value"], out["value"], atol=1e-5), "a checkpoint holds the network")
+    scores = train.evaluate(net, torch.device("cpu"), self_block, np.arange(min(24, len(self_block))), w, threads=2, real_results=np.zeros(min(24, len(self_block)), bool))
+    check(scores["rows"] == min(24, len(self_block)) and scores["loss_value"] > 0 and "short_constant" in scores and "real_auc_value" not in scores, "scores on rows of self-play")
+    idx = np.arange(0, len(base_block), 2)
+    decided = int((base_block.take(idx)[0]["value"][:, 1] == 0).sum())
+    scores = train.evaluate(net, torch.device("cpu"), base_block, idx, w, threads=2)
+    check("real_auc_value" in scores and scores["policy_first"] <= 1 and scores["real_n"] == decided, "scores on rows of baseline games, against real results")
+
+
+def test_digest_and_archive(tmp, enc, base_files):
+    d = E.digest(base_files, os.path.join(tmp, "digest"), every=1, royal_audit=True, capture_every=4, processes=2)
+    ep, cand = d["episodes"], d["candidates"]
+    check(len(ep) == 6 and len(cand) == ep["plies"].sum() and len(d["real"]) == ep["plies"].sum(), "every ply of every game")
+    check(d["audit"][:, E.ENGINE, 0].sum() == ep["plies"].sum() and d["audit"][:, E.FAST].sum() == 0, "the plies are the engine players'")
+    a = E.audit_summary(d["audit"], d["regret"])
+    check(a["scored"] == sum((int(p) + 3) // 4 for p in ep["plies"]) and a["winning_capture_taken"] > 0.9 and a["mean_regret"] < 0.5, "the baseline takes what it calls winning")
+    check(np.isnan(d["real"]["value"]).all() and set(np.unique(d["real"]["result"])) <= {-1, 0, 1}, "no values in games of engine players")
+    # material as a predictor: every royal at the value it has while another stands
+    surplus = lib.last_royal_surplus()
+    check(abs(surplus - (3671.877 - 367.188)) < 1e-3, "what the values add to a last royal")
+    all_games = [g for f in base_files for g in records.read_games(f)]
+    first_real = next(i for i, g in enumerate(all_games) if E.has_real_result(int(g.header["end"])))
+    g = all_games[first_real]
+    at = int(sum(x.moves for x in all_games[:first_real] if E.has_real_result(int(x.header["end"]))))
+    sc = enc.scan(g.raw, g.moves)
+    e = enc.encode(enc.replay(g.raw, np.arange(g.moves))[0])
+    m = lib.material_for_prediction(sc["material"].astype(np.float64), sc["royals"], surplus)
+    sente = (np.arange(g.moves) % 2 == 0) == (g.start_sfen.split()[1] == "b")
+    mine = np.where(sente, m[:, 0] - m[:, 1], m[:, 1] - m[:, 0])
+    check(np.abs(train.material_of(e) - mine).max() < 0.02 * (1 + np.abs(m).max() / 1000), "material from the features and from the scan")
+    check(np.array_equal(d["real"]["material"][at:at + g.moves], mine.astype(np.float32)) and abs(m[0, 0] - m[0, 1]) < 0.01, "material next to the real results")
+    check(np.allclose(lib.material_for_prediction(np.array([[4000.0, 900.0]]), np.array([[1, 2]]), surplus), [[4000 - surplus, 900]]), "only a last royal is corrected")
+    for i, e in enumerate(ep):
+        mine = cand[cand["episode"] == i]
+        check(np.array_equal(mine["ply"], np.arange(e["plies"])) and np.array_equal(mine["since_royal"] >= 0, mine["ply"] > e["first_royal"]) or e["first_royal"] < 0,
+              "plies since the first royal fell")
+    rng = np.random.default_rng(2)
+    arc = A.Archive(os.path.join(tmp, "archive"))
+    counted = arc.add(0, A.seed_candidates(d, rng, 8), base_files)
+    en = arc.entries
+    check(counted["added_m"] == 6 * 8 and len(np.unique(en["chain"])) == 6 and np.all(en["depth"] == 0), "eight M positions of every game, a chain for every game")
+    check(np.all((en["phase"] == A.E) == (en["since_royal"] >= 0)) and np.all(en["true_ply"] > 0) and len(np.unique(en["id"])) == len(en), "phases and ids")
+    arc.save()
+    again = A.Archive(os.path.join(tmp, "archive"))
+    check(again.entries.tobytes() == en.tobytes() and again.files == arc.files and again.next_id == arc.next_id, "the archive is saved and loaded")
+    # an episode from an entry starts in its position, with its counters and the move before it
+    picks = arc.draw(rng, A.M, 5)
+    lines = arc.job_lines(enc, picks, 100, A.START_M, 30)
+    jobs = os.path.join(tmp, "jobs.txt")
+    open(jobs, "w").write("\n".join(lines) + "\n")
+    play("--jobs", jobs, "--a", "baseline", "--b", "baseline", "--threads", 1, "--seed", 9, "--out", os.path.join(tmp, "from"))
+    started = {int(g.header["job"]): g for g in records.read_games(os.path.join(tmp, "from-0.tkg"))}
+    for k, p in enumerate(picks):
+        g, entry = started[100 + k], en[p]
+        src = records.read_game_at(arc.files[entry["file"]], int(entry["offset"]))
+        s, _r, _f = enc.replay(src.raw, [int(entry["ply"])])
+        s0, _r, _f = enc.replay(g.raw, [0])
+        same = all(np.array_equal(s[name], s0[name]) for name in ("board", "stm", "ply", "since_irreversible", "last_known", "last_from", "last_to"))
+        check(same and g.header["archive_id"] == entry["id"] and g.header["start_kind"] == A.START_M and g.header["start_ply"] == entry["true_ply"],
+              "an episode from an archive entry")
+    # what its episodes leave behind: phase, plies since the royal fell and depth go on from the entry
+    d2 = E.digest([os.path.join(tmp, "from-0.tkg")], os.path.join(tmp, "digest2"), every=4, processes=1)
+    before = len(arc.entries)
+    counted = arc.add(1, d2, [os.path.join(tmp, "from-0.tkg")])
+    new = arc.entries[before:]
+    check(len(new) == counted["added_m"] + counted["added_e"] and len(new) > 0 and np.all(new["depth"] == 1) and np.all(new["iteration"] == 1), "entries of the next depth")
+    parent_chain = {int(e["id"]): int(e["chain"]) for e in en}
+    by_job = {int(e["job"]): e for e in d2["episodes"]}
+    check(set(new["chain"]) <= {parent_chain[int(by_job[100 + k]["archive_id"])] for k in range(5)}, "they stay in the chain of their source")
+    arc2 = A.Archive(os.path.join(tmp, "archive2"), max_depth_m=0, max_depth_e=0)
+    arc2.entries, arc2.files, arc2.next_id, arc2.next_chain = en.copy(), list(arc.files), arc.next_id, arc.next_chain
+    c2 = arc2.add(1, d2, [os.path.join(tmp, "from-0.tkg")])
+    check(c2["added_m"] == 0 and c2["left_out_deep"] > 0, "the limit on the depth of a chain")
+    arc.expire(17)
+    check(np.all(arc.entries["iteration"] == 1), "after 16 iterations the entries of the baseline games have left")
+    # sampling: a chain first, and the classes of E starts with their shares
+    syn = np.zeros(1012, A.ENTRY)
+    syn["id"] = np.arange(1, 1013)
+    syn["phase"] = A.E
+    syn["chain"][:1000], syn["chain"][1000:1010], syn["chain"][1010:] = 1, 2, 3       # a chain of 1,000 entries, one of 10, one of 2
+    syn["since_royal"] = 200
+    syn["since_royal"][1010:] = [5, 3000]                                             # the third chain has one entry in E1 and one in E5
+    arc3 = A.Archive(os.path.join(tmp, "archive3"))
+    arc3.entries = syn
+    picks = arc3.draw(np.random.default_rng(3), A.E, 20000, class_shares=[0.2, 0.2, 0.3, 0.2, 0.1])
+    cls = A.class_of(syn["since_royal"][picks])
+    share = np.bincount(cls, minlength=5) / len(picks)
+    # classes E2 and E4 are empty: their shares go to the others in proportion
+    check(np.allclose(share, [0.2 / 0.6, 0, 0.3 / 0.6, 0, 0.1 / 0.6], atol=0.015), "the shares of the classes")
+    in3 = picks[cls == 2]
+    check(abs((syn["chain"][in3] == 1).mean() - 0.5) < 0.03, "within a class a chain is drawn first: 1,000 entries weigh as much as 10")
+    check(list(A.class_of(np.array([0, 31, 32, 127, 128, 511, 512, 2047, 2048, 9000]))) == [0, 0, 1, 1, 2, 2, 3, 3, 4, 4], "the classes")
+    s = arc3.summary()
+    check(s["entries_e"] == 1012 and s["chains_e"] == 3 and abs(s["e_classes_by_chain_first"][2] - 2 / 3) < 1e-9, "the summary of the archive")
+
+
+def test_report():
+    ep = np.zeros(6, E.EPISODE)
+    ep["start_kind"] = [A.START_E] * 4 + [A.START_FULL] * 2
+    ep["end"] = [records.END_ROYALS, records.END_TRUNCATED, records.END_BARE_ROYALS, records.END_TRUNCATED, records.END_ROYALS, records.END_TRUNCATED]
+    ep["plies"] = [100, 1024, 50, 1024, 1000, 6000]
+    ep["first_royal"] = [-1, -1, -1, -1, 899, -1]
+    ep["progress"] = [1, 0, 1, 1, 1, 1]
+    stats = report.episode_stats(ep)
+    check(stats["E"]["real_result"] == 0.5 and stats["E"]["cut"] == 0.5 and stats["E"]["bare_royals"] == 0.25 and stats["E"]["no_capture_or_promotion"] == 0.25, "episodes by kind")
+    share, n = report.t4_share(ep, np.array([10, 600, 100, 300, -1, -1]))
+    check(n == 3 and abs(share - 2 / 3) < 1e-9, "T4 on the starts within 512 plies of the royal's fall")
+    shares, games = report.class_shares_of_games(ep[4:])
+    check(games == 1 and np.allclose(shares, [0.32, 0.68, 0, 0, 0]), "the classes of a full game's endgame: 100 plies")
+    ref = {"audit": {"free_royal_taken": 0.99}, "t4": {"share": 0.8}, "since": {"median": 5.0},
+           "episodes": {"M": {"no_capture_or_promotion": 0.0}, "E": {"no_capture_or_promotion": 0.02}}}
+
+    def rep(taken=0.97, value=0.6, const=0.7, t4=0.7, since=6.0, policy=0.3, none=0.02, auc=(0.9, 0.8)):
+        return {"audit": {"all": {"free_royal_positions": 300, "free_royal_taken": taken}}, "unseen": {"loss_value": value, "value_constant": const},
+                "t4": {"share": t4, "episodes": 500}, "since": {"median": since}, "policy_match": {"score": policy, "games": 200},
+                "episodes": {"M": {"no_capture_or_promotion": 0.0}, "E": {"no_capture_or_promotion": none}},
+                "real": {"all": {"auc_value_64": auc[0], "auc_material_64": auc[1]}}}
+
+    fired = lambda r, h=(): sorted(k for k, (f, _t) in report.tripwires(r, list(h), ref).items() if f)
+    check(fired(rep()) == [], "nothing fires on a healthy report")
+    check(fired(rep(taken=0.9)) == ["T2"] and fired(rep(t4=0.39)) == ["T4"] and fired(rep(since=11)) == ["T5"] and fired(rep(none=0.08)) == ["T7"], "T2, T4, T5, T7")
+    check(fired(rep(none=0.04)) == [], "T7 needs five points more than the baseline")
+    bad = rep(value=0.8)
+    check(fired(bad, [bad] * 3) == [] and fired(bad, [bad] * 4) == ["T3"] and fired(bad, [rep()] + [bad] * 3) == [], "T3: five iterations in a row")
+    low = rep(auc=(0.7, 0.8))
+    check(fired(low, [low] * 4) == ["T8"] and fired(low, [low] * 3) == [], "T8: five iterations in a row")
+    high, drop = rep(policy=0.40), rep(policy=0.28)
+    check(fired(drop, [high, high, drop]) == ["T6"] and fired(rep(policy=0.33), [high, high, rep(policy=0.33)]) == [] and fired(drop, [high, drop]) == [], "T6 on pooled scores")
+    few = rep()
+    few["audit"]["all"]["free_royal_positions"] = 10
+    few["audit"]["all"]["free_royal_taken"] = 0.5
+    check(fired(few) == [], "T2 is not judged on a handful of positions")
+    rows_csv = [{"winner": "0", "sente_agent": "0", "plies": "100", "end": "royals"}, {"winner": "0", "sente_agent": "1", "plies": "50", "end": "royals"},
+                {"winner": "-1", "sente_agent": "0", "plies": "10000", "end": "move-limit"}, {"winner": "1", "sente_agent": "1", "plies": "300", "end": "royals"}]
+    s = selfplay.score_of(rows_csv)
+    check((s["wins"], s["none"], s["losses"]) == (2, 1, 1) and s["score"] == 0.625 and s["mean_plies_of_wins"] == 200, "the score of a match")
+    t = selfplay.totals_of("131 games, 12155 plies, 288.6 s: 42 plies/s; 12273 searches, 283356 evaluations (982/s) in 13157 frames (21.5 positions each)\n"
+                           "root test: 85846 moves tested, 163 removed (0.19 %)\n")
+    check(t["plies"] == 12155 and t["evaluations"] == 283356 and t["root_fired"] == 163, "the totals of a run")
+
+
+def main():
+    enc = lib.Encoder()
+    records.check_sizes(enc)
+    test_scores()
+    test_report()
+    with tempfile.TemporaryDirectory() as tmp:
+        base_block, base_files = test_baseline_rows(tmp, enc)
+        self_block = test_selfplay_rows(tmp, enc)
+        test_losses(enc, base_block, self_block)
+        test_digest_and_archive(tmp, enc, base_files)
+    print("%d checks, %d failures" % (checks, failures))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
