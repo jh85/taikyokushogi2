@@ -161,15 +161,16 @@ this is applied within classes:
 
 | Class | Plies since the first royal fell | Share of E starts |
 | --- | --- | --- |
-| E1 | 0 to 31 | 23.0 % |
+| E1 | 0 to 31 | 22.6 % |
 | E2 | 32 to 127 | 18.7 % |
-| E3 | 128 to 511 | 28.6 % |
+| E3 | 128 to 511 | 29.0 % |
 | E4 | 512 to 2,047 | 25.3 % |
-| E5 | 2,048 and more | 4.5 % |
+| E5 | 2,048 and more | 4.4 % |
 
 The shares are those of full baseline games when a game is drawn first and then one of its
-endgame positions (5,000 games; drawn uniformly over positions they would be 2.8, 7.5, 23.3, 43.8
-and 22.6 %). They are measured again on the 200,000 games. While the archive consists of baseline
+endgame positions, measured on the 200,000 games of stage A (on the 5,000 games of the proposal
+they were 23.0, 18.7, 28.6, 25.3 and 4.5 %; drawn uniformly over positions they would be 2.8,
+7.5, 23.3, 43.8 and 22.6 %). While the archive consists of baseline
 games the classes change nothing, because drawing a game first gives these shares by itself. Their
 purpose comes later: when the archive is fed by its own episodes, the class shares hold the
 endgame starts where full games put them. At every iteration the report shows the same

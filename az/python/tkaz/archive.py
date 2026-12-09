@@ -35,7 +35,7 @@ START_NAMES = {START_O: "O", START_M: "M", START_E: "E", START_FULL: "full"}
 # full baseline games when a game is drawn first and then one of its endgame positions.
 CLASS_EDGES = [0, 32, 128, 512, 2048]
 CLASS_NAMES = ["E1", "E2", "E3", "E4", "E5"]
-CLASS_SHARES = [0.230, 0.187, 0.286, 0.253, 0.045]
+CLASS_SHARES = [0.226, 0.187, 0.290, 0.253, 0.044]
 
 
 def class_of(since_royal):
