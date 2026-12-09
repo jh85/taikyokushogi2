@@ -254,9 +254,9 @@ positions searched in full no move has a prior above 0.3, and the first 16 moves
 the prior in the median. That is what the baseline's play looks like: in a quiet position
 hundreds of moves tie for its best score, and the target of stage A spreads evenly over them.
 So 13 of the 16 candidates are moves from far down the list. Each gets a few visits, and the
-final choice adds (50 + visits) times the value to the logit, so a candidate whose value came
-out 0.04 higher than that of the prior's first move is played. The value is not that exact
-after a few visits. On the plies searched in full of throwaway 1:
+final choice adds (50 + visits) times the value to the logit and the noise, so a value that
+comes out 0.04 higher makes up for two units of logit. The value is not that exact after a few
+visits. On the plies searched in full of throwaway 1:
 
 - the move played is the prior's first move in 16 % of the positions and outside its first 16
   in 66 %;
