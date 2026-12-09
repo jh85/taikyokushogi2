@@ -25,6 +25,16 @@ SAMPLE = np.dtype([
     ("pad", "u1", (2,))])
 
 
+# One ply of Encoder.scan: az/src/audit.h.
+SCAN = np.dtype([("material", "<f4", (2,)), ("pieces", "<u2", (2,)), ("royals", "u1", (2,)), ("since_irreversible", "<u2"),
+                 ("captures", "u1"), ("royals_taken", "u1"), ("promoted", "u1"), ("audit", "u1"), ("regret", "<f4"),
+                 ("capture_margin", "<f4")])
+(AUDIT_ROYAL_CAPTURABLE, AUDIT_ROYAL_FREE, AUDIT_TOOK_FREE, AUDIT_LEFT_ROYAL, AUDIT_COULD_KEEP, AUDIT_WINNING_CAPTURE,
+ AUDIT_TOOK_WINNING, AUDIT_SCORED) = 1, 2, 4, 8, 16, 32, 64, 128
+BARE_ROYAL_TABLE = os.path.join(ROOT, "engine", "data", "bare_royals.tkbr")
+NOT_COVERED = 32767        # Encoder.bare_royals: the table does not cover the position
+
+
 def read_samples(path):
     """The records of a sample file as a read-only memory map."""
     with open(path, "rb") as f:
@@ -68,10 +78,13 @@ class Encoder:
         self.c.tkaz_improved_policy.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
                                                 ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long, ctypes.c_float, ctypes.c_float,
                                                 ctypes.c_void_p, ctypes.c_void_p]
+        self.c.tkaz_scan.restype = ctypes.c_long
+        self.c.tkaz_scan.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_long]
+        self.c.tkaz_bare_royals.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.c_long, ctypes.c_long, ctypes.c_void_p]
         if self.c.tkaz_init(values.encode()) != 0:
             raise RuntimeError(self.c.tkaz_error().decode())
         self.tokens, self.desc, self.planes, self.globals, sample_size = (self.c.tkaz_info(i) for i in range(5))
-        if sample_size != SAMPLE.itemsize or self.planes != len(PLANES):
+        if sample_size != SAMPLE.itemsize or self.planes != len(PLANES) or self.c.tkaz_info(12) != SCAN.itemsize:
             raise RuntimeError("the library and tkaz/lib.py disagree about the formats")
         self.batch = self.c.tkaz_batch_new(threads)
 
@@ -129,6 +142,28 @@ class Encoder:
                               p(samples), p(royal), p(fate)) != 0:
             raise ValueError(self.c.tkaz_error().decode())
         return samples, royal, fate
+
+    def scan(self, record, moves, royal_audit=False, capture_every=0):
+        """What a game record (its bytes) says about each of its `moves` plies, as SCAN records: material,
+        pieces and royals of both sides before the move, what the move took, and, if asked for, the
+        royal audit on every ply and the capture audit on every capture_every-th (az/src/audit.h)."""
+        buf = np.frombuffer(record, np.uint8)
+        out = np.zeros(moves, SCAN)
+        n = self.c.tkaz_scan(buf.ctypes.data_as(ctypes.c_void_p), len(buf), int(royal_audit), int(capture_every),
+                             out.ctypes.data_as(ctypes.c_void_p), moves)
+        if n != moves:
+            raise ValueError(self.c.tkaz_error().decode() if n < 0 else "the record has %d moves, not %d" % (n, moves))
+        return out
+
+    def bare_royals(self, samples, table=None):
+        """The value of the bare-royal table for the positions of sample records, for the mover: 0 a draw,
+        +n a win in n plies, -n a loss in n plies, NOT_COVERED where the table does not apply."""
+        samples = np.ascontiguousarray(samples)
+        out = np.zeros(len(samples), np.int16)
+        if self.c.tkaz_bare_royals((table or BARE_ROYAL_TABLE).encode(), samples.ctypes.data_as(ctypes.c_void_p), len(samples),
+                                   SAMPLE.itemsize, out.ctypes.data_as(ctypes.c_void_p)) != 0:
+            raise ValueError(self.c.tkaz_error().decode())
+        return out
 
     def job_line(self, sample, job_id, archive_id=0, start_kind=0, sente_agent=0, horizon=0):
         """The line of a job file (`tk-az play --jobs`) that starts an episode from the position of one
