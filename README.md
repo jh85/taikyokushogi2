@@ -16,7 +16,10 @@ in `docs/az_design_v0.3.md`; Phase 0 (measurements before any self-play) is done
 in `az/REPORT.md`; the search, the self-play worker, the server and the game records exist and
 are tested. The training method is `docs/az_training_v0.2.md` (the proposal `az_training_v0.1.md`
 with the points of its review, `docs/az_training_review.md`); the trainer, the loop and the
-archive of start positions exist and are tested (`az/README.md`, "Training").
+archive of start positions exist and are tested (`az/README.md`, "Training"). Stage A, the
+pre-training on 200,000 games of the baseline player, is done and reported in
+`az/REPORT_stage_a.md`: the search on the pre-trained network won 198 of 200 games against the
+baseline and lost none.
 
 [jh85/taikyokushogi](https://github.com/jh85/taikyokushogi) (also published as a Rust crate)
 is an earlier, unrelated implementation based on English Wikipedia. This repository follows a
@@ -57,6 +60,7 @@ different specification, the one in `taikyoku_spec_en.md`.
 | `docs/` | the design of the AlphaZero agent (`az_design_v0.3.md`, the master), its earlier versions (`az_design_v0.1.md`, `az_design_v0.2.md`) and the review of the first (`az_design_review.md`); the training method (`az_training_v0.2.md`), its proposal (`az_training_v0.1.md`) and the review of the proposal (`az_training_review.md`) |
 | `az/` | the agent: Phase 0 (the baseline player, the encoder, the network, the probe runs and speed measurements) the system for self-play (the search, the worker, the server, game records, matches) and the training (rows, trainer, archive, loop); see [`az/README.md`](az/README.md) |
 | `az/REPORT.md` | report of Phase 0 |
+| `az/REPORT_stage_a.md` | report of stage A of the training: the baseline games, the pre-training, the exit test |
 | `az/measure/` | measurement programs behind the review, with their results: legal moves per position, cost per position, GPU speed of the proposed layers; see [`az/measure/README.md`](az/measure/README.md) |
 
 ## Build and test
