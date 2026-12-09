@@ -5,6 +5,32 @@ import os
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+PIECE_VALUES = os.path.join(ROOT, "az", "data", "piece_values.tsv")
+
+
+def last_royal_surplus(path=None):
+    """What the piece values add to a royal when it is its side's last one: the value of a last royal
+    less the value of a royal while another stands. The baseline player counts a last royal at ten
+    times the other; a predictor of the result from material must not (see material_for_prediction)."""
+    royal = last = None
+    for line in open(path or PIECE_VALUES):
+        f = line.rstrip("\n").split("\t")
+        if f[0] == "last_royal":
+            last = float(f[1])
+        elif len(f) > 4 and f[4] == "royal":
+            if royal is not None and float(f[1]) != royal:
+                raise RuntimeError("the royals have different values: the correction for the last royal needs the kind")
+            royal = float(f[1])
+    if royal is None or last is None:
+        raise RuntimeError("no royal values in " + (path or PIECE_VALUES))
+    return last - royal
+
+
+def material_for_prediction(material, royals, surplus):
+    """Material of a side as a predictor of the result: the sum of the piece values with every royal at
+    the value it has while another stands. `material` is the sum as the engine's values give it, with a
+    side's last royal at its higher value: with that sum the side that has lost a royal looks far ahead."""
+    return material - np.where(np.asarray(royals) == 1, surplus, 0.0)
 NSQ = 1296
 NNOT = 404
 NO_SQUARE = NSQ            # start and end of a move that returns to its start without promoting

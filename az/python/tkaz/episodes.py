@@ -47,6 +47,7 @@ def has_real_result(end):
 
 def digest_part(args):
     path, file_index, out, every, royal_audit, capture_every, seed, real_every = args
+    surplus = lib.last_royal_surplus()
     enc = rows.encoder()
     rng = np.random.default_rng(seed * 100003 + file_index)
     episodes, candidates, real = [], [], []
@@ -90,7 +91,8 @@ def digest_part(args):
             if has_real_result(int(h["end"])):
                 r = np.zeros(moves, REAL)
                 r["value"] = np.where(searched, scalar("raw"), np.nan)       # an engine player's move has no value
-                r["material"] = np.where(sente, s["material"][:, 0] - s["material"][:, 1], s["material"][:, 1] - s["material"][:, 0])
+                m = lib.material_for_prediction(s["material"].astype(np.float64), s["royals"], surplus)   # every royal at its ordinary value
+                r["material"] = np.where(sente, m[:, 0] - m[:, 1], m[:, 1] - m[:, 0])
                 r["plies_to_end"] = moves - t
                 winner = int(h["winner"])
                 r["result"] = 0 if winner < 0 else np.where(sente == (winner == 0), 1, -1)

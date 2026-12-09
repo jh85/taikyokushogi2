@@ -305,7 +305,11 @@ with a real result:
 - how well the network's value at ply t predicts the result, as an AUC over decided games, in
   classes of the distance to the end: up to 64 plies, up to 256, up to 1,024, more;
 - the same for a predictor that knows material only (the difference of the piece values of the
-  two sides), as the line to beat;
+  two sides), as the line to beat. Every royal counts at the value it has while its side has
+  another. The baseline's values count a side's last royal at ten times that, which is right for
+  choosing moves and wrong for predicting: with it the side that has lost a royal looks far ahead,
+  and the AUC up to 64 plies before the end of baseline games is 0.25. With the ordinary value it
+  is 0.98 (up to 256 plies 0.96, up to 1,024 plies 0.87, more 0.70; 1,444 baseline games);
 - calibration: among positions valued near v, the share actually won.
 
 **Drift.** On a sample of the window, the difference between the stored root value of a row and

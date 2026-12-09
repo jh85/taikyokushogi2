@@ -12,6 +12,7 @@ import torch.nn.functional as F
 from . import lib, model, records
 from .rows import NSQ, ROW_POLICY, ROW_SET, ROW_SHORT, ROW_VALUE, SOURCE_BASELINE
 
+G_ROYALS_MOVER, G_ROYALS_OPP = 0, 3               # global features: one-hot, the side has 1, 2, 3 or more royals
 G_MATERIAL_MOVER, G_MATERIAL_OPP = 18, 19          # global features: log2(1 + material) / 16, royals included
 DISTANCES = [(0, 64), (64, 256), (256, 1024), (1024, 1 << 30)]     # classes of the plies to the end
 DISTANCE_NAMES = ["64", "256", "1024", "more"]
@@ -259,10 +260,13 @@ def entropy_of_mean(target):
     return float(-(m * np.log(m)).sum())
 
 
-def material_of(enc):
-    """Mover's material less the opponent's, royals included, from the global features."""
+def material_of(enc, surplus=None):
+    """Mover's material less the opponent's, from the global features: the sums of the piece values, with
+    every royal at the value it has while its side has another (lib.material_for_prediction)."""
     g = enc["global"]
-    return (np.exp2(16.0 * g[:, G_MATERIAL_MOVER]) - 1) - (np.exp2(16.0 * g[:, G_MATERIAL_OPP]) - 1)
+    surplus = lib.last_royal_surplus() if surplus is None else surplus
+    side = lambda material, one_royal: np.exp2(16.0 * g[:, material].astype(np.float64)) - 1 - np.where(g[:, one_royal] > 0.5, surplus, 0.0)
+    return side(G_MATERIAL_MOVER, G_ROYALS_MOVER) - side(G_MATERIAL_OPP, G_ROYALS_OPP)
 
 
 def result_scores(value, material, result, plies_to_end, prefix=""):
