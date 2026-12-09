@@ -145,6 +145,32 @@ def main():
         # position 57 is the engine player's; the next search value is that of position 58 ... seen from the other side
         expect = lim.plies["mix"][58].astype(np.float32)[::-1]
         check(np.abs(target[57] - expect).max() < 1e-6 and np.abs(target[56] - expect[::-1]).max() < 1e-6, "an engine ply passes the target on")
+        # A match from start positions that both sides get with both colours: the baseline against the policy alone.
+        jobs = os.path.join(tmp, "jobs.txt")
+        r = subprocess.run([TK, "jobs", "--out", jobs, "--count", "3", "--plies", "12", "--pairs", "--seed", "4"], cwd=lib.ROOT,
+                           capture_output=True, text=True)
+        lines = [x for x in open(jobs).read().split("\n") if x and not x.startswith("#")]
+        check(r.returncode == 0 and len(lines) == 6 and all(x.split()[5] == "12" for x in lines), "six jobs after twelve plies")
+        out = play("--jobs", jobs, "--a", "baseline", "--b", "policy:4", "--stand-in", "hash", "--match", "--limit", 40, "--threads", 2,
+                   "--csv", os.path.join(tmp, "m.csv"), "--out", os.path.join(tmp, "m"))
+        check("baseline against policy:4: " in out and "6 games" in out, "the summary of a match: " + out)
+        rows = open(os.path.join(tmp, "m.csv")).read().strip().split("\n")
+        check(len(rows) == 7 and [x.split(",")[1] for x in rows[1:]] == ["0", "1"] * 3, "one row per game, colours in turn")
+        match = sorted((g for t in range(2) for g in records.read_games(os.path.join(tmp, "m-%d.tkg" % t))), key=lambda g: int(g.header["job"]))
+        check(len(match) == 6, "six games of the match")
+        for a, b in zip(match[0::2], match[1::2]):
+            check(a.start_sfen == b.start_sfen and a.header["archive_id"] == b.header["archive_id"] and a.header["sente_agent"] == 0
+                  and b.header["sente_agent"] == 1, "a pair shares its start position")
+        for g in match:
+            h = g.header
+            check(h["start_ply"] == 12 and h["last_known"] == 1 and h["move_limit"] == 40 and g.start_sfen.split()[-1] == "13", "the start of a job")
+            check(h["agent"]["n"][1] == 0 and h["agent"]["network"][1] == 4 and h["agent"]["gumbel_scale"][1] == 0 and h["agent"]["kind"][0] == 1,
+                  "the agents of the match")
+            check((h["end"] == records.END_MOVE_LIMIT and g.moves == 28) or h["end"] == records.END_ROYALS, "the limit counts the plies of the whole game")
+            samples, _royal, _fate = enc.replay(g.raw, [0, g.moves], verify=True)
+            check(samples["ply"][0] == 12 and samples["last_known"][0] == 1 and samples["ply"][1] == 12 + g.moves, "the context of the start")
+            policy = g.plies[g.plies["kind"] != records.KIND_ENGINE]
+            check(len(policy) >= 13 and np.all(policy["flags"] & records.PLY_FULL) and np.all(policy["sorted"] != records.NOT_KNOWN), "the policy's plies")
         # damage is refused
         bad = bytearray(lim.raw)
         bad[records.HEADER.itemsize + 3] ^= 1
