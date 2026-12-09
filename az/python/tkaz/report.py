@@ -1,0 +1,149 @@
+"""The report of an iteration and the tripwires (docs/az_training_v0.2.md, 6.1 and 6.3)."""
+import numpy as np
+import torch
+
+from . import archive as A
+from . import episodes as E
+from . import lib, records, train
+
+
+def episode_stats(ep):
+    """By kind of start: how the episodes went."""
+    out = {}
+    for kind, name in A.START_NAMES.items():
+        e = ep[ep["start_kind"] == kind]
+        if len(e) == 0:
+            continue
+        real = E.has_real_result(e["end"])
+        out[name] = {
+            "episodes": int(len(e)), "plies": int(e["plies"].sum()), "mean_plies": float(e["plies"].mean()),
+            "real_result": float(real.mean()), "cut": float((e["end"] == records.END_TRUNCATED).mean()),
+            "bare_royals": float((e["end"] == records.END_BARE_ROYALS).mean()),
+            "decided": float((e["winner"] >= 0).mean()),
+            "repetition": float(np.isin(e["end"], (2, 3, 4)).mean()), "move_limit": float((e["end"] == records.END_MOVE_LIMIT).mean()),
+            "no_capture_or_promotion": float((e["progress"] == 0).mean()),
+            "first_royal_fell": float((e["first_royal"] >= 0).mean()),
+            "proven_roots": float(e["proven"].sum() / max(1, e["searched"].sum())),
+        }
+    return out
+
+
+def class_shares_of_games(ep):
+    """The classes of E positions in whole games, a game drawn first and then one of its endgame positions."""
+    share, games = np.zeros(len(A.CLASS_EDGES)), 0
+    edges = A.CLASS_EDGES + [1 << 30]
+    for e in ep:
+        length = int(e["plies"]) - int(e["first_royal"]) - 1
+        if e["first_royal"] < 0 or length <= 0:
+            continue
+        games += 1
+        for c in range(len(A.CLASS_EDGES)):
+            share[c] += (min(edges[c + 1], length) - min(edges[c], length)) / length
+    return [float(x) for x in share / games] if games else None, games
+
+
+def t4_share(ep, since_at_start, limit=512):
+    """Of the E episodes that started within `limit` plies of the first royal's fall: the share with a real result.
+    since_at_start: for each episode the plies since the royal fell at its start (-1: not an E start)."""
+    sel = (ep["start_kind"] == A.START_E) & (since_at_start >= 0) & (since_at_start < limit)
+    if not sel.any():
+        return None, 0
+    return float(E.has_real_result(ep["end"][sel]).mean()), int(sel.sum())
+
+
+def real_scores(real, kinds=None):
+    """The measures against real results of review 2.1, on the plies that have a value of the network."""
+    r = real[np.isfinite(real["value"])]
+    if kinds is not None:
+        r = r[np.isin(r["start_kind"], kinds)]
+    if len(r) == 0:
+        return {"n": 0}
+    return train.result_scores(r["value"], r["material"], r["result"], r["plies_to_end"])
+
+
+def material_scores(real):
+    """The material predictor alone, on all plies (for games of players without a network)."""
+    s = train.result_scores(real["material"], real["material"], real["result"], real["plies_to_end"])
+    return {k: v for k, v in s.items() if "material" in k or k.startswith("n")}
+
+
+@torch.no_grad()
+def drift(net, device, blocks, per_block=1500, seed=0):
+    """By the age of the rows (blocks: [(age, Block)]): the mean absolute difference between the value the
+    record keeps for a row (the search's, and the network's of then) and the network's value now. W - L."""
+    was = net.training
+    net.eval()
+    enc = lib.Encoder(threads=24)
+    rng = np.random.default_rng(seed)
+    out = []
+    for age, block in blocks:
+        idx = np.sort(rng.choice(len(block), min(per_block, len(block)), replace=False))
+        rows, _policy = block.take(idx)
+        rows = rows[rows["kind"] == records.KIND_SEARCHED]
+        now = []
+        for a in range(0, len(rows), 256):
+            e = enc.encode(rows["sample"][a:a + 256])
+            batch, _ = train.to_torch(e, None, device)
+            with torch.autocast(device.type, dtype=torch.float16, enabled=device.type == "cuda"):
+                v = torch.softmax(net(batch)["value"].float(), 1).cpu().numpy()
+            now.append(v[:, 0] - v[:, 2])
+        now = np.concatenate(now) if now else np.zeros(0)
+        scalar = lambda name: rows[name][:, 0] - rows[name][:, 2]
+        out.append({"age": int(age), "rows": int(len(rows)), "search_value": float(np.abs(now - scalar("mix")).mean()) if len(rows) else None,
+                    "network_value_then": float(np.abs(now - scalar("raw")).mean()) if len(rows) else None})
+    net.train(was)
+    return out
+
+
+def tripwires(report, history, reference):
+    """Which tripwires fire on the report of an iteration. history: the reports of the iterations before
+    it, oldest first; reference: the baseline's numbers. Returns {name: (fired, text)}."""
+    out = {}
+    a = report["audit"]["all"]
+    if a["free_royal_positions"] >= 50:
+        out["T2"] = (a["free_royal_taken"] < 0.95, "a free royal is taken in %.1f %% of %d positions (baseline: %.1f %%); fires below 95 %%" % (
+            100 * a["free_royal_taken"], a["free_royal_positions"], 100 * reference["audit"]["free_royal_taken"]))
+    else:
+        out["T2"] = (False, "only %d positions with a free royal: not judged" % a["free_royal_positions"])
+    recent = (history + [report])[-5:]
+    worse = [r["unseen"]["loss_value"] > r["unseen"]["value_constant"] for r in recent if r.get("unseen")]
+    out["T3"] = (len(worse) == 5 and all(worse), "value loss on unseen rows %.4f, the constant guess %.4f; fires when worse in 5 iterations in a row (now %d of the last %d)" % (
+        report["unseen"]["loss_value"], report["unseen"]["value_constant"], sum(worse), len(worse)))
+    t4, n4 = report["t4"]["share"], report["t4"]["episodes"]
+    if t4 is not None and n4 >= 100:
+        out["T4"] = (t4 < 0.5 * reference["t4"]["share"], "%.1f %% of %d E episodes from starts within 512 plies of the royal's fall end with a real result (baseline: %.1f %%); fires below half of it" % (
+            100 * t4, n4, 100 * reference["t4"]["share"]))
+    else:
+        out["T4"] = (False, "only %d such E episodes: not judged" % n4)
+    m, ref = report["since"]["median"], reference["since"]["median"]
+    out["T5"] = (m > 2 * max(ref, 1), "median plies since the last capture or promotion %.0f (baseline: %.0f); fires above twice" % (m, ref))
+    pooled = lambda rs: sum(r["policy_match"]["score"] * r["policy_match"]["games"] for r in rs) / sum(r["policy_match"]["games"] for r in rs)
+    with_match = [r for r in history + [report] if r.get("policy_match")]
+    if len(with_match) >= 4:
+        now = pooled(with_match[-2:])
+        best = max(pooled(with_match[i:i + 2]) for i in range(len(with_match) - 3))
+        out["T6"] = (now < best - 0.10, "policy alone against the baseline, pooled over two iterations: %.1f %%, the best pooled score before: %.1f %%; fires more than 10 points below" % (100 * now, 100 * best))
+    else:
+        out["T6"] = (False, "fewer than four matches of the policy alone: not judged")
+    worst = None
+    for name in ("M", "E"):
+        if name in report["episodes"] and name in reference["episodes"]:
+            x, r0 = report["episodes"][name]["no_capture_or_promotion"], reference["episodes"][name]["no_capture_or_promotion"]
+            fired = x > 2 * r0 and x > r0 + 0.05
+            text = "%s episodes without any capture or promotion: %.1f %% (baseline: %.1f %%)" % (name, 100 * x, 100 * r0)
+            if worst is None or fired:
+                worst = (fired, text + "; fires above twice the baseline's and 5 points more")
+    out["T7"] = worst or (False, "no M or E episodes")
+    below = []
+    for r in recent:
+        s = r.get("real", {}).get("all", {})
+        if s.get("auc_value_64") is not None and s.get("auc_material_64") is not None:
+            below.append(s["auc_value_64"] < s["auc_material_64"])
+    s = report["real"]["all"]
+    out["T8"] = (len(below) == 5 and all(below), "AUC against real results up to 64 plies before the end: value %s, material %s; fires when below in 5 iterations in a row (now %d of the last %d)" % (
+        fmt(s.get("auc_value_64")), fmt(s.get("auc_material_64")), sum(below), len(below)))
+    return out
+
+
+def fmt(x, digits=3):
+    return "-" if x is None or (isinstance(x, float) and x != x) else ("%." + str(digits) + "f") % x
