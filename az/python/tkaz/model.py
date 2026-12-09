@@ -1,5 +1,6 @@
-"""The network of docs/az_design_v0.2.md: stem, one trunk class for the candidates R, H and T,
-the scorer of the legal move list, the value head and the short-horizon heads."""
+"""The network of docs/az_design_v0.3.md: stem, one trunk class for the candidates R, H and T,
+the scorer of the legal move list, the value head, the short-term value head and the other
+short-horizon heads."""
 import math
 from dataclasses import asdict, dataclass
 
@@ -171,6 +172,8 @@ class Net(nn.Module):
         self.tactic = nn.Linear(256, 1)       # the mover has a win in 3
         self.material = nn.Linear(256, 2)     # change of the material balance over 16 and 64 plies
         self.royals = nn.Linear(256, 4)       # mover loses a royal within 16, 64; opponent loses one within 16, 64
+        self.short = nn.Linear(256, 3)        # the short-term value: win, draw, loss over the next plies
+        self.fate = nn.Linear(c, 1)           # per square: the piece on it is captured within the fate horizon
 
     # -- pieces of forward
 
@@ -290,7 +293,8 @@ class Net(nn.Module):
     def forward(self, batch):
         f, feats = self.trunk(batch["board"], batch["planes"], batch["global"])
         h = self.pooled(f, batch["board"], batch["global"])
-        out = {"value": self.value(h), "tactic": self.tactic(h).squeeze(-1), "material": self.material(h), "royals": self.royals(h)}
+        out = {"value": self.value(h), "tactic": self.tactic(h).squeeze(-1), "material": self.material(h), "royals": self.royals(h),
+               "short": self.short(h), "fate": self.fate(f).squeeze(-1)}
         if "moves" in batch:
             out["policy"] = self.score_moves(f, feats, batch["board"], batch["moves"])
         return out

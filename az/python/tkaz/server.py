@@ -39,7 +39,10 @@ def random_network(encoder, size="S", trunk="R", seed=0):
 def load_checkpoint(encoder, path):
     ck = torch.load(path, map_location="cpu", weights_only=False)
     net = model.Net(model.Config(**ck["config"]), tables_of(encoder))
-    net.load_state_dict(ck["state"])
+    missing, unexpected = net.load_state_dict(ck["state"], strict=False)
+    # A checkpoint from before a head was added (the networks of Phase 0) loads with that head untrained.
+    if unexpected or any(not k.startswith(("short.", "fate.")) for k in missing):
+        raise ValueError("%s does not fit the network: missing %s, unexpected %s" % (path, missing, unexpected))
     return net
 
 
