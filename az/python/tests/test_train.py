@@ -302,7 +302,7 @@ def test_report():
     check(n == 3 and abs(share - 2 / 3) < 1e-9, "T4 on the starts within 512 plies of the royal's fall")
     shares, games = report.class_shares_of_games(ep[4:])
     check(games == 1 and np.allclose(shares, [0.32, 0.68, 0, 0, 0]), "the classes of a full game's endgame: 100 plies")
-    ref = {"audit": {"free_royal_taken": 0.99}, "t4": {"share": 0.8}, "since": {"median": 5.0},
+    ref = {"audit": {"all": {"free_royal_taken": 0.99}}, "t4": {"share": 0.8}, "since": {"median": 5.0},
            "episodes": {"M": {"no_capture_or_promotion": 0.0}, "E": {"no_capture_or_promotion": 0.02}}}
 
     def rep(taken=0.97, value=0.6, const=0.7, t4=0.7, since=6.0, policy=0.3, none=0.02, auc=(0.9, 0.8)):

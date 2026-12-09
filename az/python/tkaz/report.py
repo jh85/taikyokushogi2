@@ -102,7 +102,7 @@ def tripwires(report, history, reference):
     a = report["audit"]["all"]
     if a["free_royal_positions"] >= 50:
         out["T2"] = (a["free_royal_taken"] < 0.95, "a free royal is taken in %.1f %% of %d positions (baseline: %.1f %%); fires below 95 %%" % (
-            100 * a["free_royal_taken"], a["free_royal_positions"], 100 * reference["audit"]["free_royal_taken"]))
+            100 * a["free_royal_taken"], a["free_royal_positions"], 100 * reference["audit"]["all"]["free_royal_taken"]))
     else:
         out["T2"] = (False, "only %d positions with a free royal: not judged" % a["free_royal_positions"])
     recent = (history + [report])[-5:]
