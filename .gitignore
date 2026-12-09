@@ -35,3 +35,6 @@ engine/data/*.tkbr
 az/data/games/*.records.txt
 az/data/samples/
 az/data/runs/
+
+# A training run: baseline games, rows, checkpoints, records of self-play (tens of GB).
+az/data/run*/
