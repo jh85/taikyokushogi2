@@ -5,6 +5,7 @@ records, the archive and the tripwires. Runs on the CPU, with a stand-in for the
     .venv/bin/python az/python/tests/test_train.py
 """
 import glob
+import io
 import os
 import subprocess
 import sys
@@ -17,6 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from tkaz import archive as A  # noqa: E402
 from tkaz import episodes as E  # noqa: E402
 from tkaz import lib, model, records, report, rows, selfplay, server, train  # noqa: E402
+import probe  # noqa: E402
 
 failures = checks = 0
 TK = os.path.join(lib.BUILD, "tk-az")
@@ -155,14 +157,14 @@ def test_losses(enc, base_block, self_block):
     r, policy = np.concatenate([ra, rb]), pa + pb
     e = enc.encode(r["sample"])
     tn = train.targets_of(r, policy, e, w, np.random.default_rng(0))
-    batch, t = train.to_torch(e, tn, torch.device("cpu"))
-    net.eval()
     # the experiment without the policy loss on the rows of self-play: only their policy rows and targets go
     off = train.targets_of(r, policy, e, train.Losses(fate=0.1, value_fraction=1.0, selfplay_policy=False), np.random.default_rng(0))
     check(list(off["policy_rows"]) == [True] * 4 + [False] * 4 and list(tn["policy_rows"]) == [True] * 8 and
           np.array_equal(off["policy_target"][:e["move_begin"][4]], tn["policy_target"][:e["move_begin"][4]]) and
           not off["policy_target"][e["move_begin"][4]:].any() and np.array_equal(off["value_weight"], tn["value_weight"]) and
           np.array_equal(off["short_rows"], tn["short_rows"]), "without the policy loss on the rows of self-play")
+    batch, t = train.to_torch(e, tn, torch.device("cpu"))
+    net.eval()
     with torch.no_grad():
         out = net(batch)
         ls = train.losses(out, batch, t, w)
@@ -216,6 +218,7 @@ def test_digest_and_archive(tmp, enc, base_files):
     a = E.audit_summary(d["audit"], d["regret"])
     check(a["scored"] == sum((int(p) + 3) // 4 for p in ep["plies"]) and a["winning_capture_taken"] > 0.9 and a["mean_regret"] < 0.5, "the baseline takes what it calls winning")
     check(np.isnan(d["real"]["value"]).all() and set(np.unique(d["real"]["result"])) <= {-1, 0, 1}, "no values in games of engine players")
+    check(a["free_royal_by_rule_positions"] + a["free_royal_search_positions"] == a["free_royal_positions"], "a free royal: the root decides by rule, or the search")
     # material as a predictor: every royal at the value it has while another stands
     surplus = lib.last_royal_surplus()
     check(abs(surplus - (3671.877 - 367.188)) < 1e-3, "what the values add to a last royal")
@@ -224,7 +227,6 @@ def test_digest_and_archive(tmp, enc, base_files):
     g = all_games[first_real]
     at = int(sum(x.moves for x in all_games[:first_real] if E.has_real_result(int(x.header["end"]))))
     sc = enc.scan(g.raw, g.moves)
-    check(a["free_royal_by_rule_positions"] + a["free_royal_search_positions"] == a["free_royal_positions"], "a free royal: the root decides by rule, or the search")
     e = enc.encode(enc.replay(g.raw, np.arange(g.moves))[0])
     m = lib.material_for_prediction(sc["material"].astype(np.float64), sc["royals"], surplus)
     sente = (np.arange(g.moves) % 2 == 0) == (g.start_sfen.split()[1] == "b")
@@ -296,6 +298,48 @@ def test_digest_and_archive(tmp, enc, base_files):
     check(s["entries_e"] == 1012 and s["chains_e"] == 3 and abs(s["e_classes_by_chain_first"][2] - 2 / 3) < 1e-9, "the summary of the archive")
 
 
+def test_probe(tmp, enc):
+    """az/python/probe.py: the positions with a free royal, and games started from them."""
+    play("--games", 4, "--alternate", "--a", "baseline", "--b", "baseline", "--limit", 4000, "--threads", 2, "--seed", 21, "--out", os.path.join(tmp, "long"))
+    starts = []
+    for path in sorted(glob.glob(os.path.join(tmp, "long-*.tkg"))):
+        for g in records.read_games(path):
+            free = np.nonzero(enc.scan(g.raw, g.moves, True, 0)["audit"] & lib.AUDIT_ROYAL_FREE)[0]
+            if len(free):
+                starts.extend(enc.replay(g.raw, free)[0])
+    check(len(starts) > 0, "the baseline's games have positions with a free royal")
+    jobs = os.path.join(tmp, "free_jobs.txt")
+    with open(jobs, "w") as f:
+        for k, s in enumerate(starts):
+            f.write(enc.job_line(s, k, 0, A.START_E, 0, 2).rstrip("\n") + "\n")
+    play("--jobs", jobs, "--stand-in", "hash", "--m", 8, "--n", 16, "--full-prob", 1, "--threads", 1, "--seed", 3, "--no-final-search",
+         "--out", os.path.join(tmp, "freeplay"))
+    found = probe.free_positions([os.path.join(tmp, "freeplay-*.tkg")], with_samples=True, processes=1)
+    first = {r["job"]: r for r in found if r["ply"] == 0}
+    check(sorted(first) == list(range(len(starts))), "every game started from a free royal is found, at its first ply")
+    games = {int(g.header["job"]): g for g in records.read_games(os.path.join(tmp, "freeplay-0.tkg"))}
+    for k, s in enumerate(starts):
+        r, g = first.get(k), games[k]
+        if r is None:
+            continue
+        back = np.frombuffer(bytes.fromhex(r["sample"]), lib.SAMPLE)[0]
+        audit = enc.scan(g.raw, g.moves, True, 0)["audit"][0]
+        check(np.array_equal(back["board"], s["board"]) and back["stm"] == s["stm"], "the position kept is the start")
+        check(r["took"] == bool(audit & lib.AUDIT_TOOK_FREE) and r["full"] and (r["took"] or not r["by_rule"]), "taken or not, as the audit says")
+        check(r["by_rule"] == (int(g.plies[0]["kind"]) in (records.KIND_WIN1, records.KIND_WIN3)), "by rule: the root played a win at once")
+        if "candidates" in r:
+            played = int(g.plies[0]["sorted"])
+            e = enc.encode(enc.replay(g.raw, [0])[0])
+            takes = bool(e["royals_captured"][played] > 0)
+            check((not r["took"] or takes) and 0 < r["prior_of_capture"] <= 1 and len(r["candidates"]) <= 8, "the capture and the moves looked at")
+            logits, visited, _d = g.detail(0)
+            pi, _mix = records.improved_policy(logits, g.plies[0]["raw"], visited)
+            check(abs(float(pi[e["royals_captured"] > 0].sum()) - r["target_on_capture"]) < 1e-5, "the share of the policy target on the capture")
+    text = io.StringIO()
+    probe.free_summary(found, text)
+    check(text.getvalue().startswith("positions with a free royal: %d, taken %d" % (len(found), sum(r["took"] for r in found))), "the summary")
+
+
 def test_report():
     ep = np.zeros(6, E.EPISODE)
     ep["start_kind"] = [A.START_E] * 4 + [A.START_FULL] * 2
@@ -352,6 +396,7 @@ def main():
         self_block = test_selfplay_rows(tmp, enc)
         test_losses(enc, base_block, self_block)
         test_digest_and_archive(tmp, enc, base_files)
+        test_probe(tmp, enc)
     print("%d checks, %d failures" % (checks, failures))
     return 1 if failures else 0
 
