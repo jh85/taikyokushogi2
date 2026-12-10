@@ -256,6 +256,48 @@ def network_before(run, series, i):
     return stage_a_net(run) if i <= 1 else os.path.join(iteration_dir(run, series, i - 1), "net.pt")
 
 
+def losses_of(cfg, **other):
+    from tkaz import train
+    return train.Losses(fate=cfg["fate_weight"], short=cfg["short_weight"], royal=cfg["royal_weight"], value_fraction=cfg["value_fraction"],
+                        cut_weight=cfg["cut_weight"], **other)
+
+
+def window_of(run, cfg, blocks):
+    """The rows an iteration trains on: the blocks of the iterations in its window ({iteration: block}), and
+    rows of stage A for the iterations the window does not have yet. Returns the window and the share of
+    stage A rows in it."""
+    from tkaz import train
+    window = train.Window()
+    for b in blocks.values():
+        window.add(b)
+    missing = cfg["window"] - len(blocks)
+    base = os.path.join(run, "baseline", "rows")
+    stage_a = [rows.Block(os.path.join(base, n)) for n in sorted(os.listdir(base)) if n != "c00" and os.path.exists(os.path.join(base, n, "done"))]
+    if missing > 0 and stage_a:
+        total = sum(len(b) for b in stage_a)
+        for b in stage_a:
+            window.add(b, weight=missing * cfg["stage_a_rows_per_iteration"] * len(b) / total)
+    own = sum(len(b) for b in blocks.values())
+    share = missing * cfg["stage_a_rows_per_iteration"] / max(1, missing * cfg["stage_a_rows_per_iteration"] + own) if stage_a and missing > 0 else 0.0
+    return window, share
+
+
+def train_on(tr, window, cfg, w, steps, seed, device, log):
+    """`steps` steps of the trainer on batches of the window. Returns the running means of the losses."""
+    from tkaz import train
+    loader = train.Loader(window, cfg["batch"], w, seed=seed)
+    running = {}
+    for step in range(steps):
+        batch, targets = loader.next(device)
+        ls = tr.step(batch, targets, w)
+        for k2, v in ls.items():
+            running[k2] = 0.99 * running.get(k2, v) + 0.01 * v
+        if (step + 1) % 1000 == 0:
+            log("step %d, " % (step + 1) + ", ".join("%s %.4f" % kv for kv in sorted(running.items())))
+    loader.close()
+    return running
+
+
 def run_iteration(run, cfg, series, i, plies, steps, armed):
     import torch
     from tkaz import gpu, server as server_mod, train
@@ -344,8 +386,7 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
     t0 = time.time()
     device = gpu.require_one_gpu()
     torch.backends.cudnn.benchmark = True
-    w = train.Losses(fate=cfg["fate_weight"], short=cfg["short_weight"], royal=cfg["royal_weight"], value_fraction=cfg["value_fraction"],
-                     cut_weight=cfg["cut_weight"])
+    w = losses_of(cfg)
     ck = torch.load(net_path, map_location="cpu", weights_only=False)
     from tkaz import model
     net = model.Net(model.Config(**ck["config"]), server_mod.tables_of(lib.Encoder())).to(device)
@@ -358,31 +399,11 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
     window_iters = [k for k in range(max(1, i - cfg["window"] + 1), i + 1) if os.path.exists(os.path.join(iteration_dir(run, series, k), "rows", "done"))]
     blocks = {k: (block if k == i else rows.Block(os.path.join(iteration_dir(run, series, k), "rows"))) for k in window_iters}
     rep["drift"] = report.drift(net, device, [(i - k, b) for k, b in sorted(blocks.items(), reverse=True)], seed=i)
-    window = train.Window()
-    for k, b in blocks.items():
-        window.add(b)
-    missing = cfg["window"] - len(blocks)
-    base = os.path.join(run, "baseline", "rows")
-    stage_a = [rows.Block(os.path.join(base, n)) for n in sorted(os.listdir(base)) if n != "c00" and os.path.exists(os.path.join(base, n, "done"))]
-    if missing > 0 and stage_a:
-        total = sum(len(b) for b in stage_a)
-        for b in stage_a:
-            window.add(b, weight=missing * cfg["stage_a_rows_per_iteration"] * len(b) / total)
-    rep["window"] = {"iterations": window_iters, "selfplay_rows": int(sum(len(b) for b in blocks.values())),
-                     "stage_a_share": missing * cfg["stage_a_rows_per_iteration"] / (missing * cfg["stage_a_rows_per_iteration"] + sum(len(b) for b in blocks.values()))
-                     if stage_a else 0.0}
+    window, stage_a_share = window_of(run, cfg, blocks)
+    rep["window"] = {"iterations": window_iters, "selfplay_rows": int(sum(len(b) for b in blocks.values())), "stage_a_share": stage_a_share}
     out_net = os.path.join(d_iter, "net.pt")
     if not os.path.exists(out_net):
-        loader = train.Loader(window, cfg["batch"], w, seed=cfg["seed"] + i)
-        running = {}
-        for step in range(steps):
-            batch, targets = loader.next(device)
-            ls = tr.step(batch, targets, w)
-            for k2, v in ls.items():
-                running[k2] = 0.99 * running.get(k2, v) + 0.01 * v
-            if (step + 1) % 1000 == 0:
-                say(run, "%s %d: step %d, " % (series, i, step + 1) + ", ".join("%s %.4f" % kv for kv in sorted(running.items())))
-        loader.close()
+        running = train_on(tr, window, cfg, w, steps, cfg["seed"] + i, device, lambda text: say(run, "%s %d: %s" % (series, i, text)))
         torch.save(tr.checkpoint({"iteration": i, "train_loss": running}), out_net + ".tmp")
         os.replace(out_net + ".tmp", out_net)
         rep["train"] = {"steps": steps, "loss": running}

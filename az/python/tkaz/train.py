@@ -30,6 +30,7 @@ class Losses:
     flagged_value_rows: bool = False    # stage A: the rows flagged ROW_VALUE carry it instead
     epsilon: float = 0.1            # a set of target moves is mixed with the uniform distribution over all legal moves
     cut_weight: bool = False        # weight 1 - boot on the value loss of a row (rows next to a cut count little)
+    selfplay_policy: bool = True    # False, an experiment: the rows of self-play carry no policy loss
 
 
 def targets_of(rows, policy, enc, w, rng):
@@ -41,6 +42,8 @@ def targets_of(rows, policy, enc, w, rng):
     flags = rows["flags"]
     target = np.zeros(int(begin[-1]), np.float32)
     has_policy = (flags & ROW_POLICY) != 0
+    if not w.selfplay_policy:
+        has_policy &= rows["source"] == SOURCE_BASELINE
     for i in np.nonzero(has_policy)[0]:
         k = int(counts[i])
         if flags[i] & ROW_SET:

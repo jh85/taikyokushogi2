@@ -157,6 +157,12 @@ def test_losses(enc, base_block, self_block):
     tn = train.targets_of(r, policy, e, w, np.random.default_rng(0))
     batch, t = train.to_torch(e, tn, torch.device("cpu"))
     net.eval()
+    # the experiment without the policy loss on the rows of self-play: only their policy rows and targets go
+    off = train.targets_of(r, policy, e, train.Losses(fate=0.1, value_fraction=1.0, selfplay_policy=False), np.random.default_rng(0))
+    check(list(off["policy_rows"]) == [True] * 4 + [False] * 4 and list(tn["policy_rows"]) == [True] * 8 and
+          np.array_equal(off["policy_target"][:e["move_begin"][4]], tn["policy_target"][:e["move_begin"][4]]) and
+          not off["policy_target"][e["move_begin"][4]:].any() and np.array_equal(off["value_weight"], tn["value_weight"]) and
+          np.array_equal(off["short_rows"], tn["short_rows"]), "without the policy loss on the rows of self-play")
     with torch.no_grad():
         out = net(batch)
         ls = train.losses(out, batch, t, w)
