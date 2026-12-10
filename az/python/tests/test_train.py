@@ -132,6 +132,20 @@ def test_selfplay_rows(tmp, enc):
         stored = policy[i].view(np.float16).astype(np.float32)
         check(len(stored) == g.plies["legal"][ply] and np.abs(stored - pi).max() < 2e-3 and r["flags"][i] == rows.ROW_POLICY | rows.ROW_SHORT, "the improved policy of a row")
         check(np.allclose(r["mix"][i], g.plies["mix"][ply]) and np.allclose(r["raw"][i], g.plies["raw"][ply]), "the stored values of a row")
+    # the policy target with a value weight of its own
+    os.makedirs(os.path.join(tmp, "self_rows_quarter"), exist_ok=True)
+    rows.selfplay_part(path, os.path.join(tmp, "self_rows_quarter", "p0000"), lam=lam, lam_short=lam_short, cut_average=16, target_scale=0.25)
+    r4, policy4 = rows.Block(os.path.join(tmp, "self_rows_quarter")).take(np.arange(len(block)))
+    differs = 0
+    for i in range(len(block)):
+        g = games[int(r4["game"][i])]
+        ply = int(r4["ply"][i])
+        logits, visited, _d = g.detail(ply)
+        pi, _mix = records.improved_policy(logits, g.plies["raw"][ply].astype(np.float32), visited, 50.0, 0.25)
+        stored = policy4[i].view(np.float16).astype(np.float32)
+        check(np.abs(stored - pi).max() < 2e-3, "the improved policy of a row, built with a quarter of the value weight")
+        differs += np.abs(stored - policy[i].view(np.float16).astype(np.float32)).max() > 0.01
+    check(differs > 0 and np.array_equal(r4["value"], r["value"]), "only the policy target changes with its weight")
     # a cut episode: e is the mean of the last 16 values and of the search of the last position
     g = games[0]
     check(g.header["end"] == records.END_TRUNCATED and len(g.plies) == g.moves + 1, "the episodes are cut, with a search of the last position")

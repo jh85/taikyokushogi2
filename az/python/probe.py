@@ -7,7 +7,9 @@ RUN/probe (or --out).
     probe.py noise --run RUN [--records PATTERN] [--positions 600] [--visits 512]
     probe.py settings --run RUN --positions FILE.json [--net NET] [--out DIR] [--only 0,1] [--free-only]
     probe.py match --run RUN --settings 0,1,5 [--games 200]
-    probe.py retrain --run RUN --name NAME [--no-selfplay-policy] [--selfplay-only] [--all-value-rows]
+    probe.py retrain --run RUN --name NAME [--no-selfplay-policy] [--selfplay-only] [--all-value-rows] [--target-weight W]
+    probe.py target --run RUN [--records LABEL=GLOB ...]
+    probe.py threat --run RUN
 
 free: every position of the records in which a royal is free (az/src/audit.h), by how the move was
 found: the root by rule (a win in 1 or 3, played without the network), or the search. For the
@@ -27,6 +29,14 @@ search --full: a search of a match under a setting against the search of a match
 
 retrain: the training of an iteration again, from the same network on the same rows with the same
 seed, with one thing changed; the network goes to RUN/probe/retrain/NAME.
+
+target: the policy target under a value weight of its own. The halving is played at weight 1 on the
+traced values of `noise`; the target is built under each of RULES and set against the target built
+from the values after 512 visits. With --records also: the share of the target on the capture, in
+the searches with a free royal of those records.
+
+threat: the real results of the held-out baseline games for positions in which a royal of the side to
+move is under capture, and for positions right after a royal was lost.
 
 The settings are options of `tk-az play` (az/src/search.h); none of them is a rule. GPU 0 only.
 """
@@ -892,6 +902,14 @@ def retrain_main(a):
     tr.set_lr(cfg["lr"])
     blocks = {k: rows.Block(os.path.join(loop.iteration_dir(a.run, a.series, k), "rows")) for k in range(max(1, i - cfg["window"] + 1), i + 1)
               if os.path.exists(os.path.join(loop.iteration_dir(a.run, a.series, k), "rows", "done"))}
+    if a.target_weight is not None:
+        # the rows of the iteration again, the policy target built with another value weight
+        rows_dir = os.path.join(out, "rows")
+        if not os.path.exists(os.path.join(rows_dir, "done")):
+            rows.build_block("selfplay", files, rows_dir, processes=cfg["processes"], lam=cfg["lam"], lam_short=cfg["lam_short"],
+                             source=cfg["value_source"], cut_average=cfg["cut_average"], target_scale=a.target_weight)
+            open(os.path.join(rows_dir, "done"), "w").write("\n")
+        blocks[i] = rows.Block(rows_dir)
     if a.selfplay_only:
         window, share = train.Window(), 0.0
         for b in blocks.values():
@@ -902,7 +920,7 @@ def retrain_main(a):
     running = loop.train_on(tr, window, cfg, w, a.steps or cfg["steps"], cfg["seed"] + i, device, lambda text: print(a.name + ": " + text, flush=True))
     torch.save(tr.checkpoint({"iteration": i, "train_loss": running, "probe": a.name}), os.path.join(out, "net.pt"))
     with open(os.path.join(out, "result.json"), "w") as f:
-        json.dump({"from": net_path, "steps": a.steps or cfg["steps"], "stage_a_share": share, "losses": vars(w), "train_loss": running,
+        json.dump({"from": net_path, "steps": a.steps or cfg["steps"], "stage_a_share": share, "losses": vars(w), "train_loss": running, "target_weight": a.target_weight,
                    "rows": int(counts[0]), "rows_free_royal": int(counts[1]), "rows_after_spared": int(counts[2]), "seconds": time.time() - t0}, f, indent=1)
 
 
@@ -962,6 +980,7 @@ def main():
     t.add_argument("--no-selfplay-policy", action="store_true", help="the rows of self-play carry no policy loss")
     t.add_argument("--selfplay-only", action="store_true", help="no rows of stage A in the window")
     t.add_argument("--all-value-rows", action="store_true", help="every row carries the value loss, not a quarter")
+    t.add_argument("--target-weight", type=float, help="the value weight the policy target of the iteration's rows is built with")
     a = ap.parse_args()
     if a.command == "free":
         free_main(a)

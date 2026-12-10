@@ -195,11 +195,13 @@ def top_outside(logits, moves, pi, top=16):
 
 
 def selfplay_part(path, prefix, lam=1 - 1 / 128, lam_short=1 - 1 / 16, source="mix", cut_average=16, royal_horizons=(16, 64),
-                  fate_horizon=16):
+                  fate_horizon=16, target_scale=None):
     """Rows from the self-play records of one file: every ply whose search was recorded in full. The value
     target is the lambda-return over the values of all plies of its episode (records.value_targets), the
     short-term target the same with lam_short; at a proven root both are the exact value. The policy
-    target is the improved policy, or the winning move at a proven win. Returns the meta of the part."""
+    target is the improved policy, or the winning move at a proven win. target_scale: the value weight
+    (c_scale) the policy target is built with; None: the one the search played with. Returns the meta of
+    the part."""
     enc = encoder()
     out, policy, at, games = [], [], 0, 0
     count = {"searched": 0, "proven": 0, "sampled": 0, "sampled_outside": 0, "mass_outside": 0.0, "root_tested": 0, "root_fired": 0,
@@ -242,7 +244,8 @@ def selfplay_part(path, prefix, lam=1 - 1 / 128, lam_short=1 - 1 / 16, source="m
             flags = ROW_SHORT
             if kind == records.KIND_SEARCHED:
                 agent = h["agent"][int(r["mover"][i])]
-                pi, _ = enc.improved_policy(logits, pl["raw"][t].astype(np.float32), visited, float(agent["c_visit"]), float(agent["c_scale"]))
+                pi, _ = enc.improved_policy(logits, pl["raw"][t].astype(np.float32), visited, float(agent["c_visit"]),
+                                            float(agent["c_scale"]) if target_scale is None else float(target_scale))
                 flags |= ROW_POLICY
                 count["searched"] += 1
                 sampled, outside, mass = top_outside(logits, visited["move"].astype(np.int64), pi)
