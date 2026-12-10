@@ -322,20 +322,28 @@ def noise_main(a):
         with sp.Server({0: net}, os.path.join(out, "server.log")) as server:
             # as the full search of self-play samples its moves; every one of them gets `visits` visits
             sp.play(os.path.join(out, "play.log"), jobs=jobs, server=server.address, threads=a.threads, slots=a.slots, seed=cfg["seed"] + 9,
-                    extra=["--m", str(cfg["m"]), "--full-prob", "1", "--no-final-search", "--even-visits", str(a.visits), "--trace-q", trace])
+                    extra=["--m", str(cfg["m"]), "--full-prob", "1", "--no-final-search", "--even-visits", str(a.visits), "--trace-q", trace,
+                           "--gumbel", str(a.gumbel)])
         open(os.path.join(out, "done"), "w").write("\n")
     result = noise_table(trace, a.visits)
     if free:
         print()
-        result["capture"] = capture_trace(trace, free, a.visits)
+        result["capture"] = capture_trace(trace, free, a.visits, open_jobs=open_jobs_of(a.open_from) if a.open_from else None)
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(result, f, indent=1)
 
 
-def capture_trace(path, positions, visits, out=sys.stdout):
+def open_jobs_of(path):
+    """The positions of a trace that its network holds open (value within 0.9), by job."""
+    return {int(r["job"]) for r in csv.DictReader(open(path)) if int(r["ply"]) == 0 and abs(float(r["raw"])) <= 0.9}
+
+
+def capture_trace(path, positions, visits, out=sys.stdout, open_jobs=None):
     """The trace of positions with a free royal: the value of the capture against the values of the
     other sampled moves, after few visits and after all of them. Says whether the search passes over
-    the capture because its values are noisy, or because they stay higher for other moves."""
+    the capture because its values are noisy, or because they stay higher for other moves.
+    open_jobs: the positions to count as open, so that two networks are compared on the same ones;
+    None: those the traced network itself holds open."""
     enc = lib.Encoder()
     by_job = collections.defaultdict(list)
     for r in csv.DictReader(open(path)):
@@ -351,7 +359,7 @@ def capture_trace(path, positions, visits, out=sys.stdout):
         q = {k: np.array([float(r["q%d" % k]) for r in rows]) for k in steps}
         if not is_capture.any() or is_capture.all() or not all(np.isfinite(v).all() for v in q.values()):
             continue
-        a = acc["game open" if abs(float(rows[0]["raw"])) <= 0.9 else "game decided"]
+        a = acc["game open" if (job in open_jobs if open_jobs is not None else abs(float(rows[0]["raw"])) <= 0.9) else "game decided"]
         a["prior"].append(float(max(float(r["prior"]) for r, c in zip(rows, is_capture) if c)))
         for k in steps:
             capture, others = q[k][is_capture].max(), q[k][~is_capture]
@@ -1025,6 +1033,161 @@ def retrain_main(a):
                    "rows": int(counts[0]), "rows_free_royal": int(counts[1]), "rows_after_spared": int(counts[2]), "seconds": time.time() - t0}, f, indent=1)
 
 
+# ---------------------------------------------------------------- the fixed starts, and the weight of the policy target
+
+def starts_main(a):
+    """Writes RUN/free_starts.json: the positions of `free --out` that the search decided, each with
+    whether the network of the trace held the game open. The loop reports the prior on the capture at
+    these positions at every iteration."""
+    free = [r for r in json.load(open(a.free)) if not r.get("by_rule", r.get("won_at_once"))]
+    is_open = open_jobs_of(a.trace)
+    data = [{"sample": r["sample"], "start_kind": r["start_kind"], "open": job in is_open} for job, r in enumerate(free)]
+    path = os.path.join(a.run, "free_starts.json")
+    with open(path, "w") as f:
+        json.dump(data, f)
+    print("%s: %d positions, %d of them open" % (path, len(data), sum(r["open"] for r in data)))
+
+
+WEIGHTS = [0.25, 0.5, 1.0]
+
+
+def choose_weight(lost, gap, limit=0.10):
+    """The rule of training v0.3, 4.2. lost: {weight: cross-entropy lost on the traces}; gap: {weight: prior
+    less target on the capture at the fixed starts}. The weight that loses least among those whose target
+    stays within `limit` of the prior; if none does, the smallest."""
+    ok = [w for w in sorted(lost, key=lambda w: lost[w]) if gap[w] <= limit]
+    return ok[0] if ok else min(lost)
+
+
+def weight_main(a):
+    """The weight of the policy target for a network: the noise of its values on positions of `records`,
+    the target under each weight against the target from the values after all visits, and the target on the
+    capture at the fixed starts with a free royal. Writes OUT/weight.json. GPU 0."""
+    from tkaz import royals, selfplay as sp
+    import loop
+    cfg = loop.config(a.run)
+    out = a.out
+    os.makedirs(out, exist_ok=True)
+    noise_main(argparse.Namespace(run=a.run, out=os.path.join(out, "noise"), records=a.records, positions=a.positions, visits=a.visits,
+                                  net=a.net, threads=16, slots=6, free=None, open_from=None, gumbel=cfg["gumbel"]))
+    noise = json.load(open(os.path.join(out, "noise", "result.json")))
+    table = NoiseTable(noise)
+    traced = [p for p in trace_positions(os.path.join(out, "noise", "trace.csv")) if len(p["prior"]) == 16 and abs(p["raw"]) <= 0.9]
+    print("\nopen positions: %d" % len(traced))
+    targets = trace_targets(traced, table)
+    trace_table(targets)
+    # the fixed starts, each `repeat` times under the search of self-play
+    d = os.path.join(out, "starts")
+    if not os.path.exists(os.path.join(d, "done")):
+        os.makedirs(d, exist_ok=True)
+        samples, _ = royals.load_starts(os.path.join(a.run, "free_starts.json"))
+        enc = lib.Encoder()
+        jobs = os.path.join(d, "jobs.txt")
+        with open(jobs, "w") as f:
+            for job in range(len(samples) * a.repeat):
+                f.write(enc.job_line(samples[job // a.repeat], job, 0, 0, 0, 1).rstrip("\n") + "\n")
+        for f in glob.glob(os.path.join(d, "*.tkg")):
+            os.remove(f)
+        with sp.Server({0: a.net}, os.path.join(d, "server.log")) as server:
+            sp.play(os.path.join(d, "play.log"), jobs=jobs, server=server.address, out=os.path.join(d, "free"), threads=cfg["threads"],
+                    slots=cfg["slots"], seed=cfg["seed"] + 7, extra=[x for x in loop.selfplay_options(cfg) if x != "--bare-royals-end"] + ["--no-final-search"])
+        open(os.path.join(d, "done"), "w").write("\n")
+    files = sorted(glob.glob(os.path.join(d, "free-*.tkg")))
+    name = {0.25: "weight 1/4", 0.5: "weight 1/2", 1.0: "weight 1"}
+    lost = {w: targets[name[w]]["kl"] for w in WEIGHTS}
+    starts = {w: royals.numbers(royals.positions(files, target_scale=w, processes=cfg["processes"])) for w in WEIGHTS}
+    gap = {w: starts[w]["prior_on_capture"] - starts[w]["target_on_capture"] for w in WEIGHTS}
+    first = starts[WEIGHTS[0]]
+    print("\nthe fixed starts: %d searches, the royal taken in %d; %d searches in full, prior on the capture %.1f %%" % (
+        first["positions"], first["taken"], first["searches_with_detail"], 100 * first["prior_on_capture"]))
+    print("\n| Weight of the target | Cross-entropy lost on the traces (the prior: %.3f) | Target on the capture at the starts | Below the prior |" % targets["the prior"]["kl"])
+    print("| --- | --- | --- | --- |")
+    for w in WEIGHTS:
+        print("| %s | %.3f | %.1f %% | %.1f points |" % (w, lost[w], 100 * starts[w]["target_on_capture"], 100 * gap[w]))
+    chosen = choose_weight(lost, gap)
+    print("\nthe weight by the rule: %s" % chosen)
+    with open(os.path.join(out, "weight.json"), "w") as f:
+        json.dump({"weight": chosen, "network": a.net, "gumbel": cfg["gumbel"], "cross_entropy_lost": {str(w): lost[w] for w in WEIGHTS},
+                   "prior_loses": targets["the prior"]["kl"], "starts": {str(w): starts[w] for w in WEIGHTS},
+                   "noise": {str(k): float(table.noise(k)) for k in (1, 3, 7, 15)}, "signal": float(table.signal), "open_positions": len(traced)}, f, indent=1)
+
+
+# ---------------------------------------------------------------- the global inputs, in the run's positions and in the baseline's
+
+GLOBAL_NAMES = ["mover has 1 royal", "mover has 2 royals", "mover has 3 or more", "opponent has 1 royal", "opponent has 2", "opponent has 3 or more",
+                "royals of the mover under capture: 0", "1", "2 or more", "royals of the opponent under capture: 0", "1", "2 or more",
+                "all royals of the mover under capture", "position seen once", "twice", "three times",
+                "plies since the last capture or promotion (log)", "ply (log)", "material of the mover (log)", "material of the opponent (log)",
+                "pieces of the mover / 402", "pieces of the opponent / 402", "value of the mover's pieces under capture (log)",
+                "value of the opponent's pieces under capture (log)", "legal moves of the mover (log)", "legal moves of the opponent (log)"]
+
+
+def inputs_of(samples, flat):
+    """The 26 global inputs of positions, as the encoder sends them or with the four sums as a network with
+    royal_sums = "flat" reads them."""
+    import torch
+    from tkaz import model, server as server_mod
+    enc = lib.Encoder(threads=16)
+    net = model.Net(model.Config.of_size("S", trunk="R", royal_sums="flat" if flat else "last"), server_mod.tables_of(enc))
+    out = []
+    for a in range(0, len(samples), 512):
+        e = enc.encode(samples[a:a + 512])
+        g = net.globals_of(torch.as_tensor(e["board"].astype(np.int64)), torch.as_tensor(e["planes"]), torch.as_tensor(e["global"]))
+        out.append(g.numpy())
+    return np.concatenate(out) if out else np.zeros((0, 26), np.float32)
+
+
+def globals_main(a):
+    """The means of the global inputs in four classes of positions, by the royals of the side to move and of
+    the other side: a royal of the side to move was just captured, or one is under capture. Once for the
+    positions of the run (the fixed starts with a free royal, after the capture and after each other move
+    the search sampled there), once for the positions of the baseline's held-out games."""
+    from tkaz import royals
+    enc = lib.Encoder()
+    samples, _ = royals.load_starts(os.path.join(a.run, "free_starts.json"))
+    sampled = collections.defaultdict(set)
+    for r in csv.DictReader(open(a.trace)):
+        if int(r["ply"]) == 0:
+            sampled[int(r["job"])].add(int(r["move"]))
+    after = {"capture": [], "other": []}
+    e = enc.encode(samples)
+    for job in range(len(samples)):
+        lo, hi = e["move_begin"][job], e["move_begin"][job + 1]
+        royal = set(np.nonzero(e["royals_captured"][lo:hi] > 0)[0].tolist())
+        for move in sorted(royal | sampled[job]):
+            after["capture" if move in royal else "other"].append(enc.sample_after(samples[job], move))
+    files = sorted(glob.glob(os.path.join(a.run, "baseline", "games", "c00-*.tkg")))[:a.files]
+    with Pool(min(a.processes, len(files))) as pool:
+        parts = pool.map(threat_part, [(f, a.per_game, k, True) for k, f in enumerate(files)])
+    kept = [x for p in parts for x in p[1]]
+    names = {(1, 1, "lost"): THREAT_CLASSES[2], (1, 2, "lost"): THREAT_CLASSES[6], (2, 1, "under"): THREAT_CLASSES[0], (2, 2, "under"): THREAT_CLASSES[4]}
+    result = {}
+    for flat in (False, True):
+        columns = {}
+        for (own, other, what), name in names.items():
+            run_samples = np.concatenate(after["capture" if what == "lost" else "other"])
+            g = inputs_of(run_samples, flat)
+            sel = (g[:, own - 1] == 1) & (g[:, 3 + other - 1] == 1)       # the royals of the side to move and of the other side
+            if what == "under":
+                sel &= g[:, 6] == 0                                       # a royal of the side to move is under capture
+            base = np.frombuffer(b"".join(x[2] for x in kept if x[0] == name), lib.SAMPLE)
+            columns[name] = (g[sel], inputs_of(base, flat))
+        key = "every royal at its ordinary value in the sums" if flat else "as the encoder sends them"
+        result[key] = {name: {"run": {"positions": int(len(r)), "mean": r.mean(0).tolist(), "sd": r.std(0).tolist()},
+                              "baseline": {"positions": int(len(b)), "mean": b.mean(0).tolist(), "sd": b.std(0).tolist()}} for name, (r, b) in columns.items()}
+        print("\nThe global inputs, %s: mean in the run's positions, mean in the baseline's (their standard deviation there)" % key)
+        print("| Input | " + " | ".join("%s: run (%d), baseline (%d)" % (n, len(r), len(b)) for n, (r, b) in columns.items()) + " |")
+        print("| --- | " + " | ".join("---" for _ in columns) + " |")
+        for i, label in enumerate(GLOBAL_NAMES):
+            cells = []
+            for n, (r, b) in columns.items():
+                far = abs(r[:, i].mean() - b[:, i].mean()) / max(1e-9, b[:, i].std()) if len(r) and len(b) else 0
+                cells.append("%s%.3f, %.3f (%.3f)%s" % ("**" if far > 1 else "", r[:, i].mean() if len(r) else float("nan"), b[:, i].mean(), b[:, i].std(), "**" if far > 1 else ""))
+            print("| %s | " % label + " | ".join(cells) + " |")
+    with open(os.path.join(a.run, "probe", "globals.json"), "w") as f:
+        json.dump(result, f, indent=1)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
@@ -1036,6 +1199,8 @@ def main():
     n.add_argument("--records", help="pattern of the record files to draw positions from (default: iteration 1 of the series iter)")
     n.add_argument("--positions", type=int, default=600)
     n.add_argument("--free", help="the file written by `free --out`: trace its positions that the search decided, in place of a sample")
+    n.add_argument("--gumbel", type=float, default=1.0, help="scale of the noise the 16 moves are sampled with (day 1 ran with 1)")
+    n.add_argument("--open-from", help="with --free: a trace of the same positions by another network; its open positions are the ones counted as open")
     n.add_argument("--visits", type=int, default=512)
     n.add_argument("--net")
     n.add_argument("--out")
@@ -1056,6 +1221,24 @@ def main():
     t.add_argument("--records", action="append", help="LABEL=GLOB[,GLOB]: records to take the searches with a free royal from; "
                    "a label that ends in 'starts' takes the first ply of every game only")
     t.add_argument("--processes", type=int, default=32)
+    st = sub.add_parser("starts")
+    st.add_argument("--run", required=True)
+    st.add_argument("--free", required=True, help="the file written by `free --out`")
+    st.add_argument("--trace", required=True, help="the trace of `noise --free` on that file by the network whose open positions count as open")
+    w = sub.add_parser("weight")
+    w.add_argument("--run", required=True)
+    w.add_argument("--net", required=True)
+    w.add_argument("--records", required=True, help="pattern of the record files to draw the traced positions from")
+    w.add_argument("--out", required=True)
+    w.add_argument("--positions", type=int, default=600)
+    w.add_argument("--visits", type=int, default=512)
+    w.add_argument("--repeat", type=int, default=16, help="searches from every fixed start")
+    g = sub.add_parser("globals")
+    g.add_argument("--run", required=True)
+    g.add_argument("--trace", required=True, help="the trace of `noise --free` on the fixed starts: its sampled moves are the other moves")
+    g.add_argument("--files", type=int, default=16)
+    g.add_argument("--per-game", type=int, default=60)
+    g.add_argument("--processes", type=int, default=32)
     h = sub.add_parser("threat")
     h.add_argument("--run", required=True)
     h.add_argument("--files", type=int, default=16)
@@ -1096,6 +1279,12 @@ def main():
         target_main(a)
     elif a.command == "threat":
         threat_main(a)
+    elif a.command == "starts":
+        starts_main(a)
+    elif a.command == "weight":
+        weight_main(a)
+    elif a.command == "globals":
+        globals_main(a)
     elif a.command == "match":
         match_main(a)
     else:

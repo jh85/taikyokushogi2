@@ -17,7 +17,7 @@ import torch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from tkaz import archive as A  # noqa: E402
 from tkaz import episodes as E  # noqa: E402
-from tkaz import lib, model, records, report, rows, selfplay, server, train  # noqa: E402
+from tkaz import lib, model, records, report, rows, royals, selfplay, server, train  # noqa: E402
 import loop  # noqa: E402
 import probe  # noqa: E402
 
@@ -356,6 +356,88 @@ def test_probe(tmp, enc):
     text = io.StringIO()
     probe.free_summary(found, text)
     check(text.getvalue().startswith("positions with a free royal: %d, taken %d" % (len(found), sum(r["took"] for r in found))), "the summary")
+    # tkaz.royals counts the same positions, with the same prior and target
+    pos = royals.positions(sorted(glob.glob(os.path.join(tmp, "freeplay-*.tkg"))), processes=1)
+    mine = {(int(r["job"]), int(r["ply"])): r for r in pos}
+    theirs = {(r["job"], r["ply"]): r for r in found if not r["by_rule"]}
+    check(len(mine) > 0 and sorted(mine) == sorted(theirs), "tkaz.royals finds the positions the search decided")
+    check(all(bool(mine[k]["took"]) == theirs[k]["took"] and bool(mine[k]["full"]) == theirs[k]["full"] for k in mine) and
+          all(abs(mine[k]["prior"] - theirs[k]["prior_of_capture"]) < 1e-6 and abs(mine[k]["target"] - theirs[k]["target_on_capture"]) < 1e-5
+              for k in mine if "prior_of_capture" in theirs[k]) and
+          sum(np.isfinite(mine[k]["prior"]) for k in mine) == sum("prior_of_capture" in r for r in theirs.values()), "with what was taken, the prior and the target")
+    nums = royals.numbers(pos)
+    check(nums["positions"] == len(theirs) and nums["taken"] == sum(r["took"] for r in theirs.values()) and
+          nums["episodes"] == len({k[0] for k in theirs}) and nums["searches_with_detail"] == sum("prior_of_capture" in r for r in theirs.values()), "and their numbers")
+    quarter = royals.positions(sorted(glob.glob(os.path.join(tmp, "freeplay-*.tkg"))), target_scale=0.25, processes=1)
+    d = np.isfinite(pos["prior"])
+    check(np.allclose(quarter["prior"][d], pos["prior"][d]) and not np.allclose(quarter["target"][d], pos["target"][d]), "the target under another weight")
+    # the position after a move, and the network's prior on the capture at fixed starts
+    some = [r for r in found if not r["by_rule"]][:8]
+    samples = np.frombuffer(b"".join(bytes.fromhex(r["sample"]) for r in some), lib.SAMPLE)
+    e = enc.encode(samples)
+    ok, afters = True, []
+    for i in range(len(samples)):
+        lo, hi = e["move_begin"][i], e["move_begin"][i + 1]
+        capture = int(np.nonzero(e["royals_captured"][lo:hi] > 0)[0][0])
+        after = enc.sample_after(samples[i], capture)[0]
+        afters.append(after)
+        g_before, g_after = e["global"][i], enc.encode(np.array([after]))["global"][0]
+        # the opponent had k royals; it is to move now and has k - 1
+        ok &= after["stm"] == 1 - samples[i]["stm"] and after["ply"] == samples[i]["ply"] + 1 and after["since_irreversible"] == 0
+        ok &= int(np.argmax(g_before[3:6])) - 1 == int(np.argmax(g_after[0:3])) and after["last_known"] == 1
+    check(ok and len(samples) > 0, "the position after the capture: the other side to move, with a royal less")
+    try:
+        enc.sample_after(samples[0], 60000)
+        check(False, "a move that is not there is refused")
+    except ValueError:
+        check(True, "a move that is not there is refused")
+    import torch
+    from tkaz import server as server_mod
+    net = server_mod.random_network(enc)
+    is_open = np.arange(len(samples)) % 2 == 0
+    got = royals.prior_at_starts(net, torch.device("cpu"), samples, is_open)
+    batch, _ = train.to_torch(e, None, torch.device("cpu"))
+    net.eval()
+    with torch.no_grad():
+        logits = net(batch)["policy"].numpy()
+    by_hand = []
+    for i in range(len(samples)):
+        lo, hi = e["move_begin"][i], e["move_begin"][i + 1]
+        p = np.exp(logits[lo:hi] - logits[lo:hi].max())
+        by_hand.append(p[e["royals_captured"][lo:hi] > 0].sum() / p.sum())
+    check(got["positions"] == len(samples) and abs(got["prior_on_capture"] - np.mean(by_hand)) < 1e-5 and
+          abs(got["open_prior_on_capture"] - np.mean(np.array(by_hand)[is_open])) < 1e-5, "the prior on the capture at fixed starts")
+    # the four sums of the global inputs, computed by the network: as the encoder has them, and with every royal at its
+    # ordinary value. On the positions before and after the capture: after it a side often has one royal.
+    samples = np.concatenate([samples, np.array(afters)])
+    e = enc.encode(samples)
+    batch, _ = train.to_torch(e, None, torch.device("cpu"))
+    board, planes, sent = batch["board"], batch["planes"], batch["global"]
+    last, flat = net.sums(board, planes, flat=False), net.sums(board, planes, flat=True)
+    check(torch.allclose(last, sent[:, [18, 19, 22, 23]], atol=1e-6), "the network's own sums are the encoder's")
+    value, last_royal = enc.value_table()
+    desc = enc.descriptor_table()
+    royal_token = desc[:, 1 + 56 + 32 + 20 + 3 + 5] > 0
+    ok = True
+    for i in range(len(samples)):
+        b = e["board"][i].astype(np.int64)
+        mover, opp = (b > 0) & (b <= lib.NNOT), b > lib.NNOT
+        sums = [value[b[mover]].sum(), value[b[opp]].sum(), value[b[mover & (e["planes"][i][1] > 0)]].sum(), value[b[opp & (e["planes"][i][0] > 0)]].sum()]
+        ok &= np.allclose(flat[i].numpy(), np.log2(1 + np.array(sums)) / 16, atol=1e-6)
+        ok &= all((flat[i, k] < last[i, k]) == (royal_token[b[side]].sum() == 1) for k, side in ((0, mover), (1, opp)))
+    single = bool((flat[:, :2] < last[:, :2]).any())
+    check(ok and single, "with every royal at its ordinary value: the sums by hand, and lower where and only where a side has one royal")
+    flat_net = model.Net(model.Config.of_size("S", trunk="R", royal_sums="flat"), server_mod.tables_of(enc))
+    flat_net.load_state_dict(net.state_dict())
+    flat_net.eval()
+    with torch.no_grad():
+        g = flat_net.globals_of(board, planes, sent)
+        differs = not torch.allclose(flat_net(batch)["value"], net(batch)["value"])
+    keep = [k for k in range(26) if k not in (18, 19, 22, 23)]
+    check(torch.equal(g[:, keep], sent[:, keep]) and torch.allclose(g[:, [18, 19, 22, 23]], flat) and differs and
+          model.Config(**flat_net.config_dict()).royal_sums == "flat" and model.Config(**{k: v for k, v in net.config_dict().items() if k != "royal_sums"}).royal_sums == "last",
+          "a network with royal_sums = flat reads its own four numbers; a checkpoint from before has the encoder's")
+
     # the value of the capture against the other moves', from a trace
     decided = [r for r in found if not r["by_rule"]]
     check(len(decided) > 0, "the test games have free royals that the search decides")
@@ -452,19 +534,33 @@ def test_report():
     check(n == 3 and abs(share - 2 / 3) < 1e-9, "T4 on the starts within 512 plies of the royal's fall")
     shares, games = report.class_shares_of_games(ep[4:])
     check(games == 1 and np.allclose(shares, [0.32, 0.68, 0, 0, 0]), "the classes of a full game's endgame: 100 plies")
-    ref = {"audit": {"all": {"free_royal_taken": 0.99, "free_royal_search_taken": 1.0}}, "t4": {"share": 0.8}, "since": {"median": 5.0},
+    ref = {"t4": {"share": 0.8}, "since": {"median": 5.0},
            "episodes": {"M": {"no_capture_or_promotion": 0.0}, "E": {"no_capture_or_promotion": 0.02}}}
 
-    def rep(taken=0.97, value=0.6, const=0.7, t4=0.7, since=6.0, policy=0.3, none=0.02, auc=(0.9, 0.8)):
-        return {"audit": {"all": {"free_royal_positions": 300, "free_royal_taken": 0.99, "free_royal_by_rule_positions": 200, "free_royal_by_rule_taken": 1.0,
-                                  "free_royal_search_positions": 100, "free_royal_search_taken": taken}}, "unseen": {"loss_value": value, "value_constant": const},
+    def free(positions=100, taken=97, searches=10, prior=0.92, target=0.90):
+        return {"positions": positions, "taken": taken, "searches_with_detail": searches, "prior_on_capture": prior, "target_on_capture": target}
+
+    def rep(taken=97, value=0.6, const=0.7, t4=0.7, since=6.0, policy=0.3, none=0.02, auc=(0.9, 0.8), **other):
+        return {"free_royal": free(taken=taken, **other), "unseen": {"loss_value": value, "value_constant": const},
                 "t4": {"share": t4, "episodes": 500}, "since": {"median": since}, "policy_match": {"score": policy, "games": 200},
                 "episodes": {"M": {"no_capture_or_promotion": 0.0}, "E": {"no_capture_or_promotion": none}},
                 "real": {"all": {"auc_value_64": auc[0], "auc_material_64": auc[1]}}}
 
     fired = lambda r, h=(): sorted(k for k, (f, _t) in report.tripwires(r, list(h), ref).items() if f)
     check(fired(rep()) == [], "nothing fires on a healthy report")
-    check(fired(rep(taken=0.85)) == ["T2"] and "by rule: 200 of 200 taken" in report.tripwires(rep(), [], ref)["T2"][1] and fired(rep(t4=0.39)) == ["T4"] and fired(rep(since=11)) == ["T5"] and fired(rep(none=0.08)) == ["T7"], "T2, T4, T5, T7")
+    check(fired(rep(taken=79)) == ["T2a"] and fired(rep(t4=0.39)) == ["T4"] and fired(rep(since=11)) == ["T5"] and fired(rep(none=0.08)) == ["T7"], "T2a, T4, T5, T7")
+    # T2a: one iteration fires only below 80 %; the 90 % are judged on the last iterations that together have 800 positions
+    low = rep(taken=85)
+    check(fired(low) == [] and fired(low, [low] * 6) == [] and fired(low, [low] * 7) == ["T2a"], "T2a: 85 % fires when 800 positions are together")
+    check(fired(rep(taken=91), [rep(taken=91)] * 9) == [] and fired(rep(taken=97), [low] * 7) == ["T2a"] and fired(rep(taken=97), [low] * 3 + [rep()] * 7) == [],
+          "T2a: the pool is the newest iterations, as many as it takes")
+    check("7 iterations together have 700 positions" in royals.tripwires(low["free_royal"], [low["free_royal"]] * 6)["T2a"][1], "T2a says when the pool is short")
+    check(fired(rep(positions=40, taken=20)) == [], "T2a: one iteration is not judged on fewer than 50 positions")
+    # T2b: the target against the prior, over at least 20 full searches, the last iterations together
+    far = rep(target=0.80)
+    check(fired(far) == [] and fired(far, [far]) == ["T2b"] and fired(rep(target=0.83), [rep(target=0.83)]) == [], "T2b: more than 10 points, on 20 searches")
+    check(fired(rep(searches=20, target=0.60), [far] * 3) == ["T2b"] and fired(rep(searches=20), [far] * 3) == [] and
+          fired(rep(searches=0, prior=None, target=None), [far, far]) == ["T2b"], "T2b: the newest iterations until there are 20 searches")
     check(fired(rep(none=0.04)) == [], "T7 needs five points more than the baseline")
     bad = rep(value=0.8)
     check(fired(bad, [bad] * 3) == [] and fired(bad, [bad] * 4) == ["T3"] and fired(bad, [rep()] + [bad] * 3) == [], "T3: five iterations in a row")
@@ -472,10 +568,10 @@ def test_report():
     check(fired(low, [low] * 4) == ["T8"] and fired(low, [low] * 3) == [], "T8: five iterations in a row")
     high, drop = rep(policy=0.40), rep(policy=0.28)
     check(fired(drop, [high, high, drop]) == ["T6"] and fired(rep(policy=0.33), [high, high, rep(policy=0.33)]) == [] and fired(drop, [high, drop]) == [], "T6 on pooled scores")
-    few = rep()
-    few["audit"]["all"]["free_royal_search_positions"] = 10
-    few["audit"]["all"]["free_royal_search_taken"] = 0.5
-    check(fired(few) == [], "T2 is not judged on a handful of positions")
+    # the rule for the weight of the target: the least loss among the weights that keep the target near the prior
+    check(probe.choose_weight({0.25: 0.34, 0.5: 0.33, 1.0: 0.70}, {0.25: 0.03, 0.5: 0.09, 1.0: 0.4}) == 0.5 and
+          probe.choose_weight({0.25: 0.34, 0.5: 0.33, 1.0: 0.70}, {0.25: 0.03, 0.5: 0.2, 1.0: 0.4}) == 0.25 and
+          probe.choose_weight({0.25: 0.34, 0.5: 0.33, 1.0: 0.30}, {0.25: 0.2, 0.5: 0.2, 1.0: 0.4}) == 0.25, "the weight of the target by the rule")
     rows_csv = [{"winner": "0", "sente_agent": "0", "plies": "100", "end": "royals"}, {"winner": "0", "sente_agent": "1", "plies": "50", "end": "royals"},
                 {"winner": "-1", "sente_agent": "0", "plies": "10000", "end": "move-limit"}, {"winner": "1", "sente_agent": "1", "plies": "300", "end": "royals"}]
     s = selfplay.score_of(rows_csv)
