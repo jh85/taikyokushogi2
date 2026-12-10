@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Comparisons on the first records of stage B (docs/az_training_v0.2.md, 4.2 and 5): which root value
+"""Comparisons on the first records of stage B (docs/az_training_v0.3.md, 4.1 and 9): which root value
 and which horizon go into the lambda-return, and whether the piece-fate target helps.
 
     .venv/bin/python az/python/compare.py --run RUN --series iter --iterations 1-4
 
 Every variant is trained from the same checkpoint (default: the network of stage A), with the same
 seed and the same number of steps, on the rows of the same episodes; only the value targets differ
-(or the weight of the fate loss). One record file of every iteration is held out. The variants are
+(or the weight of the fate loss). --held record files of every iteration are held out (4 by default;
+one file did not separate the variants on the first run). The variants are
 scored on the held-out episodes that ended with a real result, by the measures of review 2.1: the
 AUC of the value against the result in classes of the distance to the end, next to material, and the
 calibration. Targets cannot be compared by their own loss: each variant has its own.
@@ -52,6 +53,7 @@ def main():
     ap.add_argument("--processes", type=int, default=48)
     ap.add_argument("--variants", default=None, help="names, comma separated (default: all)")
     ap.add_argument("--keep-rows", action="store_true")
+    ap.add_argument("--held", type=int, default=4, help="record files of every iteration that are held out")
     a = ap.parse_args()
     run = os.path.abspath(a.run)
     lo, hi = (int(x) for x in a.iterations.split("-"))
@@ -64,11 +66,12 @@ def main():
     train_files, held_files = [], []
     for i in range(lo, hi + 1):
         files = sorted(glob.glob(os.path.join(run, a.series, "%04d" % i, "games", "g-*.tkg")))
-        held_files.append(files[-1])                    # the episodes of one worker thread
-        train_files += files[:-1]
+        assert len(files) > a.held, "iteration %d has only %d record files" % (i, len(files))
+        held_files += files[-a.held:]                   # the episodes of --held worker threads
+        train_files += files[:-a.held]
     import loop
     cfg = loop.config(run)
-    common = dict(lam_short=cfg["lam_short"], cut_average=cfg["cut_average"])
+    common = dict(lam_short=cfg["lam_short"], cut_average=cfg["cut_average"], target_scale=loop.target_weight(run, a.series, cfg))
 
     def block_of(name, files, source, horizon):
         path = os.path.join(out, "rows_" + name)
