@@ -170,3 +170,90 @@ measures of the held-out report. Had the corrected inputs shown any gain at the 
 would have put the two readings to you instead of deciding. Adopting would also have cost four
 hours of pre-training and the measurements of the first report over again on a new network, for
 no measured gain.
+
+## 2. Before day 1: the exit test, the weight of the target, the throwaway iteration
+
+Written on 2026-12-10 at the start of day 1.
+
+### 2.1 The extended exit test
+
+The network is that of stage A. Its four matches are those of the first exit test, taken over
+and not played again: the same network, and a match has no noise and its own settings, which
+did not change. What is new is counted on their records and on a sample of self-play under the
+settings of the restart (Gumbel noise 1/4, full value weight): 1,157 episodes from the first
+archive, 697,782 plies.
+
+| | Result | Stop if |
+| --- | --- | --- |
+| Search against the policy alone | 98.8 % of 200 | below 55 % |
+| Search against the baseline | 99.5 % of 200 | below 25 % |
+| Search against the two random players | 100 %, 100 % | below 90 % |
+| Free royals the search decides, in the two matches of the search | 82 of 82 taken | fewer than 80 %, with at least 50 |
+| The same in the sample of self-play | 60 of 64 taken (93.8 %) | the same |
+
+**Every stop condition is passed.**
+
+| The sample of self-play | All plies | Searched in full | Searched fast | The baseline's reference |
+| --- | --- | --- | --- | --- |
+| Plies | 697,782 | 174,215 | 523,567 | 1,191,678 |
+| Free royal: decided by rule, taken | 527, all | | | 1,366, all |
+| Free royal: decided by the search, taken | 60 of 64 | 17 of 17 | 43 of 47 | 138 of 138 |
+| A royal left when all could be kept, per 100,000 plies | 16.8 | 29.8 | 12.4 | 0.5 |
+| Winning capture taken | 92.9 % | 90.7 % | 93.7 % | 99.8 % |
+| Mean regret, Pawns | 0.39 | 0.42 | 0.38 | 0.008 |
+
+The four misses are in three episodes (2, 1, 1), all in fast searches. In the 17 full searches
+the prior had 89.3 % on the capture and the policy target 89.4 %. E episodes ended with a real
+result in 64.4 % (765 episodes). The network's prior on the capture at the 230 fixed starts:
+93.7 %, in the 138 open ones 95.2 %. This is the number the iterations report from here on.
+
+### 2.2 The weight of the policy target by the rule
+
+`probe.py weight` on the network of stage A, with 600 positions of the sample above. It is the
+command the strength checkpoint will run.
+
+| Weight of the target | Cross-entropy lost on the traces (the prior: 0.378) | Target on the capture at the fixed starts (prior 93.9 %) | Below the prior |
+| --- | --- | --- | --- |
+| 1/4 | 0.319 | 91.7 % | 2.2 points |
+| 1/2 | 0.326 | 81.0 % | 13.0 points |
+| 1 | 0.644 | 62.2 % | 31.8 points |
+
+**The rule gives 1/4**, the weight day 1 starts with. Only 1/4 stays within 10 points of the
+prior at the starts, and it also loses least. The noise of a value in open positions is as in
+the first report: 0.149 after one visit and 0.071 after 15, against a spread of 0.048 among the
+moves of a position after 512 visits.
+
+### 2.3 The throwaway iteration, and what it says about T2a
+
+One iteration of 155,830 plies and 500 steps, unarmed, in a series of its own. Every step of
+the changed loop ran. Two of its numbers:
+
+- The prior on the capture at the fixed starts went from 93.7 % to 92.5 % (open: 95.2 % to
+  94.2 %) in the 500 steps.
+- **The search took 6 of the 16 free royals it decided.** Ten misses in three episodes: 2, 4
+  and 4. All four full searches among them passed over the capture; the prior had 96 % on it
+  and the target at a quarter kept 90 %.
+
+Sixteen positions are too few for T2a (it needs 50), and the iteration was unarmed. But it is
+the same network and the same settings as the sample of 2.1, and it changes what I told you
+about T2a:
+
+| Samples of this setting on the network of stage A | Plies | Free royals the search decided | Taken | Episodes with a miss, and the misses in them |
+| --- | --- | --- | --- | --- |
+| Before the restart (report of day 1, section 9) | 985,000 | 88 | 82 | 4: six misses |
+| The exit test | 698,000 | 64 | 60 | 3: 2, 1, 1 |
+| The throwaway iteration | 156,000 | 16 | 6 | 3: 2, 4, 4 |
+| Together | 1,839,000 | 168 | 148 (88.1 %) | 10 |
+
+- By episodes, three with a miss in 156,000 plies where the other two samples have 0.4 per
+  100,000: that happens by chance about once in 40. I found no difference between the samples
+  other than their seeds and their size; the loop and the exit test call the same code with
+  the same options.
+- The pooling of T2a was designed on 93.2 % with runs of 1 to 3 misses. If the throwaway is
+  the chance it may be, that still holds (the 90 % on 800 positions fires by chance in 1 to 2
+  evaluations of 100 with the longer runs counted in, the 80 % line in 0.5 iterations of 100).
+- If the true rate is what all samples together say, 88 to 90 %, the search is at the limit
+  and not above it. Then the pooled line stops day 1 at about the ninth iteration in half the
+  cases or more, and the 80 % line stops some iteration of the twelve in four cases of ten.
+- I did not move the limit. You set it at 90 % knowing the search sits near it, and a stop
+  there is the tripwire doing what it is for. Day 1 started with the tripwires as agreed.
