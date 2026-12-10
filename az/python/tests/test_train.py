@@ -352,6 +352,43 @@ def test_probe(tmp, enc):
     text = io.StringIO()
     probe.sharpness_table({probe.SETTINGS[0][0]: row}, text)
     check(text.getvalue().count("\n") == 3 and "50.0 % of 2" in text.getvalue(), "the table by the largest prior")
+    # the policy target under another weight
+    noise = {"classes": {"Root value within ±0.9": {"sd": {"1": 0.15, "2": 0.1, "4": 0.09, "8": 0.085, "15": 0.08},
+                                                    "mean": {"1": 0.06, "2": 0.04, "4": 0.04, "8": 0.03, "15": 0.03}, "spread_of_reference": 0.055}}}
+    table = probe.NoiseTable(noise)
+    check(abs(table.weight(1) - 0.055 ** 2 / (0.055 ** 2 + 0.15 ** 2)) < 1e-12 and table.weight(1) < table.weight(3) < table.weight(15) and
+          abs(table.noise(15) - 0.08) < 1e-12 and 0.09 < table.noise(3) < 0.1, "the weight of a value by its visits")
+    g = next(g for g in records.read_games(os.path.join(tmp, "freeplay-0.tkg")) if g.detail(0) is not None)
+    logits, visited, _d = g.detail(0)
+    for weight in (1.0, 0.25):
+        pi, _mix = records.improved_policy(logits, g.plies[0]["raw"], visited, 50.0, weight)
+        check(np.allclose(probe.rule_target(logits, g.plies[0]["raw"], visited, weight, table), pi, atol=1e-6), "one weight for all moves: the target of the records, weight %s" % weight)
+    prior = np.where(np.isfinite(logits), np.exp(logits - logits[np.isfinite(logits)].max()), 0.0)
+    lost = visited["move"][visited["proven_loss"] != 0].astype(np.int64)
+    prior[lost] = 0
+    check(np.allclose(probe.rule_target(logits, g.plies[0]["raw"], visited, 0.0, table), prior / prior.sum(), atol=1e-9), "weight 0: the prior")
+    by_visits = probe.rule_target(logits, g.plies[0]["raw"], visited, "visits", table)
+    check(abs(by_visits.sum() - 1) < 1e-9 and (by_visits[lost] == 0).all(), "a weight by the visits of the move")
+    found = probe.free_positions([os.path.join(tmp, "freeplay-*.tkg")], processes=1, noise=noise)
+    check(all(abs(r["target_by_rule"]["weight 1"] - r["target_on_capture"]) < 1e-5 and abs(r["target_by_rule"]["the prior"] - r["prior_of_capture"]) < 1e-5
+              for r in found if "target_by_rule" in r) and any("target_by_rule" in r for r in found), "the share on the capture under every rule")
+    rng = np.random.default_rng(5)
+    pos = {"prior": np.full(16, 0.03), "gumbel": rng.gumbel(size=16), "raw": 0.1, "q1": rng.normal(0, 0.1, 16), "q2": rng.normal(0, 0.1, 16),
+           "q4": rng.normal(0, 0.1, 16), "q8": rng.normal(0, 0.1, 16), "q15": rng.normal(0, 0.1, 16), "ref": rng.normal(0, 0.05, 16)}
+    visits, q = probe.halve(pos)
+    check(sorted(visits) == [1] * 8 + [3] * 4 + [7] * 2 + [15] * 2 and np.array_equal(q[visits == 15], pos["q15"][visits == 15]) and
+          np.array_equal(q[visits == 1], pos["q1"][visits == 1]) and np.array_equal(q[visits == 3], pos["q4"][visits == 3]), "the halving on traced values")
+    best = np.argsort(-(pos["gumbel"] + (51 / 2) * pos["q1"]))[:8]
+    check(set(np.nonzero(visits > 1)[0]) == set(best), "the first round keeps the eight best by noise, logit and value")
+    t = probe.binned_target(pos, q, visits, 1.0, table)
+    check(len(t) == 17 and abs(t.sum() - 1) < 1e-12 and np.allclose(probe.binned_target(pos, q, visits, 0.0, table), np.append(pos["prior"], 0.52)), "the target over the sampled moves and the rest")
+    res = probe.trace_targets([pos], table)
+    check(res["weight 1, values after the reference visits"]["distance"] == 0 and res["weight 1"]["distance"] > 0 and
+          abs(res["the prior"]["once"] - 0.24) < 1e-9, "each rule against the reference")
+    # a royal under capture in the baseline's games
+    c = probe.threat_part((os.path.join(tmp, "long-0.tkg"), 40, 0))
+    check(c["no move keeps all, under capture"] == c["no move keeps all"] and sum(v for k, v in c.items() if isinstance(k, tuple) and k[1] in (0, 1, 2)) > 0,
+          "a royal the side to move cannot keep is found under capture with the move handed over")
     # royals lost by side a of a match, counted again from the scan
     lost = [probe.lost_royals_part(path) for path in sorted(glob.glob(os.path.join(tmp, "long-*.tkg")))]
     taken = 0

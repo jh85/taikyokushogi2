@@ -63,6 +63,9 @@ SETTINGS = [
     ("noise 1/2, value weight 1/10", ["--gumbel", "0.5", "--c-scale", "0.1"]),
     ("noise 1/4, value weight 1/4", ["--gumbel", "0.25", "--c-scale", "0.25"]),
     ("no noise, value weight 1/4", ["--gumbel", "0", "--c-scale", "0.25"]),
+    ("noise 1/4, value weight 1/2", ["--gumbel", "0.25", "--c-scale", "0.5"]),
+    ("noise 1/4", ["--gumbel", "0.25"]),
+    ("no noise, value weight 1/2", ["--gumbel", "0", "--c-scale", "0.5"]),
 ]
 
 
@@ -79,7 +82,8 @@ def prior_of(logits):
 # ---------------------------------------------------------------- positions with a free royal
 
 def free_part(args):
-    path, with_samples, first_only = args
+    path, with_samples, first_only, noise = args
+    table = NoiseTable(noise) if noise else None
     enc = lib.Encoder()
     out = []
     for game in records.read_games(path):
@@ -128,16 +132,19 @@ def free_part(args):
                 r["candidates"] = [(int(v["visits"]), wl(v["q"]), float(prior[int(v["move"])]), int(v["move"]) in is_royal,
                                     int(rank[int(v["move"])])) for v in vis if not v["proven_loss"]]
                 r["rank_of_played"] = int(rank[int(p["sorted"])])
+                if table:
+                    r["target_by_rule"] = {name: float(rule_target(logits, p["raw"], vis, rule, table, float(agent["c_visit"]))[royal].sum())
+                                           for name, rule in RULES}
             out.append(r)
     return out
 
 
-def free_positions(patterns, with_samples=False, processes=32, first_only=False):
+def free_positions(patterns, with_samples=False, processes=32, first_only=False, noise=None):
     files = sorted(f for p in patterns for f in glob.glob(p))
     if not files:
         raise SystemExit("no record files")
     with Pool(min(processes, len(files))) as pool:
-        return sum(pool.map(free_part, [(f, with_samples, first_only) for f in files]), [])
+        return sum(pool.map(free_part, [(f, with_samples, first_only, noise) for f in files]), [])
 
 
 def against_the_capture(rows):
@@ -526,7 +533,7 @@ def match_main(a):
     # the search of self-play: its noise, its fast and full searches; not its stop at bare royals: a match is by the rules alone
     base = ["--full-prob", "1" if a.full else str(cfg["full_prob"]), "--m", str(cfg["m"]), "--n", str(cfg["n"]), "--fast-m", str(cfg["fast_m"]),
             "--fast-n", str(cfg["fast_n"]), "--limit", str(cfg["match_limit"]), "--b-match"]
-    b = "net:0" if a.opponent == "search" else "policy:0"
+    b = {"search": "net:0", "policy": "policy:0", "baseline": "baseline"}[a.opponent]
     chosen = [int(x) for x in a.settings.split(",")]
     result_path = os.path.join(out, "result.json")
     result = json.load(open(result_path)) if os.path.exists(result_path) else {}
@@ -556,7 +563,7 @@ def match_main(a):
             with open(result_path, "w") as f:
                 json.dump(result, f, indent=1)
     print("| Setting of side a | Won, no winner, lost against %s | Score | Free royal taken where the search decides | "
-          % ("the search of a match" if a.opponent == "search" else "the policy alone") +
+          % {"search": "the search of a match", "policy": "the policy alone", "baseline": "the baseline player"}[a.opponent] +
           "Left a royal when it could keep all, per 100,000 plies | Winning capture taken | Mean regret, Pawns | "
           "Royals lost by side a: by a move that could have kept all, otherwise | Mean plies |")
     print("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
@@ -569,6 +576,264 @@ def match_main(a):
                 "%.1f %%" % (100 * au["free_royal_search_taken"]) if au["free_royal_search_taken"] is not None else "none",
                 au["free_royal_search_positions"], 1e5 * au["left_royal_avoidable"], 100 * au["winning_capture_taken"], au["mean_regret"],
                 r["lost_royals"][0], r["lost_royals"][1], r["mean_plies"]))
+
+
+# ---------------------------------------------------------------- the policy target under another weight
+#
+# The value weight does two things: it chooses the move in the search, and it builds the policy target.
+# The target is built again from what a record keeps, so it can have a weight of its own.
+
+# (name, rule): one weight for all visited moves, or a weight by the visits of the move from the noise
+# table, signal^2 / (signal^2 + noise^2 after that many visits), with or without the mean of the noise
+# (a value after few visits is too good) taken off the value first.
+RULES = [("weight 1", 1.0), ("weight 1/2", 0.5), ("weight 1/4", 0.25), ("weight 1/10", 0.1), ("by the visits of the move", "visits"),
+         ("by the visits, mean removed", "visits-mean"), ("the prior", 0.0)]
+
+
+class NoiseTable:
+    """The result of `noise` for the open positions: the noise of a value after n visits and its mean."""
+
+    def __init__(self, result, name="Root value within ±0.9"):
+        c = result["classes"][name]
+        self.visits = sorted(int(k) for k in c["sd"])
+        self.sd = [c["sd"][str(k)] for k in self.visits]
+        self.mean = [c["mean"][str(k)] for k in self.visits]
+        self.signal = c["spread_of_reference"]
+
+    def noise(self, visits):
+        return np.interp(np.log2(np.maximum(visits, 1)), np.log2(self.visits), self.sd)
+
+    def bias(self, visits):
+        return np.interp(np.log2(np.maximum(visits, 1)), np.log2(self.visits), self.mean)
+
+    def weight(self, visits):
+        return self.signal ** 2 / (self.signal ** 2 + self.noise(visits) ** 2)
+
+
+def rule_offsets(q, visits, mix, scale, rule, table):
+    """What a rule adds to the logit of a visited move, the unvisited moves getting nothing: q and mix are
+    win less loss, scale is c_visit + the most visits of a move."""
+    if rule == "visits":
+        return scale * table.weight(visits) * (q - mix) / 2
+    if rule == "visits-mean":
+        return scale * table.weight(visits) * (q - table.bias(visits) - mix) / 2
+    return scale * float(rule) * (q - mix) / 2
+
+
+def rule_target(logits, raw, visited, rule, table, c_visit=50.0):
+    """records.improved_policy under a rule. With one weight for all moves it is that function."""
+    pi, mix = records.improved_policy(logits, raw, visited, c_visit, 1.0)
+    seen = visited[(visited["visits"] > 0) & (visited["proven_loss"] == 0)]
+    x = np.asarray(logits, np.float64).copy()
+    if len(seen):
+        move, visits, q = seen["move"].astype(np.int64), seen["visits"].astype(np.float64), seen["q"].astype(np.float64)
+        scale = c_visit + visited["visits"].max()
+        x[move] += rule_offsets(q[:, 0] - q[:, 2], visits, float(mix[0] - mix[2]), scale, rule, table)
+    x[visited["move"][visited["proven_loss"] != 0].astype(np.int64)] = -np.inf
+    out = np.where(np.isfinite(x), np.exp(x - x[np.isfinite(x)].max()), 0.0)
+    return out / out.sum()
+
+
+def trace_positions(path, reference=512):
+    """The positions of a trace file with all their sampled moves traced to the reference."""
+    by_job = collections.defaultdict(list)
+    for r in csv.DictReader(open(path)):
+        by_job[int(r["job"])].append(r)
+    out = []
+    for job, rows in sorted(by_job.items()):
+        d = {k: np.array([float(r[k]) for r in rows]) for k in ("prior", "gumbel", "q1", "q2", "q4", "q8", "q15", "q%d" % reference)}
+        if all(np.isfinite(v).all() for v in d.values()) and (d["prior"] > 0).all():
+            out.append(dict(d, raw=float(rows[0]["raw"]), ref=d["q%d" % reference]))
+    return out
+
+
+def halve(pos, m=16, c_visit=50.0, c_scale=1.0, second="q4", third="q8"):
+    """The sequential halving of the search on the traced values of a position's 16 sampled moves: 16
+    moves visited once, 8 three times, 4 seven times, 2 fifteen times. The trace has no value after 3 and
+    7 visits: `second` and `third` name the columns taken for them. Returns the visits of every move and
+    its value after them."""
+    n = len(pos["prior"])
+    alive = np.arange(n)
+    visits, q = np.ones(n), pos["q1"].copy()
+    for total, column in ((3, second), (7, third), (15, "q15")):
+        if len(alive) <= 2:
+            break
+        score = pos["gumbel"][alive] + np.log(pos["prior"][alive]) + (c_visit + visits[alive].max()) * c_scale * (q[alive] + 1) / 2
+        alive = alive[np.argsort(-score, kind="stable")[:max(2, len(alive) // 2)]]
+        visits[alive], q[alive] = total, pos[column][alive]
+    return visits, q
+
+
+def binned_target(pos, q, visits, rule, table, c_visit=50.0):
+    """The policy target over the sampled moves and, as one last entry, all the others together."""
+    prior = pos["prior"]
+    mix = (pos["raw"] + visits.sum() / prior.sum() * (prior * q).sum()) / (1 + visits.sum())
+    x = np.append(np.log(prior) + rule_offsets(q, visits, mix, c_visit + visits.max(), rule, table), np.log(max(1e-12, 1.0 - prior.sum())))
+    out = np.exp(x - x.max())
+    return out / out.sum()
+
+
+def trace_targets(positions, table, **halving):
+    """Each rule's target, built from the values the search has, against the target of weight 1 built from
+    the values after the reference visits: half the sum of the absolute differences, the cross-entropy lost
+    (KL from the reference), and where the mass lies."""
+    result = {}
+    for name, rule in RULES + [("weight 1, values after the reference visits", "reference")]:
+        c = collections.Counter()
+        for pos in positions:
+            visits, q = halve(pos, **halving)
+            ref = binned_target(pos, pos["ref"], visits, 1.0, table)
+            t = ref if rule == "reference" else binned_target(pos, q, visits, rule, table)
+            c["positions"] += 1
+            c["distance"] += 0.5 * float(np.abs(t - ref).sum())
+            c["kl"] += float((ref * (np.log(np.maximum(ref, 1e-300)) - np.log(np.maximum(t, 1e-300)))).sum())
+            c["once"] += float(t[:-1][visits == 1].sum())
+            c["finalists"] += float(t[:-1][visits == visits.max()].sum())
+            c["others"] += float(t[-1])
+            c["best"] += float(t[int(np.argmax(ref[:-1]))])
+        result[name] = {k: v / c["positions"] for k, v in c.items() if k != "positions"}
+        result[name]["positions"] = c["positions"]
+    return result
+
+
+def trace_table(result, out=sys.stdout):
+    w = lambda text: out.write(text + "\n")
+    w("| Target built with | Distance from the reference | Cross-entropy lost | Mass on the moves visited once | on the two finalists | "
+      "on the moves not looked at | on the reference's best move |")
+    w("| --- | --- | --- | --- | --- | --- | --- |")
+    for name, r in result.items():
+        w("| %s | %.1f %% | %.3f | %.1f %% | %.1f %% | %.1f %% | %.1f %% |" % (
+            name, 100 * r["distance"], r["kl"], 100 * r["once"], 100 * r["finalists"], 100 * r["others"], 100 * r["best"]))
+
+
+def capture_table(sets, out=sys.stdout):
+    """sets: (label, positions of free_positions with target_by_rule). The share of the target on the
+    capture of the free royal under every rule, next to the prior's, where the search decides."""
+    w = lambda text: out.write(text + "\n")
+    names = [name for name, _ in RULES if name != "the prior"]
+    w("| Searches | Positions | Royal taken | Prior on the capture | " + " | ".join("Target, " + n for n in names) + " |")
+    w("| --- | --- | --- | --- | " + " | ".join("---" for _ in names) + " |")
+    result = {}
+    for label, rows in sets:
+        for part, sel in (("", lambda r: True), (", game open", lambda r: abs(r["raw"]) <= 0.9)):
+            d = [r for r in rows if "target_by_rule" in r and not r["by_rule"] and sel(r)]
+            if not d:
+                continue
+            result[label + part] = dict({n: float(np.mean([r["target_by_rule"][n] for r in d])) for n in names}, positions=len(d),
+                                        taken=int(sum(r["took"] for r in d)), prior=float(np.mean([r["prior_of_capture"] for r in d])))
+            x = result[label + part]
+            w("| %s | %d | %d | %.0f %% | " % (label + part, x["positions"], x["taken"], 100 * x["prior"]) + " | ".join("%.0f %%" % (100 * x[n]) for n in names) + " |")
+    return result
+
+
+def target_main(a):
+    out = os.path.join(a.run, "probe", "target")
+    os.makedirs(out, exist_ok=True)
+    noise = json.load(open(os.path.join(a.run, "probe", "noise", "result.json")))
+    table = NoiseTable(noise)
+    print("noise after 1, 3, 7, 15 visits: %s; spread among the moves %.3f; weights by the visits: %s" % (
+        ", ".join("%.3f" % table.noise(k) for k in (1, 3, 7, 15)), table.signal, ", ".join("%.2f" % table.weight(k) for k in (1, 3, 7, 15))))
+    result = {"weights": {str(k): float(table.weight(k)) for k in (1, 3, 7, 15)}}
+    positions = trace_positions(os.path.join(a.run, "probe", "noise", "trace.csv"))
+    positions = [p for p in positions if len(p["prior"]) == 16]
+    for label, chosen in (("open positions", [p for p in positions if abs(p["raw"]) <= 0.9]), ("all positions", positions)):
+        for how, halving in (("", {}), (", the values after 2 and 4 visits taken for 3 and 7", {"second": "q2", "third": "q4"})):
+            print("\n%s: %d%s" % (label, len(chosen), how))
+            result[label + how] = trace_targets(chosen, table, **halving)
+            trace_table(result[label + how])
+    sets = []
+    for spec in a.records or []:
+        label, pattern = spec.split("=", 1)
+        sets.append((label, free_positions(pattern.split(","), processes=a.processes, first_only=label.endswith("starts"), noise=noise)))
+    if sets:
+        print()
+        result["capture"] = capture_table(sets)
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(result, f, indent=1)
+
+
+# ---------------------------------------------------------------- what the baseline's games say about a royal under capture
+
+THREAT_CLASSES = ["two royals against one, a royal under capture", "two royals against one, none under capture",
+                  "one royal each, a royal just lost", "one royal each, otherwise",
+                  "two royals each, a royal under capture", "two royals each, none under capture",
+                  "one royal against two, a royal just lost"]
+
+
+def threat_part(args):
+    """Positions of the games of a record file by the royals of the side to move and of the other side,
+    and by whether a royal of the side to move could be captured if the other side were to move (found
+    with the move handed over; not asked: whether that capture is free). For each class the real
+    results from the side to move: wins, games without a winner, losses. Of the positions with a royal
+    under capture also: how often the side to move keeps all its royals with its move."""
+    path, per_game, seed = args
+    enc = lib.Encoder()
+    rng = np.random.default_rng(seed)
+    c = collections.Counter()
+    for game in records.read_games(path):
+        n = game.moves
+        if n < 2:
+            continue
+        s = enc.scan(game.raw, n, True, 0)
+        first = 0 if game.start_sfen.split()[1] == "b" else 1
+        stm = (np.arange(n) + first) % 2
+        own, other = s["royals"][np.arange(n), stm], s["royals"][np.arange(n), 1 - stm]
+        winner = int(game.header["winner"])
+        result = np.where(winner < 0, 1, np.where(stm == winner, 0, 2))          # 0 win, 1 none, 2 loss of the side to move
+        just_lost = np.zeros(n, bool)
+        just_lost[1:] = s["royals_taken"][:-1] > 0
+
+        def count(name, plies):
+            for t in plies:
+                c[(name, int(result[t]))] += 1
+        count(THREAT_CLASSES[2], np.nonzero((own == 1) & (other == 1) & just_lost)[0])
+        quiet = np.nonzero((own == 1) & (other == 1) & ~just_lost)[0]
+        count(THREAT_CLASSES[3], rng.choice(quiet, min(per_game, len(quiet)), replace=False))
+        count(THREAT_CLASSES[6], np.nonzero((own == 1) & (other == 2) & just_lost)[0])
+        for against, under, free in ((1, THREAT_CLASSES[0], THREAT_CLASSES[1]), (2, THREAT_CLASSES[4], THREAT_CLASSES[5])):
+            plies = np.nonzero((own == 2) & (other == against))[0]
+            if len(plies) > per_game:
+                plies = np.sort(rng.choice(plies, per_game, replace=False))
+            if len(plies) == 0:
+                continue
+            samples, _, _ = enc.replay(game.raw, plies)
+            if not np.array_equal(samples["stm"], stm[plies]):
+                raise RuntimeError("the side to move of a replayed position")
+            handed = samples.copy()
+            handed["stm"] = 1 - handed["stm"]
+            e = enc.encode(handed)
+            for k, t in enumerate(plies):
+                threatened = bool((e["royals_captured"][e["move_begin"][k]:e["move_begin"][k + 1]] > 0).any())
+                c[(under if threatened else free, int(result[t]))] += 1
+                left = bool(s["audit"][t] & lib.AUDIT_LEFT_ROYAL)
+                if threatened:
+                    c[(under, "kept all")] += not left
+                if left and not s["audit"][t] & lib.AUDIT_COULD_KEEP:
+                    c["no move keeps all"] += 1
+                    c["no move keeps all, under capture"] += threatened
+    return c
+
+
+def threat_main(a):
+    files = sorted(glob.glob(os.path.join(a.run, "baseline", "games", "c00-*.tkg")))[:a.files]
+    with Pool(min(a.processes, len(files))) as pool:
+        c = sum(pool.map(threat_part, [(f, a.per_game, k) for k, f in enumerate(files)]), collections.Counter())
+    print("%d files of the held-out baseline games. Check of the test: of %d positions in which no move keeps every royal, "
+          "a royal is under capture in %d." % (len(files), c["no move keeps all"], c["no move keeps all, under capture"]))
+    print("| Position, from the side to move | Positions | Won | No winner | Lost | Mean result (win 1, loss -1) | Keeps all royals with its move |")
+    print("| --- | --- | --- | --- | --- | --- | --- |")
+    result = {}
+    for name in THREAT_CLASSES:
+        w, d, l = c[(name, 0)], c[(name, 1)], c[(name, 2)]
+        n = w + d + l
+        if n == 0:
+            continue
+        result[name] = {"positions": n, "won": w, "none": d, "lost": l, "mean": (w - l) / n, "kept_all": c.get((name, "kept all"))}
+        print("| %s | %d | %.1f %% | %.1f %% | %.1f %% | %+.3f | %s |" % (name, n, 100 * w / n, 100 * d / n, 100 * l / n, (w - l) / n,
+                                                                    "%.1f %%" % (100 * c[(name, "kept all")] / n) if (name, "kept all") in c else ""))
+    out = os.path.join(a.run, "probe", "threat.json")
+    with open(out, "w") as f:
+        json.dump(result, f, indent=1)
 
 
 # ---------------------------------------------------------------- the training of an iteration, changed
@@ -666,6 +931,16 @@ def main():
     s.add_argument("--free-only", action="store_true", help="only the starts with a free royal")
     s.add_argument("--repeat", type=int, default=16)
     s.add_argument("--sample", type=int, default=200)
+    t = sub.add_parser("target")
+    t.add_argument("--run", required=True)
+    t.add_argument("--records", action="append", help="LABEL=GLOB[,GLOB]: records to take the searches with a free royal from; "
+                   "a label that ends in 'starts' takes the first ply of every game only")
+    t.add_argument("--processes", type=int, default=32)
+    h = sub.add_parser("threat")
+    h.add_argument("--run", required=True)
+    h.add_argument("--files", type=int, default=16)
+    h.add_argument("--per-game", type=int, default=60)
+    h.add_argument("--processes", type=int, default=32)
     m = sub.add_parser("match")
     m.add_argument("--run", required=True)
     m.add_argument("--settings", required=True, help="places in SETTINGS, e.g. 0,1,5")
@@ -674,7 +949,8 @@ def main():
     m.add_argument("--out")
     m.add_argument("--threads", type=int, default=8)
     m.add_argument("--slots", type=int, default=25)
-    m.add_argument("--opponent", choices=["policy", "search"], default="policy", help="side b: the policy alone, or the search, as a match plays them")
+    m.add_argument("--opponent", choices=["policy", "search", "baseline"], default="policy",
+                   help="side b: the policy alone or the search, as a match plays them, or the baseline player")
     m.add_argument("--full", action="store_true", help="side a searches every move in full")
     t = sub.add_parser("retrain")
     t.add_argument("--run", required=True)
@@ -694,6 +970,10 @@ def main():
     elif a.command == "settings":
         a.jobs = a.jobs or os.path.join(a.run, "iter", "0001", "jobs.txt")
         settings_main(a)
+    elif a.command == "target":
+        target_main(a)
+    elif a.command == "threat":
+        threat_main(a)
     elif a.command == "match":
         match_main(a)
     else:
