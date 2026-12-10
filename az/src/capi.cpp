@@ -385,6 +385,44 @@ long tkaz_sample_job(const void* sample, uint32_t id, uint32_t archiveId, int st
     return long(line.size());
 }
 
+// The position after a move: the sample record at `sample` with the move at index `sorted` of the encoder's
+// sorted list made, its ply counters and last move carried over. The labels of the new record are zero, and
+// the position counts as seen once. Returns 0, or 1 if the position has no such move.
+int tkaz_sample_after(const void* sample, int sorted, void* out) {
+    Sample s;
+    std::memcpy(&s, sample, sizeof(s));
+    Position pos;
+    Context ctx;
+    sampleToPosition(s, pos, ctx);
+    Encoder enc(g_values);
+    Encoded e;
+    MoveList legal;
+    generateLegal(pos, legal);
+    enc.sortMoves(pos, legal, e);
+    if (sorted < 0 || size_t(sorted) >= e.moves()) return 1;
+    const Move m = legal[e.order[size_t(sorted)]];
+    const std::vector<Sq> caps(legal.capsOf(m), legal.capsOf(m) + m.ncap);
+    advanceContext(ctx, m, caps.data());
+    Undo u;
+    makeMove(pos, m, caps.data(), u);
+    Sample o;
+    std::memset(&o, 0, sizeof(o));
+    for (int i = 0; i < NSQ; ++i) o.board[i] = pos.board[i];
+    o.stm = uint8_t(pos.stm);
+    o.occurrences = 1;
+    o.sinceIrreversible = uint16_t(std::min(ctx.sinceIrreversible, 65535));
+    o.ply = uint32_t(ctx.ply);
+    o.game = s.game;
+    o.lastKnown = 1;
+    o.lastNcap = uint8_t(std::min<size_t>(caps.size(), 36));
+    o.lastFrom = uint16_t(ctx.lastFrom);
+    o.lastTo = uint16_t(ctx.lastTo);
+    for (int k = 0; k < o.lastNcap; ++k) o.lastCaptured[k] = uint16_t(caps[size_t(k)]);
+    o.played = -1;
+    std::memcpy(out, &o, sizeof(o));
+    return 0;
+}
+
 // The improved policy of a searched position, as the search computes it (Search::improvedPolicy).
 // logits: one per legal move; raw: the network's value (3); the moves the search looked at: sorted
 // index, visits, value (3 each), removed by the root test. pi gets `legal` numbers, mix 3.

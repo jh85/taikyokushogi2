@@ -105,6 +105,7 @@ class Encoder:
         self.c.tkaz_sample_job.restype = ctypes.c_long
         self.c.tkaz_sample_job.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int, ctypes.c_int,
                                            ctypes.c_uint32, ctypes.c_char_p, ctypes.c_long]
+        self.c.tkaz_sample_after.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
         self.c.tkaz_improved_policy.restype = None
         self.c.tkaz_improved_policy.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
                                                 ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long, ctypes.c_float, ctypes.c_float,
@@ -206,6 +207,15 @@ class Encoder:
         if size >= len(buf):
             raise ValueError("the job line is too long")
         return buf.value.decode()
+
+    def sample_after(self, sample, sorted_index):
+        """The sample record of the position after the move at `sorted_index` of the sorted move list, with
+        the ply counters and the last move carried over and no labels."""
+        sample = np.ascontiguousarray(sample).reshape(1)
+        out = np.zeros(1, SAMPLE)
+        if self.c.tkaz_sample_after(sample.ctypes.data_as(ctypes.c_void_p), int(sorted_index), out.ctypes.data_as(ctypes.c_void_p)) != 0:
+            raise ValueError("the position has no move %d" % sorted_index)
+        return out
 
     def improved_policy(self, logits, raw, visited, c_visit=50.0, c_scale=1.0):
         """The improved policy and v_mix by the search's own code; see tkaz.records.improved_policy."""
