@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from tkaz import data, lib, records, server, wire  # noqa: E402
 
 failures = checks = 0
-TK = os.path.join(lib.ROOT, "az", "build", "tk-az")
+TK = os.path.join(lib.BUILD, "tk-az")
 
 
 def check(cond, what):

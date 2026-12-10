@@ -1,10 +1,13 @@
-"""The C++ encoder, through ctypes (az/src/capi.cpp, built as az/build/libtkaz_c.so)."""
+"""The C++ encoder, through ctypes (az/src/capi.cpp, built as az/build/libtkaz_c.so).
+
+TKAZ_BUILD in the environment names another build folder than az/build, for the library and for tk-az."""
 import ctypes
 import os
 
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+BUILD = os.environ.get("TKAZ_BUILD") or os.path.join(ROOT, "az", "build")
 PIECE_VALUES = os.path.join(ROOT, "az", "data", "piece_values.tsv")
 
 
@@ -80,7 +83,7 @@ class Encoder:
     """Encodes batches of sample records. One instance per thread of Python; the C++ side uses `threads` threads."""
 
     def __init__(self, values=None, threads=1, library=None):
-        library = library or os.path.join(ROOT, "az", "build", "libtkaz_c.so")
+        library = library or os.path.join(BUILD, "libtkaz_c.so")
         values = values or os.path.join(ROOT, "az", "data", "piece_values.tsv")
         self.c = ctypes.CDLL(library)
         self.c.tkaz_error.restype = ctypes.c_char_p

@@ -19,7 +19,7 @@ from tkaz import episodes as E  # noqa: E402
 from tkaz import lib, model, records, report, rows, selfplay, server, train  # noqa: E402
 
 failures = checks = 0
-TK = os.path.join(lib.ROOT, "az", "build", "tk-az")
+TK = os.path.join(lib.BUILD, "tk-az")
 
 
 def check(cond, what):

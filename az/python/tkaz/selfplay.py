@@ -14,7 +14,7 @@ import numpy as np
 from . import archive as A
 from . import lib, wire
 
-TK_AZ = os.path.join(lib.ROOT, "az", "build", "tk-az")
+TK_AZ = os.path.join(lib.BUILD, "tk-az")
 SERVE = os.path.join(lib.ROOT, "az", "python", "serve.py")
 ENV = dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES="0")        # one GPU only
 
