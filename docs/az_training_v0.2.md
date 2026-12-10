@@ -30,6 +30,14 @@ method of the first run. v0.1 is kept as it was.
 | 19 | Planning figure 12 million plies a day, endgame episodes of 400 plies | 15 million plies a day measured end to end; 12 iterations of one million plies fill a day | 7 |
 | 20 | Self-play and training not ordered | One after the other on the one GPU | 5 |
 
+**Changed after the run began** (each with its date; the text below is as agreed on 2026-12-09
+except where it says so):
+
+| Date | Change | Where |
+| --- | --- | --- |
+| 2026-12-09 | Two notes under the reserve table: the prior boost does not fit the cause of the T2 stop, and material in leaf values is harmful as built | 8 |
+| 2026-12-09 | T2 is reported in two parts: free royals in positions the root decides by rule (a win in 1 or 3), and in positions the search decides. The tripwire is on the second part. Decided after day 1 stopped in its first iteration ([`az/REPORT_day1.md`](../az/REPORT_day1.md)); the limit there is a proposal | 6.1, 6.3 |
+
 ## Summary
 
 1. **Start from a pre-trained network, not from random weights.** The network first learns from
@@ -321,6 +329,9 @@ a lagged network.
 **Royal audit.** A royal is free if the mover can capture it and, after the capture, the opponent
 can capture neither the capturing piece nor a royal of the mover. Reported: how often a free royal
 is taken, and how often a move leaves a royal of the mover capturable when another move would not.
+Free royals are counted in two parts (changed 2026-12-09): positions the root decides by rule, where
+the capture is a win in 1 or in 3 and is played without the network, and positions the search
+decides. Five in six are of the first kind.
 
 **Capture audit.** By the baseline player's own score of a move (what it takes and promotes, less
 what the opponent can then take): a capture is winning if it scores at least one Pawn above the
@@ -364,7 +375,7 @@ archive with the same horizons.
 | | Signal | Fires when |
 | --- | --- | --- |
 | T1 | Exit test of stage A | A stop condition of 2.1 |
-| T2 | A free royal is taken | In fewer than 95 % of such positions of an iteration |
+| T2 | A free royal is taken, in the positions the search decides (changed 2026-12-09; before: in all positions, below 95 %) | Proposed, not yet decided: in fewer than 90 % of such positions of an iteration, with at least 50 of them |
 | T3 | Value loss on unseen episodes | Worse than the constant guess in 5 iterations in a row |
 | T4 | E episodes that start within 512 plies of the first royal's fall and end with a real result | Fewer than half the baseline's share |
 | T5 | Median number of plies since the last capture or promotion | More than twice the baseline's |
@@ -416,6 +427,14 @@ the exit test.
 | Play-outs by the baseline player from sampled M positions, on the CPU, which is idle during self-play | A second anchor for middle-game values, independent of the network. Not for now |
 | A weight of 1 − λ^j on the rows before a cut | The value loss on rows near a cut stays high |
 | Attention, and sizes M and L | At strength checkpoints, by held-out loss on the same records |
+
+Found on day 1 (2026-12-09, [`az/REPORT_day1.md`](../az/REPORT_day1.md)), when T2 fired:
+
+- The prior boost does not fit that cause. The prior already had the capture of the free royal
+  first, with 93 to 95 %; the search passed over it because of the weight of a noisy value.
+- Material in leaf values is harmful as it is built: the sum counts a side's last royal at ten
+  times an ordinary one, so taking one of two royals raises the opponent's material. It needs the
+  corrected sum before it can be used.
 | Adjudication and resignation | Not before M3 |
 | Potential-based reward shaping with material | Not planned. Pre-training and the λ-return serve its purpose |
 
