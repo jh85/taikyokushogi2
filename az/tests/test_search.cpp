@@ -549,6 +549,66 @@ static void testAids(const PieceValues& v) {
     CHECK(other > 5);
 }
 
+// A value that depends on the position in a fixed pseudo-random way; flat prior.
+static void noisyNet(const Encoded& e, float value[3], std::vector<float>& logits) {
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < NSQ; ++i) h = (h ^ uint32_t(e.board[i])) * 16777619u;
+    h = (h ^ uint32_t(e.mover)) * 16777619u;
+    const float x = float(h % 2001) / 1000.0f - 1.0f;
+    value[0] = x;
+    value[1] = 0;
+    value[2] = -x;
+    logits.assign(e.moves(), 0.0f);
+}
+
+// The measurement SearchParams::evenVisits: every sampled move gets the same visits, and its value
+// after 1, 2, 4, ... of them is kept.
+static void testTrace(const PieceValues& v) {
+    Encoder enc(v);
+    Search s(v, enc);
+    Position start;
+    loadSfen(kStartSfen, start);
+    Game game(start);
+    SearchParams even;
+    even.evenVisits = 16;
+    Rng rng(7);
+    std::vector<int> batches;
+    const SearchResult r = run(s, game, Context(), even, rng, noisyNet, &batches);
+    CHECK(batches.size() == 17 && r.evaluations == 1 + 16 * 16 && r.moves.size() == 16 && r.traceMoves.size() == 16);
+    CHECK(r.trace.size() == 16 * size_t(kTraceSteps) && kTraceVisits[4] == 15 && kTraceVisits[5] == 16);
+    auto at = [](const SearchResult& x, uint16_t move, int step) {
+        for (size_t a = 0; a < x.traceMoves.size(); ++a)
+            if (x.traceMoves[a] == move) return x.trace[a * size_t(kTraceSteps) + size_t(step)];
+        return 2.0f;
+    };
+    bool differ = false;
+    for (const RootMove& m : r.moves) {
+        CHECK(m.visits == 16 && std::fabs(m.q.scalar() - at(r, m.move, 5)) < 1e-6f);      // the last value kept is the result's
+        CHECK(std::isnan(at(r, m.move, 6)) && std::fabs(at(r, m.move, 0)) <= 1);
+        differ |= std::fabs(at(r, m.move, 0) - at(r, m.move, 5)) > 1e-3f;
+    }
+    CHECK(differ);
+    // The first visits of a move do not depend on how many follow: a shorter measurement has the same values.
+    even.evenVisits = 4;
+    Rng again(7);
+    const SearchResult r4 = run(s, game, Context(), even, again, noisyNet);
+    for (size_t a = 0; a < 16; ++a) {
+        CHECK(r4.traceMoves[a] == r.traceMoves[a]);
+        for (int step = 0; step < 3; ++step) CHECK(r4.trace[a * size_t(kTraceSteps) + size_t(step)] == r.trace[a * size_t(kTraceSteps) + size_t(step)]);
+        CHECK(std::isnan(r4.trace[a * size_t(kTraceSteps) + 3]));
+    }
+    // And they are the visits of the search itself: with the same seed it samples the same moves, and
+    // the value of a move it dropped after one visit, or kept to its 15th, is the value kept here.
+    Rng same(7);
+    const SearchResult n = run(s, game, Context(), SearchParams(), same, noisyNet);
+    int one = 0, fifteen = 0;
+    for (const RootMove& m : n.moves) {
+        if (m.visits == 1) one += std::fabs(m.q.scalar() - at(r, m.move, 0)) < 1e-6f;
+        if (m.visits == 15) fifteen += std::fabs(m.q.scalar() - at(r, m.move, 4)) < 1e-6f;
+    }
+    CHECK(one == 8 && fifteen == 2 && n.traceMoves.empty() && n.trace.empty());
+}
+
 int main() {
     initTables();
     PieceValues v;
@@ -568,6 +628,7 @@ int main() {
     testWinIn3AndRepetition(v);
     testAids(v);
     testRootTest(v);
+    testTrace(v);
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

@@ -69,6 +69,9 @@ struct WorkerOptions {
     // record has a value to bootstrap from.
     bool finalSearch = true;
     bool recordFastDetail = false;       // also keep logits and visited moves of the fast searches
+    // For the measurement SearchParams::evenVisits: a CSV file with a line for every sampled move of
+    // every search that has a trace. Empty: none.
+    std::string tracePath;
     int threads = 1;
     int slots = 16;                      // games stepped together by a thread
     uint64_t seed = 1;

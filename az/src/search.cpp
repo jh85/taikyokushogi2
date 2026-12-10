@@ -460,8 +460,29 @@ void Search::sampleRoot() {
     }
     alive_ = cands_.size();
     phases_ = schedule(int(cands_.size()), params_.n);
+    if (params_.evenVisits > 0) {
+        // the measurement: one phase, every move in it
+        phases_.assign(1, {int(cands_.size()), params_.evenVisits});
+        result_.traceMoves.clear();
+        for (const RootMove& c : cands_) result_.traceMoves.push_back(c.move);
+        result_.trace.assign(cands_.size() * size_t(kTraceSteps), std::numeric_limits<float>::quiet_NaN());
+    }
     phase_ = 0;
     roundInPhase_ = 0;
+}
+
+// After one visit to every move still considered.
+void Search::endRound() {
+    ++roundInPhase_;
+    if (params_.evenVisits > 0)
+        for (int s = 0; s < kTraceSteps; ++s) {
+            if (kTraceVisits[s] != roundInPhase_) continue;
+            Node& root = *nodes_[0];
+            for (size_t a = 0; a < result_.traceMoves.size(); ++a)
+                if (const Edge* e = findEdge(root, result_.traceMoves[a]); e && e->visits)
+                    result_.trace[a * size_t(kTraceSteps) + size_t(s)] = (e->sum.w - e->sum.l) / float(e->visits);
+        }
+    if (roundInPhase_ >= phases_[phase_].second) finishPhase();
 }
 
 void Search::runRounds() {
@@ -490,8 +511,7 @@ void Search::runRounds() {
             }
         }
         if (!waiting_.empty()) return;          // wait for the network
-        ++roundInPhase_;
-        if (roundInPhase_ >= phases_[phase_].second) finishPhase();
+        endRound();
     }
 }
 
@@ -653,8 +673,7 @@ void Search::advance() {
     }
     for (int node : waiting_) backup(node, nodes_[size_t(node)]->raw);
     waiting_.clear();
-    ++roundInPhase_;
-    if (roundInPhase_ >= phases_[phase_].second) finishPhase();
+    endRound();
     runRounds();
 }
 

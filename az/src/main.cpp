@@ -531,7 +531,7 @@ int playMain(Args a) {
     int fastM = 4, fastN = 8, horizon = 0;
     float fullProb = 1;
     long games = 0;
-    bool alternate = false;
+    bool alternate = false, bMatch = false;
     std::string agentName[2] = {"net", "net"}, jobsPath, server, standIn, csv, valuesPath, opt;
     std::string tablePath = "engine/data/bare_royals.tkbr";
     BareRoyalTable table;
@@ -574,6 +574,9 @@ int playMain(Args a) {
         else if (opt == "--bare-royals-table") tablePath = a.value(opt);
         else if (opt == "--no-final-search") w.finalSearch = false;
         else if (opt == "--fast-detail") w.recordFastDetail = true;
+        else if (opt == "--even-visits") sp.evenVisits = std::atoi(a.value(opt));    // a measurement, not a search
+        else if (opt == "--trace-q") w.tracePath = a.value(opt);
+        else if (opt == "--b-match") bMatch = true;
         else if (opt == "--threads") w.threads = std::atoi(a.value(opt));
         else if (opt == "--slots") w.slots = std::atoi(a.value(opt));
         else if (opt == "--seed") w.seed = std::strtoull(a.value(opt), nullptr, 10);
@@ -604,6 +607,13 @@ int playMain(Args a) {
         g.fastM = fastM;
         g.fastN = fastN;
         g.fullProb = fullProb;
+        if (k == 1 && bMatch) {
+            // Agent b plays as in a match whatever the options before say: the search's own settings,
+            // no noise, every move in full, no aids. So a self-play search can meet a match player.
+            g.params = SearchParams();
+            g.params.gumbelScale = 0;
+            g.fullProb = 1;
+        }
         if (!parseAgent(agentName[k], g)) {      // "policy" sets n = 0
             std::fprintf(stderr, "play: unknown agent %s (net[:ID], policy[:ID], baseline, random, avoid, nomate)\n", agentName[k].c_str());
             return 2;
@@ -702,7 +712,7 @@ int main(int argc, char** argv) {
                      "                  [--c-scale 1] [--root-test 1] [--root-wins 1] [--prior-boost 0] [--material-blend 0]\n"
                      "                  [--material-scale 0.1] [--root-temp 1] [--sample-improved 0] [--limit L]\n"
                      "                  [--bare-royals-end [--bare-royals-table FILE]] [--no-final-search] [--fast-detail]\n"
-                     "                  [--threads T] [--slots G] [--seed S]\n"
+                     "                  [--b-match] [--even-visits K --trace-q FILE] [--threads T] [--slots G] [--seed S]\n"
                      "players: random, avoid, nomate, baseline\n"
                      "agents: net[:ID] (the network with the search), policy[:ID] (the network's policy alone), or a player\n");
         return 2;

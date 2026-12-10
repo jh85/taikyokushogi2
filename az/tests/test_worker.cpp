@@ -360,6 +360,30 @@ static void testOptions(const PieceValues& v) {
     w.finalSearch = false;
     w.recordPrefix = g_dir + "/opt2";
     CHECK(runWorker(w, v, jobs, standInEvaluator("hash"), sum).empty());
+    {
+        // the measurement of the values: a line for every sampled move of every search, none without it
+        WorkerOptions tr = w;
+        tr.recordPrefix.clear();
+        tr.tracePath = g_dir + "/trace.csv";
+        tr.agent[0].params.evenVisits = tr.agent[1].params.evenVisits = 2;
+        CHECK(runWorker(tr, v, jobs, standInEvaluator("hash"), sum).empty());
+        std::ifstream in(tr.tracePath);
+        std::string line;
+        std::vector<std::string> lines;
+        while (std::getline(in, line)) lines.push_back(line);
+        CHECK(lines.size() == 1 + 4 * size_t(sum[0].searches) && sum[0].searches == 6 && lines[0].rfind("job,ply,legal,raw,move,rank,prior,gumbel,captures,q1,q2,q4,", 0) == 0);
+        for (size_t i = 1; i < lines.size(); ++i) {
+            CHECK(std::count(lines[i].begin(), lines[i].end(), ',') == 8 + kTraceSteps);
+            const size_t q4 = lines[i].find(",nan");
+            CHECK(q4 != std::string::npos && std::count(lines[i].begin(), lines[i].begin() + long(q4), ',') == 10);
+        }
+        tr.agent[0].params.evenVisits = tr.agent[1].params.evenVisits = 0;
+        CHECK(runWorker(tr, v, jobs, standInEvaluator("hash"), sum).empty());
+        std::ifstream none(tr.tracePath);
+        lines.clear();
+        while (std::getline(none, line)) lines.push_back(line);
+        CHECK(lines.size() == 1);
+    }
     const GameData a = readAll(g_dir + "/opt1", 1).at(0), b = readAll(g_dir + "/opt2", 1).at(0);
     CHECK(a.plies.size() == 7 && b.plies.size() == 6 && a.finalSfen == b.finalSfen && (a.h.flags & kGameFinalSearch) && !(b.h.flags & kGameFinalSearch));
     CHECK(std::memcmp(a.plies.data(), b.plies.data(), 6 * sizeof(PlyRecord)) == 0);

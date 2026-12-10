@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <limits>
 #include <cstring>
 #include <fstream>
 #include <mutex>
@@ -154,6 +157,7 @@ struct Shared {
     std::mutex mutex;
     std::string error;
     WorkerTotals totals;
+    std::FILE* trace = nullptr;
     void fail(const std::string& what) {
         std::lock_guard<std::mutex> lock(mutex);
         if (error.empty()) error = what;
@@ -334,6 +338,7 @@ private:
         s.sum.rootFired += uint32_t(r.rootFired);
         s.sum.evaluations += uint64_t(r.evaluations);
         const bool detail = s.full || opt_.recordFastDetail;
+        if (sh_.trace && !r.traceMoves.empty()) writeTrace(s, r);
         if (r.kind == RootKind::NoMove) {
             finish(s, EpisodeEnd::NoLegalMove, int(other(s.game->pos.stm)));
             return false;
@@ -351,6 +356,41 @@ private:
         advanceContext(s.ctx, m, caps);
         ++s.plies;
         return true;
+    }
+
+    // The lines of a search with a trace: job, ply of the episode, legal moves, the network's value of the
+    // root, then of the sampled move its place in the sorted list, its rank by the prior, its prior, its
+    // noise, what it captures, and its value after kTraceVisits visits.
+    void writeTrace(const Slot& s, const SearchResult& r) {
+        std::vector<float> prior(r.logits.size());
+        float mx = -std::numeric_limits<float>::infinity(), sum = 0;
+        for (float l : r.logits) mx = std::max(mx, l);
+        for (size_t i = 0; i < prior.size(); ++i) sum += prior[i] = std::isinf(r.logits[i]) ? 0.0f : std::exp(r.logits[i] - mx);
+        const MoveList& legal = s.search->rootLegal();
+        const Encoded& enc = s.search->rootEncoded();
+        std::string text;
+        char buf[128];
+        for (size_t a = 0; a < r.traceMoves.size(); ++a) {
+            const uint16_t move = r.traceMoves[a];
+            int rank = 0;
+            for (float p : prior) rank += p > prior[move];
+            float gumbel = 0;
+            for (const RootMove& c : r.moves)
+                if (c.move == move) gumbel = c.gumbel;
+            std::snprintf(buf, sizeof(buf), "%u,%u,%d,%.4f,%u,%d,%.6g,%.3f,%d", s.job->id, s.plies, r.legalMoves, double(r.raw.scalar()), unsigned(move), rank,
+                          double(prior[move] / sum), double(gumbel), int(legal[enc.order[move]].ncap));
+            text += buf;
+            for (int k = 0; k < kTraceSteps; ++k) {
+                std::snprintf(buf, sizeof(buf), ",%.5f", double(r.trace[a * size_t(kTraceSteps) + size_t(k)]));
+                text += buf;
+            }
+            text += "\n";
+        }
+        std::lock_guard<std::mutex> lock(sh_.mutex);
+        if (std::fputs(text.c_str(), sh_.trace) < 0) {
+            if (sh_.error.empty()) sh_.error = "cannot write the trace";
+            sh_.failed = true;
+        }
     }
 
     void finish(Slot& s, EpisodeEnd end, int winner) {
@@ -396,10 +436,18 @@ std::string runWorker(const WorkerOptions& opt, const PieceValues& values, const
                   "EpisodeEnd starts with the engine's EndReason");
     for (const AgentSpec& a : opt.agent)
         if (a.kind == AgentKind::Search && (a.params.m < 1 || a.params.n < 0 || a.fastM < 1 || a.fastN < 0 || a.params.m > 65535 ||
-                                            a.params.n > 65535)) return "search settings out of range";
+                                            a.params.n > 65535 || a.params.evenVisits < 0 || a.params.evenVisits > 65535))
+            return "search settings out of range";
     if (opt.endAtBareRoyals && !(opt.bareRoyalTable && opt.bareRoyalTable->loaded())) return "the stop at bare royals needs the bare-royal table";
     summaries.assign(jobs.size(), GameSummary());
     Shared sh(opt, values, jobs, summaries);
+    if (!opt.tracePath.empty()) {
+        sh.trace = std::fopen(opt.tracePath.c_str(), "w");
+        if (!sh.trace) return "cannot write " + opt.tracePath;
+        std::string head = "job,ply,legal,raw,move,rank,prior,gumbel,captures";
+        for (int v : kTraceVisits) head += ",q" + std::to_string(v);
+        std::fprintf(sh.trace, "%s\n", head.c_str());
+    }
     const auto t0 = std::chrono::steady_clock::now();
     const int threads = std::max(1, std::min<int>(opt.threads, int(jobs.size())));
     std::vector<std::unique_ptr<Thread>> workers;
@@ -408,6 +456,7 @@ std::string runWorker(const WorkerOptions& opt, const PieceValues& values, const
     for (int t = 0; t < threads; ++t) pool.emplace_back([&, t]() { workers[size_t(t)]->run(makeEvaluator); });
     for (std::thread& th : pool) th.join();
     sh.totals.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    if (sh.trace && std::fclose(sh.trace) != 0 && sh.error.empty()) sh.error = "cannot write the trace";
     if (totals) *totals = sh.totals;
     return sh.error;
 }

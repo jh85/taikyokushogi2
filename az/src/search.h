@@ -55,7 +55,16 @@ struct SearchParams {
     float rootPriorTemp = 1;
     // The move played is drawn from the improved policy over all moves, not the survivor of the halving.
     bool sampleFromImproved = false;
+
+    // ---- A measurement, not a search (az/python/probe.py), and never on in self-play or a match.
+    // Every sampled move gets this many visits and none is dropped; n is ignored. The result then
+    // has the value of every sampled move after kTraceVisits visits (SearchResult::trace). 0: off.
+    int evenVisits = 0;
 };
+
+// The numbers of visits after which SearchParams::evenVisits keeps the value of a root move.
+constexpr int kTraceVisits[] = {1, 2, 4, 8, 15, 16, 32, 64, 128, 256, 512, 1024};
+constexpr int kTraceSteps = int(sizeof(kTraceVisits) / sizeof(kTraceVisits[0]));
 
 // What the search says about one root move it looked at.
 struct RootMove {
@@ -86,6 +95,11 @@ struct SearchResult {
     std::vector<float> logits;   // of every legal move, sorted list order; -inf for a move with no prior
     std::vector<RootMove> moves; // the sampled moves, and those the root test removed
     int rootTested = 0, rootFired = 0;
+    // With SearchParams::evenVisits: traceMoves[i] is a sampled move (sorted list) and
+    // trace[i * kTraceSteps + s] its mean result, win less loss for the mover, after kTraceVisits[s]
+    // visits (NaN: it did not get that many).
+    std::vector<uint16_t> traceMoves;
+    std::vector<float> trace;
     int evaluations = 0;         // positions sent to the network
     int nodes = 0;
 };
@@ -173,6 +187,7 @@ private:
     Edge* findEdge(Node& nd, int move);
     void sampleRoot();
     void runRounds();
+    void endRound();
     void finishPhase();
     void finish();
     void finishExact(RootKind kind, int engineMove, Wdl value);
