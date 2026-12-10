@@ -295,6 +295,20 @@ the drift of stored values by the age of the rows, trains, and writes `report.js
 eight tripwires of the method. `iterate` stops with exit code 3 when one fires. Every step
 leaves a file, so an interrupted command can be given again.
 
+**Probes** (`python/probe.py`), for the questions of [`REPORT_day1.md`](REPORT_day1.md). They
+change nothing of a run and write to `RUN/probe`. `free` lists the positions of a set of records
+in which a royal is free, by who decided the move (the root by rule, or the search), with the
+prior and the policy target on the capture. `noise` searches positions again with every sampled
+move visited 512 times (`tk-az play --even-visits`) and says how far a value after few visits is
+from that. `settings` plays the same starts and the same jobs under a list of search settings.
+`match` lets the search of self-play, with its noise, meet the policy alone, the baseline player
+or the search of a match (`--b-match`). `target` builds the policy target under other value
+weights, from the traces of `noise` and from records, and compares it with the target that
+values after 512 visits would give. `threat` sets the real results of the baseline's games next
+to the network's values, by the royals of both sides and whether one is under capture. `retrain`
+repeats the training of an iteration with one thing changed (no policy loss on self-play rows,
+or the policy target at another weight).
+
 ## Tests
 
 ```sh
@@ -332,6 +346,7 @@ They run on the CPU.
 | `python/tkaz/train.py`, `python/pretrain.py` | losses, window, loader, optimiser, scores; the pre-training of stage A and its learning curve |
 | `python/tkaz/episodes.py`, `python/tkaz/archive.py` | the digest of an iteration's records; the archive of start positions |
 | `python/tkaz/selfplay.py`, `python/tkaz/report.py`, `python/loop.py` | server and matches from Python, the plan of an iteration; its report and the tripwires; the loop of stage B |
+| `python/probe.py`, `python/compare.py` | probes of the search (free royals, the noise of its values, settings, matches of the self-play search, the policy target under another weight); the comparison of value targets on the first records |
 | `scripts/make_baseline_games.sh`, `scripts/stage_a_curve.sh` | the baseline games of stage A; their rows and the learning curve |
 | `python/train_probe.py`, `scripts/run_probes.sh`, `scripts/summarize_probes.py` | the probe runs and their table |
 | `python/bench_speed.py`, `python/bench_server.py` | the speed measurements |

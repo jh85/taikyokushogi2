@@ -19,7 +19,10 @@ with the points of its review, `docs/az_training_review.md`); the trainer, the l
 archive of start positions exist and are tested (`az/README.md`, "Training"). Stage A, the
 pre-training on 200,000 games of the baseline player, is done and reported in
 `az/REPORT_stage_a.md`: the search on the pre-trained network won 198 of 200 games against the
-baseline and lost none.
+baseline and lost none. Stage B (self-play) stopped in its first iteration at a tripwire: the
+search of self-play passes over a royal it can take for nothing. `az/REPORT_day1.md` has what
+was found about the cause, other search settings measured in self-play and in matches, and the
+policy target under a value weight of its own; the run waits for a decision on them.
 
 [jh85/taikyokushogi](https://github.com/jh85/taikyokushogi) (also published as a Rust crate)
 is an earlier, unrelated implementation based on English Wikipedia. This repository follows a
@@ -61,6 +64,7 @@ different specification, the one in `taikyoku_spec_en.md`.
 | `az/` | the agent: Phase 0 (the baseline player, the encoder, the network, the probe runs and speed measurements) the system for self-play (the search, the worker, the server, game records, matches) and the training (rows, trainer, archive, loop); see [`az/README.md`](az/README.md) |
 | `az/REPORT.md` | report of Phase 0 |
 | `az/REPORT_stage_a.md` | report of stage A of the training: the baseline games, the pre-training, the exit test |
+| `az/REPORT_day1.md` | report of day 1 of stage B: the stop at tripwire T2, the noise of the search's values, settings of the search measured in self-play and in matches, the policy target under its own weight, a recommendation |
 | `az/measure/` | measurement programs behind the review, with their results: legal moves per position, cost per position, GPU speed of the proposed layers; see [`az/measure/README.md`](az/measure/README.md) |
 
 ## Build and test
