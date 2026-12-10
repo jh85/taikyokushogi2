@@ -1,10 +1,10 @@
-"""The report of an iteration and the tripwires (docs/az_training_v0.2.md, 6.1 and 6.3)."""
+"""The report of an iteration and the tripwires (docs/az_training_v0.3.md, 6.1 and 6.3)."""
 import numpy as np
 import torch
 
 from . import archive as A
 from . import episodes as E
-from . import lib, records, train
+from . import lib, records, royals, train
 
 
 def episode_stats(ep):
@@ -95,26 +95,13 @@ def drift(net, device, blocks, per_block=1500, seed=0):
     return out
 
 
-# T2 (training v0.2, 6.2, as changed on 2026-12-09): the share of free royals taken where the search decides,
-# and the number of such positions an iteration must have to be judged.
-T2_LIMIT, T2_POSITIONS = 0.90, 50
-
-
 def tripwires(report, history, reference):
     """Which tripwires fire on the report of an iteration. history: the reports of the iterations before
     it, oldest first; reference: the baseline's numbers. Returns {name: (fired, text)}."""
     out = {}
-    # T2 is on the positions with a free royal that the search decides. Where the root decides by rule (a win
-    # in 1 or 3) the capture is played without the network; those are reported and not judged.
-    a = report["audit"]["all"]
-    n, taken = a["free_royal_search_positions"], a["free_royal_search_taken"]
-    ref = reference["audit"]["all"].get("free_royal_search_taken")
-    rule = "by rule: %d of %d taken" % (round((a["free_royal_by_rule_taken"] or 0) * a["free_royal_by_rule_positions"]), a["free_royal_by_rule_positions"])
-    if n >= T2_POSITIONS:
-        out["T2"] = (taken < T2_LIMIT, "where the search decides, a free royal is taken in %.1f %% of %d positions (baseline: %s); fires below %.0f %%; %s" % (
-            100 * taken, n, "%.1f %%" % (100 * ref) if ref is not None else "not measured", 100 * T2_LIMIT, rule))
-    else:
-        out["T2"] = (False, "only %d positions with a free royal that the search decides: not judged; %s" % (n, rule))
+    # T2a and T2b are on the positions with a free royal that the search decides. Where the root decides by
+    # rule (a win in 1 or 3) the capture is played without the network; those are reported and not judged.
+    out.update(royals.tripwires(report["free_royal"], [h.get("free_royal") for h in history]))
     recent = (history + [report])[-5:]
     worse = [r["unseen"]["loss_value"] > r["unseen"]["value_constant"] for r in recent if r.get("unseen")]
     out["T3"] = (len(worse) == 5 and all(worse), "value loss on unseen rows %.4f, the constant guess %.4f; fires when worse in 5 iterations in a row (now %d of the last %d)" % (

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage B of the training method (docs/az_training_v0.2.md): the archive, the baseline's own numbers,
+"""Stage B of the training method (docs/az_training_v0.3.md): the archive, the baseline's own numbers,
 the exit test of stage A, the iterations of self-play and training, the strength checkpoint.
 
     .venv/bin/python az/python/loop.py baseline --run RUN      # statistics of the baseline games; the first archive
@@ -25,7 +25,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tkaz import archive as A  # noqa: E402
 from tkaz import episodes as E  # noqa: E402
-from tkaz import lib, records, report, rows, selfplay as sp  # noqa: E402
+from tkaz import lib, records, report, rows, royals, selfplay as sp  # noqa: E402
 
 DEFAULTS = {
     "plies": 1000000,                # of self-play in an iteration
@@ -34,6 +34,11 @@ DEFAULTS = {
     "lam": 1 - 1 / 128, "lam_short": 1 - 1 / 16, "value_source": "mix", "cut_average": 16,
     "value_fraction": 0.25, "fate_weight": 0.0, "short_weight": 0.25, "royal_weight": 0.5, "cut_weight": False,
     "mix": "B1", "horizons": {"O": 512, "M": 512, "E": 1024, "full": 6000}, "full_prob": 0.25, "m": 16, "n": 64, "fast_m": 4, "fast_n": 8,
+    "gumbel": 0.25,                  # scale of the Gumbel noise at the root of self-play (matches have none)
+    "target_scale": 0.25,            # the value weight the policy target is built with; the search plays with 1.
+                                     # A series can have its own, set at a strength checkpoint: SERIES/target_weight.json
+    "stage_a": "main",               # the pre-training whose network the series start from: RUN/stage_a/NAME/net.pt
+    "exit_plies": 600000,            # of self-play in the sample of the exit test
     "threads": 12, "slots": 12, "archive_every": 8, "max_depth_m": 8, "max_depth_e": 4,
     "class_shares": A.CLASS_SHARES,
     "seed": 20261209, "seed_games_chunks": ["c01", "c02"], "seed_positions_per_phase": 8,
@@ -64,7 +69,34 @@ def say(run, text):
 
 
 def stage_a_net(run):
-    return os.path.join(run, "stage_a", "main", "net.pt")
+    return os.path.join(run, "stage_a", config(run)["stage_a"], "net.pt")
+
+
+def selfplay_options(cfg):
+    """The options of `tk-az play` for the search of self-play."""
+    return ["--full-prob", str(cfg["full_prob"]), "--m", str(cfg["m"]), "--n", str(cfg["n"]), "--fast-m", str(cfg["fast_m"]),
+            "--fast-n", str(cfg["fast_n"]), "--gumbel", str(cfg["gumbel"]), "--bare-royals-end"]
+
+
+def target_weight(run, series, cfg):
+    """The value weight the policy target of a series is built with."""
+    path = os.path.join(run, series, "target_weight.json")
+    return float(json.load(open(path))["weight"]) if os.path.exists(path) else float(cfg["target_scale"])
+
+
+def fixed_starts(run):
+    """The fixed starts with a free royal (RUN/free_starts.json), or None."""
+    path = os.path.join(run, "free_starts.json")
+    return royals.load_starts(path) if os.path.exists(path) else None
+
+
+def load_net(path, device):
+    import torch
+    from tkaz import model, server as server_mod
+    ck = torch.load(path, map_location="cpu", weights_only=False)
+    net = model.Net(model.Config(**ck["config"]), server_mod.tables_of(lib.Encoder())).to(device)
+    net.load_state_dict(ck["state"], strict=False)
+    return net, ck
 
 
 # ---------------------------------------------------------------- the baseline games: statistics and the first archive
@@ -169,9 +201,10 @@ def flat_report(d, arc, cfg):
 # ---------------------------------------------------------------- matches
 
 def exit_main(a):
-    """The exit test of stage A (training v0.2, 2.1): four matches on the pre-trained network."""
+    """The exit test of stage A (training v0.3, 2.1): four matches on the pre-trained network, and a sample
+    of self-play under the settings of the loop."""
     run, cfg = a.run, config(a.run)
-    out = os.path.join(run, "exit")
+    out = os.path.join(run, a.name)
     os.makedirs(out, exist_ok=True)
     net = a.net or stage_a_net(run)
     result_path = os.path.join(out, "result.json")
@@ -197,18 +230,65 @@ def exit_main(a):
             result["matches"]["search_policy_2"] = sp.match(server, "net:0", "policy:0", openings[1], out, "search_policy_2", threads=10, slots=20,
                                                             seed=cfg["seed"] + 1)
             write_json(result_path, result)
+    # a sample of self-play as the loop will run it, from the first archive
+    sample = os.path.join(out, "selfplay")
+    if "selfplay" not in result:
+        os.makedirs(os.path.join(sample, "games"), exist_ok=True)
+        arc = A.Archive(os.path.join(run, "archive_seed"), cfg["max_depth_m"], cfg["max_depth_e"], window=cfg["window"])
+        reference = json.load(open(os.path.join(run, "reference.json")))
+        mean_plies = dict(sp.MEAN_PLIES)
+        for k, name in A.START_NAMES.items():
+            if name in reference["episodes"]:
+                mean_plies[k] = max(1.0, reference["episodes"][name]["mean_plies"])
+        jobs = os.path.join(sample, "jobs.txt")
+        count, _drawn = sp.plan(np.random.default_rng(cfg["seed"] + 2), arc, rows.encoder(), jobs, a.plies or cfg["exit_plies"], mix=mix_of(cfg),
+                                horizons=horizons_of(cfg), mean_plies=mean_plies, class_shares=cfg["class_shares"])
+        for f in glob.glob(os.path.join(sample, "games", "*.tkg")):
+            os.remove(f)
+        with sp.Server({0: net}, os.path.join(sample, "server.log")) as server:
+            output = sp.play(os.path.join(sample, "play.log"), jobs=jobs, a="net:0", b="net:0", server=server.address,
+                             out=os.path.join(sample, "games", "g"), csv_path=os.path.join(sample, "selfplay.csv"), threads=cfg["threads"],
+                             slots=cfg["slots"], seed=cfg["seed"] + 2, extra=selfplay_options(cfg))
+        files = sorted(glob.glob(os.path.join(sample, "games", "g-*.tkg")))
+        d = E.digest(files, os.path.join(sample, "digest"), every=0, capture_every=4, processes=cfg["processes"])
+        result["selfplay"] = {
+            "plan": {A.START_NAMES[k]: v for k, v in count.items()}, "play": sp.totals_of(output), "options": selfplay_options(cfg),
+            "episodes": report.episode_stats(d["episodes"]),
+            "audit": {"all": E.audit_summary(d["audit"], d["regret"]), "full": E.audit_summary(d["audit"], d["regret"], how=E.FULL),
+                      "fast": E.audit_summary(d["audit"], d["regret"], how=E.FAST)},
+            "free_royal": royals.numbers(royals.positions(files, target_scale=cfg["target_scale"], processes=cfg["processes"])),
+            "target_weight": cfg["target_scale"]}
+        write_json(result_path, result)
+        say(run, "exit test, self-play: " + json.dumps({"play": result["selfplay"]["play"], "free_royal": result["selfplay"]["free_royal"]}))
+        say(run, "exit test, self-play audit: " + json.dumps(result["selfplay"]["audit"]["all"]))
+    starts = fixed_starts(run)
+    if starts and "prior_at_starts" not in result:
+        from tkaz import gpu
+        device = gpu.require_one_gpu()
+        result["prior_at_starts"] = royals.prior_at_starts(load_net(net, device)[0], device, *starts)
+        write_json(result_path, result)
     m = result["matches"]
     games = [m["search_policy"]] + ([m["search_policy_2"]] if "search_policy_2" in m else [])
     n = sum(g["games"] for g in games)
     pooled = sum(g["score"] * g["games"] for g in games) / n
     result["search_policy_pooled"] = {"games": n, "score": pooled}
     # the audits, on the games of the first match (agent 0 searches, agent 1 is the policy alone) and of the second
-    for name in ("search_policy", "policy_baseline"):
+    for name in ("search_policy", "policy_baseline", "search_baseline"):
         files = sorted(glob.glob(os.path.join(out, name + "-*.tkg")))
         d = E.digest(files, os.path.join(out, "digest_" + name), every=0, capture_every=4, processes=cfg["processes"])
         result["audit_" + name] = {"agent_a": E.audit_summary(d["audit"], d["regret"], agent=0), "agent_b": E.audit_summary(d["audit"], d["regret"], agent=1)}
         result["real_" + name] = report.real_scores(d["real"])
+        if name != "policy_baseline":
+            result["free_royal_" + name] = royals.numbers(royals.positions(files, processes=cfg["processes"]), agent=0)
     stops = []
+    # the search takes free royals: where it decides, in the matches and in the sample of self-play, by the
+    # line of T2a for a single iteration
+    in_matches = {k: sum(result["free_royal_" + name][k] for name in ("search_policy", "search_baseline")) for k in ("positions", "taken")}
+    result["free_royal_matches"] = in_matches
+    for where, fr in (("in the matches", in_matches), ("in self-play", result["selfplay"]["free_royal"])):
+        if fr["positions"] >= royals.T2A_SINGLE_POSITIONS and fr["taken"] < royals.T2A_SINGLE_LIMIT * fr["positions"]:
+            stops.append("%s the search takes a free royal in %d of %d positions it decides, below %.0f %%" % (
+                where, fr["taken"], fr["positions"], 100 * royals.T2A_SINGLE_LIMIT))
     if pooled < 0.55:
         stops.append("the search scores %.1f %% against its own policy, below 55 %%" % (100 * pooled))
     if m["search_baseline"]["score"] < 0.25:
@@ -223,27 +303,53 @@ def exit_main(a):
 
 
 def checkpoint_main(a):
-    """The strength checkpoint (training v0.2, 6.2): 200 games against the baseline, and the policy alone."""
+    """The strength checkpoint (training v0.3, 6.2): 200 games against the baseline, the policy alone, 200
+    games against the network of stage A, and the weight of the policy target for the iterations that follow."""
     run, cfg = a.run, config(a.run)
     series = os.path.join(run, a.series)
     net = os.path.join(series, "%04d" % a.iteration, "net.pt")
     out = os.path.join(series, "%04d" % a.iteration, "checkpoint")
     os.makedirs(out, exist_ok=True)
     openings = sp.make_openings(os.path.join(run, "openings.txt"), seed=cfg["seed"])
-    with sp.Server({0: net}, os.path.join(out, "server.log")) as server:
-        procs = {"search_baseline": sp.match(server, "net:0", "baseline", openings, out, "search_baseline", threads=10, slots=20, seed=cfg["seed"], wait=False),
-                 "policy_baseline": sp.match(server, "policy:0", "baseline", openings, out, "policy_baseline", threads=10, slots=20, seed=cfg["seed"], wait=False)}
-        result = {"network": net}
-        for n, p in procs.items():
-            if p.wait() != 0:
-                raise RuntimeError("match %s failed" % n)
-            result[n] = sp.finish_match(out, n)
-    files = sorted(glob.glob(os.path.join(out, "search_baseline-*.tkg")))
-    d = E.digest(files, os.path.join(out, "digest"), every=0, capture_every=4, processes=cfg["processes"])
-    result["audit_search"] = E.audit_summary(d["audit"], d["regret"], agent=0)
-    result["real_search"] = report.real_scores(d["real"])
-    write_json(os.path.join(out, "result.json"), result)
-    say(run, "checkpoint %s %d: " % (a.series, a.iteration) + json.dumps({k: result[k] for k in ("search_baseline", "policy_baseline")}))
+    result_path = os.path.join(out, "result.json")
+    result = json.load(open(result_path)) if os.path.exists(result_path) else {"network": net, "stage_a": stage_a_net(run)}
+    pairs = {"search_baseline": ("net:0", "baseline"), "policy_baseline": ("policy:0", "baseline"), "search_stage_a": ("net:0", "net:1")}
+    todo = [n for n in pairs if n not in result]
+    if todo:
+        with sp.Server({0: net, 1: stage_a_net(run)}, os.path.join(out, "server.log")) as server:
+            procs = {n: sp.match(server, pairs[n][0], pairs[n][1], openings, out, n, threads=10, slots=20, seed=cfg["seed"], wait=False) for n in todo}
+            for n, p in procs.items():
+                if p.wait() != 0:
+                    raise RuntimeError("match %s failed" % n)
+                result[n] = sp.finish_match(out, n)
+                write_json(result_path, result)
+    for name in ("search_baseline", "search_stage_a"):
+        files = sorted(glob.glob(os.path.join(out, name + "-*.tkg")))
+        d = E.digest(files, os.path.join(out, "digest_" + name), every=0, capture_every=4, processes=cfg["processes"])
+        result["audit_" + name] = E.audit_summary(d["audit"], d["regret"], agent=0)
+        result["free_royal_" + name] = royals.numbers(royals.positions(files, processes=cfg["processes"]), agent=0)
+        if name == "search_baseline":
+            result["audit_search"], result["real_search"] = result["audit_" + name], report.real_scores(d["real"])
+    write_json(result_path, result)
+    say(run, "checkpoint %s %d: " % (a.series, a.iteration) + json.dumps({k: result[k] for k in pairs}))
+    # the weight of the policy target, by the rule of training v0.3, 4.2: measured on this network, for the iterations after it
+    if not a.no_weight and "target_weight" not in result:
+        import subprocess
+        w_out = os.path.join(out, "weight")
+        records_of = os.path.join(series, "%04d" % a.iteration, "games", "g-*.tkg")
+        env = dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES="0")
+        with open(os.path.join(out, "weight.log"), "w") as log:
+            code = subprocess.call([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "probe.py"), "weight", "--run", run, "--net", net,
+                                    "--records", records_of, "--out", w_out], stdout=log, stderr=subprocess.STDOUT, env=env)
+        if code != 0:
+            raise RuntimeError("the weight of the target could not be measured (see %s)" % os.path.join(out, "weight.log"))
+        w = json.load(open(os.path.join(w_out, "weight.json")))
+        result["target_weight"] = w
+        write_json(result_path, result)
+        write_json(os.path.join(series, "target_weight.json"), {"weight": w["weight"], "measured_at_iteration": a.iteration, "network": net})
+        say(run, "checkpoint %s %d: the weight of the policy target from here on: %s (cross-entropy lost %s, the target below the prior at the starts by %s)" % (
+            a.series, a.iteration, w["weight"], json.dumps(w["cross_entropy_lost"]),
+            json.dumps({k: round(v["prior_on_capture"] - v["target_on_capture"], 3) for k, v in w["starts"].items()})))
 
 
 # ---------------------------------------------------------------- an iteration
@@ -339,9 +445,7 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
                           limit=cfg["match_limit"], wait=False)
             output = sp.play(os.path.join(d_iter, "play.log"), jobs=jobs, a="net:0", b="net:0", server=server.address,
                              out=os.path.join(d_iter, "games", "g"), csv_path=os.path.join(d_iter, "selfplay.csv"), threads=cfg["threads"],
-                             slots=cfg["slots"], seed=cfg["seed"] * 1000 + i,
-                             extra=["--full-prob", str(cfg["full_prob"]), "--m", str(cfg["m"]), "--n", str(cfg["n"]), "--fast-m", str(cfg["fast_m"]),
-                                    "--fast-n", str(cfg["fast_n"]), "--bare-royals-end"])
+                             slots=cfg["slots"], seed=cfg["seed"] * 1000 + i, extra=selfplay_options(cfg))
             if pm.wait() != 0:
                 raise RuntimeError("the match of the policy alone failed")
             stats = json.loads(server.stats())
@@ -360,12 +464,15 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
         E.digest(files, os.path.join(d_iter, "digest"), every=cfg["archive_every"], capture_every=4, seed=cfg["seed"] + i, processes=cfg["processes"])
     d = E.load(os.path.join(d_iter, "digest"))
     rep.update(flat_report(d, arc, cfg))
+    weight = target_weight(run, series, cfg)
+    rep["target_weight"] = weight
+    rep["free_royal"] = royals.numbers(royals.positions(files, target_scale=weight, processes=cfg["processes"]))
     rows_dir = os.path.join(d_iter, "rows")
     if not os.path.exists(os.path.join(rows_dir, "done")):
         shutil.rmtree(rows_dir, ignore_errors=True)
         rows.build_block("selfplay", files, rows_dir, processes=cfg["processes"], lam=cfg["lam"], lam_short=cfg["lam_short"],
-                         source=cfg["value_source"], cut_average=cfg["cut_average"])
-        open(os.path.join(rows_dir, "done"), "w").write("\n")
+                         source=cfg["value_source"], cut_average=cfg["cut_average"], target_scale=weight)
+        open(os.path.join(rows_dir, "done"), "w").write("%s\n" % weight)
     block = rows.Block(rows_dir)
     c = block.counted()
     rep["rows"] = len(block)
@@ -389,12 +496,13 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
     device = gpu.require_one_gpu()
     torch.backends.cudnn.benchmark = True
     w = losses_of(cfg)
-    ck = torch.load(net_path, map_location="cpu", weights_only=False)
-    from tkaz import model
-    net = model.Net(model.Config(**ck["config"]), server_mod.tables_of(lib.Encoder())).to(device)
+    net, ck = load_net(net_path, device)
     tr = train.Trainer(net, device, lr=cfg["lr"])
     tr.restore(ck)
     tr.set_lr(cfg["lr"])
+    starts = fixed_starts(run)
+    if starts:
+        rep["prior_at_starts"] = {"before": royals.prior_at_starts(net, device, *starts)}
     idx = np.sort(np.random.default_rng(i).choice(len(block), min(cfg["unseen_rows"], len(block)), replace=False))
     real = E.has_real_result(block.take(idx)[0]["end"])
     rep["unseen"] = train.clean(train.evaluate(net, device, block, idx, w, real_results=real))
@@ -409,6 +517,10 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
         torch.save(tr.checkpoint({"iteration": i, "train_loss": running}), out_net + ".tmp")
         os.replace(out_net + ".tmp", out_net)
         rep["train"] = {"steps": steps, "loss": running}
+    else:
+        net.load_state_dict(torch.load(out_net, map_location="cpu", weights_only=False)["state"], strict=False)
+    if starts:
+        rep["prior_at_starts"]["after"] = royals.prior_at_starts(net, device, *starts)
     rep["seconds_network"] = time.time() - t0
     rep["seconds"] = time.time() - t_start
     del net, tr
@@ -428,11 +540,12 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
 def summary_line(rep):
     f = report.fmt
     ep = rep["episodes"]
+    fr, ps = rep["free_royal"], rep.get("prior_at_starts", {}).get("after")
     parts = ["%d plies in %.0f min" % (rep["plies"], rep["selfplay"]["seconds"] / 60),
              "E real %s" % f(ep.get("E", {}).get("real_result")), "T4 %s" % f(rep["t4"]["share"]),
-             "free royal taken by the search %s (%d), by rule in %d" % (f(rep["audit"]["all"]["free_royal_search_taken"]),
-                                                                       rep["audit"]["all"]["free_royal_search_positions"],
-                                                                       rep["audit"]["all"]["free_royal_by_rule_positions"]),
+             "free royal taken by the search %d of %d, by rule in %d" % (fr["taken"], fr["positions"], rep["audit"]["all"]["free_royal_by_rule_positions"]),
+             "in %d full searches the prior on the capture %s, the target %s" % (fr["searches_with_detail"], f(fr["prior_on_capture"]), f(fr["target_on_capture"])),
+             "prior on the capture at the fixed starts %s (open %s)" % ((f(ps["prior_on_capture"]), f(ps["open_prior_on_capture"])) if ps else ("-", "-")),
              "winning capture taken %s" % f(rep["audit"]["all"]["winning_capture_taken"]),
              "unseen value %s / const %s" % (f(rep["unseen"]["loss_value"], 4), f(rep["unseen"]["value_constant"], 4)),
              "AUC<=64 value %s material %s" % (f(rep["real"]["all"].get("auc_value_64")), f(rep["real"]["all"].get("auc_material_64"))),
@@ -464,6 +577,8 @@ def main():
             p.add_argument("--threads", type=int, default=56)
         if name == "exit":
             p.add_argument("--net", default=None)
+            p.add_argument("--name", default="exit", help="the folder of the test in the run")
+            p.add_argument("--plies", type=int, default=None, help="of self-play in the sample (default: exit_plies of the configuration)")
         if name in ("iterate", "checkpoint"):
             p.add_argument("--series", default="iter")
         if name == "iterate":
@@ -474,6 +589,7 @@ def main():
             p.add_argument("--unarmed", action="store_true", help="report the tripwires but do not stop (the throwaway iterations)")
         if name == "checkpoint":
             p.add_argument("--iteration", type=int, required=True)
+            p.add_argument("--no-weight", action="store_true", help="leave the weight of the policy target as it is")
     a = ap.parse_args()
     a.run = os.path.abspath(a.run)
     return {"baseline": baseline_main, "reference": reference_main, "exit": exit_main, "iterate": iterate_main, "checkpoint": checkpoint_main}[a.cmd](a) or 0
