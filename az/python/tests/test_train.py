@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from tkaz import archive as A  # noqa: E402
 from tkaz import episodes as E  # noqa: E402
 from tkaz import lib, model, records, report, rows, selfplay, server, train  # noqa: E402
+import loop  # noqa: E402
 import probe  # noqa: E402
 
 failures = checks = 0
@@ -163,6 +164,9 @@ def test_losses(enc, base_block, self_block):
           np.array_equal(off["policy_target"][:e["move_begin"][4]], tn["policy_target"][:e["move_begin"][4]]) and
           not off["policy_target"][e["move_begin"][4]:].any() and np.array_equal(off["value_weight"], tn["value_weight"]) and
           np.array_equal(off["short_rows"], tn["short_rows"]), "without the policy loss on the rows of self-play")
+    lw = loop.losses_of(loop.DEFAULTS, value_fraction=1.0, selfplay_policy=False)
+    check(lw.value_fraction == 1.0 and not lw.selfplay_policy and lw.short == loop.DEFAULTS["short_weight"] and
+          loop.losses_of(loop.DEFAULTS).value_fraction == loop.DEFAULTS["value_fraction"], "the loop's loss weights, and one of them changed")
     batch, t = train.to_torch(e, tn, torch.device("cpu"))
     net.eval()
     with torch.no_grad():

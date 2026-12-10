@@ -258,8 +258,10 @@ def network_before(run, series, i):
 
 def losses_of(cfg, **other):
     from tkaz import train
-    return train.Losses(fate=cfg["fate_weight"], short=cfg["short_weight"], royal=cfg["royal_weight"], value_fraction=cfg["value_fraction"],
-                        cut_weight=cfg["cut_weight"], **other)
+    weights = dict(fate=cfg["fate_weight"], short=cfg["short_weight"], royal=cfg["royal_weight"], value_fraction=cfg["value_fraction"],
+                   cut_weight=cfg["cut_weight"])
+    weights.update(other)
+    return train.Losses(**weights)
 
 
 def window_of(run, cfg, blocks):
