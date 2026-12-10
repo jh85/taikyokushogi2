@@ -386,6 +386,11 @@ def test_probe(tmp, enc):
     found = probe.free_positions([os.path.join(tmp, "freeplay-*.tkg")], processes=1, noise=noise)
     check(all(abs(r["target_by_rule"]["weight 1"] - r["target_on_capture"]) < 1e-5 and abs(r["target_by_rule"]["the prior"] - r["prior_of_capture"]) < 1e-5
               for r in found if "target_by_rule" in r) and any("target_by_rule" in r for r in found), "the share on the capture under every rule")
+    text = io.StringIO()
+    shares = probe.capture_table([("x", found)], text)
+    decided = [r for r in found if not r["by_rule"]]
+    check((not decided and not shares) or (shares["x"]["positions"] == len(decided) and shares["x"]["taken"] == sum(r["took"] for r in decided) and
+                                            shares["x"]["full"] == sum("target_by_rule" in r for r in decided)), "the table of the capture: move played and target")
     rng = np.random.default_rng(5)
     pos = {"prior": np.full(16, 0.03), "gumbel": rng.gumbel(size=16), "raw": 0.1, "q1": rng.normal(0, 0.1, 16), "q2": rng.normal(0, 0.1, 16),
            "q4": rng.normal(0, 0.1, 16), "q8": rng.normal(0, 0.1, 16), "q15": rng.normal(0, 0.1, 16), "ref": rng.normal(0, 0.05, 16)}
@@ -400,7 +405,11 @@ def test_probe(tmp, enc):
     check(res["weight 1, values after the reference visits"]["distance"] == 0 and res["weight 1"]["distance"] > 0 and
           abs(res["the prior"]["once"] - 0.24) < 1e-9, "each rule against the reference")
     # a royal under capture in the baseline's games
-    c = probe.threat_part((os.path.join(tmp, "long-0.tkg"), 40, 0))
+    c = probe.threat_part((os.path.join(tmp, "long-0.tkg"), 40, 0, False))
+    c2, kept = probe.threat_part((os.path.join(tmp, "long-0.tkg"), 40, 0, True))
+    under = probe.THREAT_CLASSES[0], probe.THREAT_CLASSES[4]
+    check(c2 == c and all(len(x[2]) == lib.SAMPLE.itemsize and x[1] in (0, 1, 2) for x in kept) and
+          sum(x[0] in under for x in kept) == sum(c[(name, k)] for name in under for k in (0, 1, 2)), "the positions kept for the network: every one with a royal under capture")
     check(c["no move keeps all, under capture"] == c["no move keeps all"] and sum(v for k, v in c.items() if isinstance(k, tuple) and k[1] in (0, 1, 2)) > 0,
           "a royal the side to move cannot keep is found under capture with the move handed over")
     # royals lost by side a of a match, counted again from the scan

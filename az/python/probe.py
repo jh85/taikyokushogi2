@@ -717,22 +717,27 @@ def trace_table(result, out=sys.stdout):
 
 
 def capture_table(sets, out=sys.stdout):
-    """sets: (label, positions of free_positions with target_by_rule). The share of the target on the
-    capture of the free royal under every rule, next to the prior's, where the search decides."""
+    """sets: (label, positions of free_positions with target_by_rule). Where the search decides: how
+    often the free royal is taken (what T2 counts), and in the searches made in full the share of the
+    target on its capture under every rule, next to the prior's (what training consumes)."""
     w = lambda text: out.write(text + "\n")
     names = [name for name, _ in RULES if name != "the prior"]
-    w("| Searches | Positions | Royal taken | Prior on the capture | " + " | ".join("Target, " + n for n in names) + " |")
-    w("| --- | --- | --- | --- | " + " | ".join("---" for _ in names) + " |")
+    w("| Searches | Free royals the search decided | Taken | Of them searched in full | Taken | Prior on the capture | " + " | ".join("Target, " + n for n in names) + " |")
+    w("| --- | --- | --- | --- | --- | --- | " + " | ".join("---" for _ in names) + " |")
     result = {}
     for label, rows in sets:
         for part, sel in (("", lambda r: True), (", game open", lambda r: abs(r["raw"]) <= 0.9)):
-            d = [r for r in rows if "target_by_rule" in r and not r["by_rule"] and sel(r)]
-            if not d:
+            every = [r for r in rows if not r["by_rule"] and sel(r)]
+            d = [r for r in every if "target_by_rule" in r]
+            if not every:
                 continue
-            result[label + part] = dict({n: float(np.mean([r["target_by_rule"][n] for r in d])) for n in names}, positions=len(d),
-                                        taken=int(sum(r["took"] for r in d)), prior=float(np.mean([r["prior_of_capture"] for r in d])))
-            x = result[label + part]
-            w("| %s | %d | %d | %.0f %% | " % (label + part, x["positions"], x["taken"], 100 * x["prior"]) + " | ".join("%.0f %%" % (100 * x[n]) for n in names) + " |")
+            x = result[label + part] = dict({n: float(np.mean([r["target_by_rule"][n] for r in d])) if d else None for n in names}, positions=len(every),
+                                            taken=int(sum(r["took"] for r in every)), full=len(d), full_taken=int(sum(r["took"] for r in d)),
+                                            prior=float(np.mean([r["prior_of_capture"] for r in d])) if d else None,
+                                            episodes=len(set((r["file"], r["job"]) for r in every)),
+                                            episodes_with_a_miss=len(set((r["file"], r["job"]) for r in every if not r["took"])))
+            w("| %s | %d | %d | %d | %d | %s | " % (label + part, x["positions"], x["taken"], x["full"], x["full_taken"], "%.0f %%" % (100 * x["prior"]) if d else "") +
+              " | ".join("%.0f %%" % (100 * x[n]) if d else "" for n in names) + " |")
     return result
 
 
@@ -775,11 +780,14 @@ def threat_part(args):
     and by whether a royal of the side to move could be captured if the other side were to move (found
     with the move handed over; not asked: whether that capture is free). For each class the real
     results from the side to move: wins, games without a winner, losses. Of the positions with a royal
-    under capture also: how often the side to move keeps all its royals with its move."""
-    path, per_game, seed = args
+    under capture also: how often the side to move keeps all its royals with its move. With `keep`,
+    positions of every class are returned as well (all, or two a game of the large classes), each with
+    its result, for the network's value of them."""
+    path, per_game, seed, keep = args
     enc = lib.Encoder()
     rng = np.random.default_rng(seed)
     c = collections.Counter()
+    kept = []
     for game in records.read_games(path):
         n = game.moves
         if n < 2:
@@ -796,6 +804,10 @@ def threat_part(args):
         def count(name, plies):
             for t in plies:
                 c[(name, int(result[t]))] += 1
+            if keep and len(plies):
+                chosen = np.sort(np.asarray(plies))
+                samples, _, _ = enc.replay(game.raw, chosen)
+                kept.extend((name, int(result[t]), samples[k:k + 1].tobytes()) for k, t in enumerate(chosen))
         count(THREAT_CLASSES[2], np.nonzero((own == 1) & (other == 1) & just_lost)[0])
         quiet = np.nonzero((own == 1) & (other == 1) & ~just_lost)[0]
         count(THREAT_CLASSES[3], rng.choice(quiet, min(per_game, len(quiet)), replace=False))
@@ -815,32 +827,67 @@ def threat_part(args):
             for k, t in enumerate(plies):
                 threatened = bool((e["royals_captured"][e["move_begin"][k]:e["move_begin"][k + 1]] > 0).any())
                 c[(under if threatened else free, int(result[t]))] += 1
+                if keep and (threatened or k < 2):
+                    kept.append((under if threatened else free, int(result[t]), samples[k:k + 1].tobytes()))
                 left = bool(s["audit"][t] & lib.AUDIT_LEFT_ROYAL)
                 if threatened:
                     c[(under, "kept all")] += not left
                 if left and not s["audit"][t] & lib.AUDIT_COULD_KEEP:
                     c["no move keeps all"] += 1
                     c["no move keeps all, under capture"] += threatened
-    return c
+    return (c, kept) if keep else c
+
+
+def values_of(net_path, samples, batch_size=256):
+    """The network's value (win less loss, from the side to move) of positions. GPU 0."""
+    import torch
+    import torch.nn.functional as F
+    from tkaz import gpu, model, server as server_mod, train
+    device = gpu.require_one_gpu()
+    ck = torch.load(net_path, map_location="cpu", weights_only=False)
+    net = model.Net(model.Config(**ck["config"]), server_mod.tables_of(lib.Encoder())).to(device)
+    net.load_state_dict(ck["state"])
+    net.eval()
+    enc = lib.Encoder(threads=16)
+    out = []
+    with torch.no_grad():
+        for a in range(0, len(samples), batch_size):
+            batch, _ = train.to_torch(enc.encode(samples[a:a + batch_size]), None, device)
+            with torch.autocast(device.type, dtype=torch.float16, enabled=device.type == "cuda"):
+                value = F.softmax(net(batch)["value"].float(), 1).cpu().numpy()
+            out.append(value[:, 0] - value[:, 2])
+    return np.concatenate(out)
 
 
 def threat_main(a):
     files = sorted(glob.glob(os.path.join(a.run, "baseline", "games", "c00-*.tkg")))[:a.files]
     with Pool(min(a.processes, len(files))) as pool:
-        c = sum(pool.map(threat_part, [(f, a.per_game, k) for k, f in enumerate(files)]), collections.Counter())
+        parts = pool.map(threat_part, [(f, a.per_game, k, bool(a.net)) for k, f in enumerate(files)])
+    c = sum((p[0] if a.net else p for p in parts), collections.Counter())
+    seen = {}
+    if a.net:
+        kept = [x for p in parts for x in p[1]]
+        value = values_of(a.net, np.frombuffer(b"".join(x[2] for x in kept), lib.SAMPLE))
+        for name in THREAT_CLASSES:
+            sel = np.array([x[0] == name for x in kept])
+            if sel.any():
+                res = 1.0 - np.array([x[1] for x in kept])[sel]
+                seen[name] = (int(sel.sum()), float(value[sel].mean()), float(res.mean()))
     print("%d files of the held-out baseline games. Check of the test: of %d positions in which no move keeps every royal, "
           "a royal is under capture in %d." % (len(files), c["no move keeps all"], c["no move keeps all, under capture"]))
-    print("| Position, from the side to move | Positions | Won | No winner | Lost | Mean result (win 1, loss -1) | Keeps all royals with its move |")
-    print("| --- | --- | --- | --- | --- | --- | --- |")
+    print("| Position, from the side to move | Positions | Won | No winner | Lost | Mean result (win 1, loss -1) | Keeps all royals with its move | "
+          "Positions given to the network | Its mean value | Their mean result |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     result = {}
     for name in THREAT_CLASSES:
         w, d, l = c[(name, 0)], c[(name, 1)], c[(name, 2)]
         n = w + d + l
         if n == 0:
             continue
-        result[name] = {"positions": n, "won": w, "none": d, "lost": l, "mean": (w - l) / n, "kept_all": c.get((name, "kept all"))}
-        print("| %s | %d | %.1f %% | %.1f %% | %.1f %% | %+.3f | %s |" % (name, n, 100 * w / n, 100 * d / n, 100 * l / n, (w - l) / n,
-                                                                    "%.1f %%" % (100 * c[(name, "kept all")] / n) if (name, "kept all") in c else ""))
+        result[name] = {"positions": n, "won": w, "none": d, "lost": l, "mean": (w - l) / n, "kept_all": c.get((name, "kept all")), "network": seen.get(name)}
+        print("| %s | %d | %.1f %% | %.1f %% | %.1f %% | %+.3f | %s | %s |" % (name, n, 100 * w / n, 100 * d / n, 100 * l / n, (w - l) / n,
+                                                                         "%.1f %%" % (100 * c[(name, "kept all")] / n) if (name, "kept all") in c else "",
+                                                                         "%d | %+.3f | %+.3f" % seen[name] if name in seen else " | | "))
     out = os.path.join(a.run, "probe", "threat.json")
     with open(out, "w") as f:
         json.dump(result, f, indent=1)
@@ -958,6 +1005,7 @@ def main():
     h.add_argument("--run", required=True)
     h.add_argument("--files", type=int, default=16)
     h.add_argument("--per-game", type=int, default=60)
+    h.add_argument("--net", help="also: the value of this network on positions of every class (GPU 0)")
     h.add_argument("--processes", type=int, default=32)
     m = sub.add_parser("match")
     m.add_argument("--run", required=True)
