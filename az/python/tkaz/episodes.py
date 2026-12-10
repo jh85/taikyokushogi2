@@ -33,7 +33,8 @@ REAL = np.dtype([("value", "<f4"), ("material", "<f4"), ("plies_to_end", "<u4"),
 # The audit counters, by agent (0, 1) and kind of move (FAST, FULL, ENGINE).
 FAST, FULL, ENGINE = 0, 1, 2
 COUNTERS = ["plies", "royal_capturable", "royal_free", "took_free", "left_royal", "left_royal_avoidable", "scored", "winning_capture",
-            "took_winning", "regret_pawn"]       # regret_pawn: scored plies whose move is a Pawn or more below the baseline's best
+            "took_winning", "regret_pawn",       # regret_pawn: scored plies whose move is a Pawn or more below the baseline's best
+            "royal_free_search", "took_free_search"]     # a free royal where the search decides, not the root by rule (az/src/audit.h)
 SINCE_BINS = 4097          # plies since the last capture or promotion, 4096 and more together
 START_KINDS = 8
 
@@ -74,7 +75,8 @@ def digest_part(args):
             scored = (a & lib.AUDIT_SCORED) != 0
             columns = [np.ones(moves, bool), a & lib.AUDIT_ROYAL_CAPTURABLE != 0, a & lib.AUDIT_ROYAL_FREE != 0, a & lib.AUDIT_TOOK_FREE != 0,
                        a & lib.AUDIT_LEFT_ROYAL != 0, (a & lib.AUDIT_LEFT_ROYAL != 0) & (a & lib.AUDIT_COULD_KEEP != 0), scored,
-                       a & lib.AUDIT_WINNING_CAPTURE != 0, a & lib.AUDIT_TOOK_WINNING != 0, scored & (np.nan_to_num(s["regret"]) >= 1)]
+                       a & lib.AUDIT_WINNING_CAPTURE != 0, a & lib.AUDIT_TOOK_WINNING != 0, scored & (np.nan_to_num(s["regret"]) >= 1),
+                       (a & lib.AUDIT_ROYAL_FREE != 0) & (s["by_rule"] == 0), (a & lib.AUDIT_TOOK_FREE != 0) & (s["by_rule"] == 0)]
             for k, col in enumerate(columns):
                 np.add.at(audit[:, :, k], (agent, how), col)
             np.add.at(regret, (agent[scored], how[scored]), np.minimum(s["regret"][scored], 1000.0))
@@ -161,9 +163,14 @@ def audit_summary(audit, regret, agent=None, how=None):
         a, g = a.sum(0), g.sum(0)
     c = dict(zip(COUNTERS, (int(x) for x in a)))
     rate = lambda x, y: c[x] / c[y] if c[y] else None
+    split = {}
+    if "royal_free_search" in c:         # a digest from before the split has no such counters
+        by_rule, by_rule_taken = c["royal_free"] - c["royal_free_search"], c["took_free"] - c["took_free_search"]
+        split = {"free_royal_by_rule_positions": by_rule, "free_royal_by_rule_taken": by_rule_taken / by_rule if by_rule else None,
+                 "free_royal_search_positions": c["royal_free_search"], "free_royal_search_taken": rate("took_free_search", "royal_free_search")}
     return {
         "plies": c["plies"],
-        "free_royal_positions": c["royal_free"], "free_royal_taken": rate("took_free", "royal_free"),
+        "free_royal_positions": c["royal_free"], "free_royal_taken": rate("took_free", "royal_free"), **split,
         "royal_capturable_positions": c["royal_capturable"],
         "left_royal": rate("left_royal", "plies"), "left_royal_avoidable": rate("left_royal_avoidable", "plies"),
         "left_royal_avoidable_count": c["left_royal_avoidable"],

@@ -218,6 +218,7 @@ def test_digest_and_archive(tmp, enc, base_files):
     g = all_games[first_real]
     at = int(sum(x.moves for x in all_games[:first_real] if E.has_real_result(int(x.header["end"]))))
     sc = enc.scan(g.raw, g.moves)
+    check(a["free_royal_by_rule_positions"] + a["free_royal_search_positions"] == a["free_royal_positions"], "a free royal: the root decides by rule, or the search")
     e = enc.encode(enc.replay(g.raw, np.arange(g.moves))[0])
     m = lib.material_for_prediction(sc["material"].astype(np.float64), sc["royals"], surplus)
     sente = (np.arange(g.moves) % 2 == 0) == (g.start_sfen.split()[1] == "b")
@@ -302,18 +303,19 @@ def test_report():
     check(n == 3 and abs(share - 2 / 3) < 1e-9, "T4 on the starts within 512 plies of the royal's fall")
     shares, games = report.class_shares_of_games(ep[4:])
     check(games == 1 and np.allclose(shares, [0.32, 0.68, 0, 0, 0]), "the classes of a full game's endgame: 100 plies")
-    ref = {"audit": {"all": {"free_royal_taken": 0.99}}, "t4": {"share": 0.8}, "since": {"median": 5.0},
+    ref = {"audit": {"all": {"free_royal_taken": 0.99, "free_royal_search_taken": 1.0}}, "t4": {"share": 0.8}, "since": {"median": 5.0},
            "episodes": {"M": {"no_capture_or_promotion": 0.0}, "E": {"no_capture_or_promotion": 0.02}}}
 
     def rep(taken=0.97, value=0.6, const=0.7, t4=0.7, since=6.0, policy=0.3, none=0.02, auc=(0.9, 0.8)):
-        return {"audit": {"all": {"free_royal_positions": 300, "free_royal_taken": taken}}, "unseen": {"loss_value": value, "value_constant": const},
+        return {"audit": {"all": {"free_royal_positions": 300, "free_royal_taken": 0.99, "free_royal_by_rule_positions": 200, "free_royal_by_rule_taken": 1.0,
+                                  "free_royal_search_positions": 100, "free_royal_search_taken": taken}}, "unseen": {"loss_value": value, "value_constant": const},
                 "t4": {"share": t4, "episodes": 500}, "since": {"median": since}, "policy_match": {"score": policy, "games": 200},
                 "episodes": {"M": {"no_capture_or_promotion": 0.0}, "E": {"no_capture_or_promotion": none}},
                 "real": {"all": {"auc_value_64": auc[0], "auc_material_64": auc[1]}}}
 
     fired = lambda r, h=(): sorted(k for k, (f, _t) in report.tripwires(r, list(h), ref).items() if f)
     check(fired(rep()) == [], "nothing fires on a healthy report")
-    check(fired(rep(taken=0.9)) == ["T2"] and fired(rep(t4=0.39)) == ["T4"] and fired(rep(since=11)) == ["T5"] and fired(rep(none=0.08)) == ["T7"], "T2, T4, T5, T7")
+    check(fired(rep(taken=0.85)) == ["T2"] and "by rule: 200 of 200 taken" in report.tripwires(rep(), [], ref)["T2"][1] and fired(rep(t4=0.39)) == ["T4"] and fired(rep(since=11)) == ["T5"] and fired(rep(none=0.08)) == ["T7"], "T2, T4, T5, T7")
     check(fired(rep(none=0.04)) == [], "T7 needs five points more than the baseline")
     bad = rep(value=0.8)
     check(fired(bad, [bad] * 3) == [] and fired(bad, [bad] * 4) == ["T3"] and fired(bad, [rep()] + [bad] * 3) == [], "T3: five iterations in a row")
@@ -322,8 +324,8 @@ def test_report():
     high, drop = rep(policy=0.40), rep(policy=0.28)
     check(fired(drop, [high, high, drop]) == ["T6"] and fired(rep(policy=0.33), [high, high, rep(policy=0.33)]) == [] and fired(drop, [high, drop]) == [], "T6 on pooled scores")
     few = rep()
-    few["audit"]["all"]["free_royal_positions"] = 10
-    few["audit"]["all"]["free_royal_taken"] = 0.5
+    few["audit"]["all"]["free_royal_search_positions"] = 10
+    few["audit"]["all"]["free_royal_search_taken"] = 0.5
     check(fired(few) == [], "T2 is not judged on a handful of positions")
     rows_csv = [{"winner": "0", "sente_agent": "0", "plies": "100", "end": "royals"}, {"winner": "0", "sente_agent": "1", "plies": "50", "end": "royals"},
                 {"winner": "-1", "sente_agent": "0", "plies": "10000", "end": "move-limit"}, {"winner": "1", "sente_agent": "1", "plies": "300", "end": "royals"}]

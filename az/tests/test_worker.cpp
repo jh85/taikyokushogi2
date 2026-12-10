@@ -499,7 +499,7 @@ static void testOptions(const PieceValues& v) {
 
 // A record of one position and one move of it, chosen by `pick`, cut after the move.
 template <class Pick>
-static GameData oneMove(const std::string& sfen, Pick pick) {
+static GameData oneMove(const std::string& sfen, Pick pick, EpisodeEnd end = EpisodeEnd::Truncated, int winner = -1) {
     Position pos;
     CHECK(loadSfen(sfen, pos).empty());
     MoveList legal;
@@ -518,7 +518,7 @@ static GameData oneMove(const std::string& sfen, Pick pick) {
     rec.addEngine(m, legal.capsOf(m), index, int(legal.size()));
     Game game(pos);
     game.play(m, legal.capsOf(m));
-    rec.end(EpisodeEnd::Truncated, -1, toSfen(game.pos, 2));
+    rec.end(end, winner, toSfen(game.pos, 2));
     GameData g;
     CHECK(parseGame(rec.bytes().data() + 4, rec.bytes().size() - 4, g).empty());
     return g;
@@ -545,11 +545,16 @@ static void testScan(const PieceValues& v) {
     const std::string free = sfenOf(SENTE, {{"19jj", "KI"}, {"10e", "RO"}, {"19a", "ki"}, {"10a", "cp"}});
     CHECK(scanGame(oneMove(free, takes(a10)), v, royal, s).empty());
     CHECK(s.size() == 1 && s[0].audit == (kAuditRoyalCapturable | kAuditRoyalFree | kAuditTookFree));
+    CHECK(s[0].byRule == 0);          // the King is left: the search would decide, the root has no win by rule
     CHECK(s[0].royalsTaken == 1 && s[0].captures == 1 && s[0].royals[0] == 1 && s[0].royals[1] == 2 && s[0].pieces[0] == 2);
     CHECK(std::isnan(s[0].regret) && std::isnan(s[0].captureMargin));
     // ... and is not taken
     CHECK(scanGame(oneMove(free, kingStep), v, royal, s).empty());
     CHECK(s[0].audit == (kAuditRoyalCapturable | kAuditRoyalFree) && s[0].royalsTaken == 0);
+    // the last royal, free: an engine player's ply in a position the root decides by rule (a win in 1)
+    const std::string lastRoyal = sfenOf(SENTE, {{"19jj", "KI"}, {"10e", "RO"}, {"10a", "cp"}});
+    CHECK(scanGame(oneMove(lastRoyal, takes(a10), EpisodeEnd::RoyalsCaptured, 0), v, royal, s).empty());
+    CHECK(s[0].audit == (kAuditRoyalCapturable | kAuditRoyalFree | kAuditTookFree) && s[0].byRule == 1);
     // not free: the King next to it takes the Rook back
     const std::string guarded = sfenOf(SENTE, {{"19jj", "KI"}, {"10e", "RO"}, {"11a", "ki"}, {"10a", "cp"}});
     CHECK(scanGame(oneMove(guarded, takes(a10)), v, royal, s).empty());
@@ -563,6 +568,7 @@ static void testScan(const PieceValues& v) {
     };
     CHECK(scanGame(oneMove(attacked, princeAside), v, royal, s).empty());
     CHECK(s[0].audit == 0);
+    CHECK(s[0].byRule == 0);
     // the scan without the audit says nothing about royals
     CHECK(scanGame(oneMove(free, takes(a10)), v, ScanOptions(), s).empty());
     CHECK(s[0].audit == 0 && s[0].royalsTaken == 1);

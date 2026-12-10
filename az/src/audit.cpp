@@ -1,6 +1,7 @@
 #include "audit.h"
 
 #include "players.h"
+#include "search.h"
 
 #include <cmath>
 #include <limits>
@@ -96,6 +97,10 @@ std::string scanGame(const GameData& g, const PieceValues& values, const ScanOpt
                 for (size_t i = 0; i < legal.size() && !(s.audit & kAuditRoyalFree); ++i) {
                     const Move m = legal[i];
                     if (royalsAmong(pos, legal.capsOf(m), m.ncap, them) && !punished(pos, m, legal.capsOf(m), opp)) s.audit |= kAuditRoyalFree;
+                }
+                if (s.audit & kAuditRoyalFree) {
+                    if (p.kind == kPlyEngine) s.byRule = findWinIn1(pos, legal) >= 0 || findWinIn3(pos, legal) >= 0;
+                    else s.byRule = p.kind == uint8_t(RootKind::Win1) || p.kind == uint8_t(RootKind::Win3);
                 }
             }
         }

@@ -19,6 +19,9 @@ struct PlyScan {
     float regret;                  // the baseline's best score less the score of the move played; NaN: not asked
     float captureMargin;           // the best score of a capture less the best score of a move that captures
                                    // nothing; NaN: not asked, or there is no capture or nothing else
+    uint8_t byRule;                // set only where a royal is free: the root decides this position by rule
+                                   // (kAuditRoyalFree below)
+    uint8_t reserved[3];
 };
 #pragma pack(pop)
 
@@ -34,6 +37,10 @@ constexpr uint8_t kAuditCouldKeep = 16;        // ... and another move would hav
 constexpr uint8_t kAuditWinningCapture = 32;   // there is a winning capture
 constexpr uint8_t kAuditTookWinning = 64;      // the move played is one
 constexpr uint8_t kAuditScored = 128;          // the capture audit was done on this ply
+// PlyScan::byRule. Where a royal is free there are two kinds of position. The root decides by rule: it
+// has a win in 1 or in 3 and plays it without the network. Or the search decides. For a searched ply
+// the record says which (its RootKind); for an engine player's ply the position does (findWinIn1,
+// findWinIn3, without the search's look at repetition).
 
 struct ScanOptions {
     bool royalAudit = false;       // needs the legal moves of every ply

@@ -407,7 +407,9 @@ def summary_line(rep):
     ep = rep["episodes"]
     parts = ["%d plies in %.0f min" % (rep["plies"], rep["selfplay"]["seconds"] / 60),
              "E real %s" % f(ep.get("E", {}).get("real_result")), "T4 %s" % f(rep["t4"]["share"]),
-             "free royal taken %s (%d)" % (f(rep["audit"]["all"]["free_royal_taken"]), rep["audit"]["all"]["free_royal_positions"]),
+             "free royal taken by the search %s (%d), by rule in %d" % (f(rep["audit"]["all"]["free_royal_search_taken"]),
+                                                                       rep["audit"]["all"]["free_royal_search_positions"],
+                                                                       rep["audit"]["all"]["free_royal_by_rule_positions"]),
              "winning capture taken %s" % f(rep["audit"]["all"]["winning_capture_taken"]),
              "unseen value %s / const %s" % (f(rep["unseen"]["loss_value"], 4), f(rep["unseen"]["value_constant"], 4)),
              "AUC<=64 value %s material %s" % (f(rep["real"]["all"].get("auc_value_64")), f(rep["real"]["all"].get("auc_material_64"))),

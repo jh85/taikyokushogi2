@@ -54,7 +54,9 @@ SAMPLE = np.dtype([
 # One ply of Encoder.scan: az/src/audit.h.
 SCAN = np.dtype([("material", "<f4", (2,)), ("pieces", "<u2", (2,)), ("royals", "u1", (2,)), ("since_irreversible", "<u2"),
                  ("captures", "u1"), ("royals_taken", "u1"), ("promoted", "u1"), ("audit", "u1"), ("regret", "<f4"),
-                 ("capture_margin", "<f4")])
+                 ("capture_margin", "<f4"),
+                 ("by_rule", "u1"),        # where a royal is free: the root decides the position by rule (a win in 1 or 3)
+                 ("reserved", "u1", (3,))])
 (AUDIT_ROYAL_CAPTURABLE, AUDIT_ROYAL_FREE, AUDIT_TOOK_FREE, AUDIT_LEFT_ROYAL, AUDIT_COULD_KEEP, AUDIT_WINNING_CAPTURE,
  AUDIT_TOOK_WINNING, AUDIT_SCORED) = 1, 2, 4, 8, 16, 32, 64, 128
 BARE_ROYAL_TABLE = os.path.join(ROOT, "engine", "data", "bare_royals.tkbr")
