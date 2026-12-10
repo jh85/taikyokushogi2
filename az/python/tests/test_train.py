@@ -342,6 +342,25 @@ def test_probe(tmp, enc):
     text = io.StringIO()
     probe.free_summary(found, text)
     check(text.getvalue().startswith("positions with a free royal: %d, taken %d" % (len(found), sum(r["took"] for r in found))), "the summary")
+    # the searches by the largest prior of the position
+    c = probe.sharp_part(os.path.join(tmp, "freeplay-0.tkg"))
+    classes = range(len(probe.SHARP_EDGES))
+    check(c["searches"] > 0 and sum(c["class%d" % k] for k in classes) == c["searches"] and sum(c["class%d_first" % k] for k in classes) == c["first"] and
+          sum(c["class%d_outside" % k] for k in classes) == c["outside"] and all(c["class%d_moves" % k] >= c["class%d" % k] for k in classes),
+          "every search is in one class of the largest prior")
+    row = {"free": probe.free_numbers(found), "ranks": dict(c), "e_real_result": 0.5, "e_episodes": 2}
+    text = io.StringIO()
+    probe.sharpness_table({probe.SETTINGS[0][0]: row}, text)
+    check(text.getvalue().count("\n") == 3 and "50.0 % of 2" in text.getvalue(), "the table by the largest prior")
+    # royals lost by side a of a match, counted again from the scan
+    lost = [probe.lost_royals_part(path) for path in sorted(glob.glob(os.path.join(tmp, "long-*.tkg")))]
+    taken = 0
+    for path in sorted(glob.glob(os.path.join(tmp, "long-*.tkg"))):
+        for g in records.read_games(path):
+            sc = enc.scan(g.raw, g.moves, True, 0)
+            a_first = (g.start_sfen.split()[1] == "b") == (int(g.header["sente_agent"]) == 0)
+            taken += int((sc["royals_taken"][(0 if a_first else 1) ^ 1::2] > 0).sum())
+    check(sum(x[0] + x[1] for x in lost) == taken and taken > 0, "royals lost by side a: every capture of one by side b, %d" % taken)
 
 
 def test_report():

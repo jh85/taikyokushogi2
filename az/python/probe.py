@@ -22,7 +22,8 @@ settings: the same network under the settings of SETTINGS, (a) from the position
 search decided, each started several times, and (b) on the same sample of an iteration's jobs.
 
 match: the search as self-play runs it under a setting (noise, fast and full searches) against the
-policy alone as a match plays it, on the openings of the matches, by the rules alone.
+policy alone as a match plays it, on the openings of the matches, by the rules alone. With --opponent
+search --full: a search of a match under a setting against the search of a match as it is.
 
 retrain: the training of an iteration again, from the same network on the same rows with the same
 seed, with one thing changed; the network goes to RUN/probe/retrain/NAME.
@@ -44,6 +45,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tkaz import episodes as E  # noqa: E402
 from tkaz import lib, records  # noqa: E402
+from tkaz.archive import START_E  # noqa: E402
 
 # name -> options added to those of the loop (later options win). The place in the list names the
 # folder of a setting: add new ones at the end.
@@ -60,6 +62,7 @@ SETTINGS = [
     ("noise 1/2, value weight 1/2", ["--gumbel", "0.5", "--c-scale", "0.5"]),
     ("noise 1/2, value weight 1/10", ["--gumbel", "0.5", "--c-scale", "0.1"]),
     ("noise 1/4, value weight 1/4", ["--gumbel", "0.25", "--c-scale", "0.25"]),
+    ("no noise, value weight 1/4", ["--gumbel", "0", "--c-scale", "0.25"]),
 ]
 
 
@@ -303,22 +306,46 @@ def noise_main(a):
 
 # ---------------------------------------------------------------- settings of the search
 
+# Classes of a position by its largest prior, for the question of what the noise still explores.
+SHARP_EDGES = [0.0, 0.05, 0.15, 0.4, 0.9]
+
+
 def sharp_part(path):
     """Of the searches with detail of a record file: how often the move played is the prior's first and
-    outside its first 16; and, where a move has a prior above 0.9, how often it is not played."""
+    outside its first 16; where a move has a prior above 0.9, how often it is not played; how many of
+    the moves looked at, and how much of the policy target, lie outside the prior's first 16; and how
+    far the policy target is from the prior (half the sum of the absolute differences). The first two
+    also by the largest prior of the position (SHARP_EDGES), with the number of moves that count
+    (1 / the sum of the squared priors)."""
     c = collections.Counter()
     for game in records.read_games(path):
+        agent = game.header["agent"][0]
         for t in np.nonzero(game.plies["flags"] & records.PLY_DETAIL)[0]:
             p = game.plies[t]
             if p["kind"] != records.KIND_SEARCHED or p["flags"] & records.PLY_NO_MOVE:
                 continue
-            logits = game.detail(int(t))[0]
+            logits, vis, _ = game.detail(int(t))
             played = int(p["sorted"])
             rank = int((logits > logits[played]).sum())
             c["searches"] += 1
             c["first"] += rank == 0
             c["outside"] += rank >= 16
             prior = prior_of(logits)
+            b = int(np.searchsorted(SHARP_EDGES, float(prior.max()), side="right")) - 1
+            c["class%d" % b] += 1
+            c["class%d_first" % b] += rank == 0
+            c["class%d_outside" % b] += rank >= 16
+            c["class%d_moves" % b] += 1.0 / float((prior ** 2).sum())
+            try:
+                pi, _ = records.improved_policy(logits, p["raw"], vis, float(agent["c_visit"]), float(agent["c_scale"]))
+            except ValueError:          # every move with a prior is a proven loss: there is no policy target
+                pi = prior
+            first16 = np.argsort(-prior, kind="stable")[:16]
+            looked = vis["move"][vis["proven_loss"] == 0].astype(np.int64)
+            c["looked_at"] += len(looked)
+            c["looked_at_outside"] += int((~np.isin(looked, first16)).sum())
+            c["target_outside"] += 1.0 - float(pi[first16].sum())
+            c["target_moved"] += 0.5 * float(np.abs(pi - prior).sum())
             if prior.max() > 0.9:
                 c["sharp"] += 1
                 c["sharp_not_played"] += played != int(prior.argmax())
@@ -335,8 +362,10 @@ def analyse(d, processes=32):
         with Pool(min(processes, len(files))) as pool:
             c = sum(pool.map(sharp_part, files), collections.Counter())
         ep = dg["episodes"]
+        e_starts = ep["start_kind"] == START_E
         r.update(audit=E.audit_summary(dg["audit"], dg["regret"]), ranks=dict(c),
-                 real_result=float((ep["end"] != records.END_TRUNCATED).mean()), since_median=E.median_since(dg["since"]))
+                 real_result=float((ep["end"] != records.END_TRUNCATED).mean()), since_median=E.median_since(dg["since"]),
+                 e_episodes=int(e_starts.sum()), e_real_result=float(E.has_real_result(ep["end"][e_starts]).mean()) if e_starts.any() else None)
     if os.path.exists(os.path.join(d, "play.json")):
         r["play"] = json.load(open(os.path.join(d, "play.json")))
     return r
@@ -348,8 +377,9 @@ def settings_table(result, out=sys.stdout):
     w("| Setting | Free royal taken where the search decides: full search | fast search | game open | Prior on the capture, "
       "policy target on it (game open) | Left a royal when it could keep all, per 100,000 plies | Winning capture taken | "
       "Mean regret, Pawns | A move with a prior above 0.9 is not played | Move played is the prior's first | outside its first 16 | "
+      "Moves looked at outside the prior's first 16 | Policy target outside it | Policy target moved from the prior | "
       "Episodes with a real result | Plies a second |")
-    w("| " + " | ".join(["---"] * 13) + " |")
+    w("| " + " | ".join(["---"] * 16) + " |")
     for name, _ in SETTINGS:
         if name not in result:
             continue
@@ -362,9 +392,30 @@ def settings_table(result, out=sys.stdout):
             cells += ["%.1f" % (1e5 * au["left_royal_avoidable"]), "%.1f %% of %d" % (100 * au["winning_capture_taken"], au["winning_capture_positions"]),
                       "%.2f" % au["mean_regret"], "%.1f %% of %d" % (100.0 * rk.get("sharp_not_played", 0) / max(1, rk.get("sharp", 0)), rk.get("sharp", 0)),
                       "%.1f %%" % (100.0 * rk["first"] / rk["searches"]), "%.1f %%" % (100.0 * rk["outside"] / rk["searches"]),
-                      "%.1f %%" % (100 * r["real_result"]), "%.0f" % r.get("play", {}).get("plies_per_second", float("nan"))]
+                      "%.1f %%" % (100.0 * rk["looked_at_outside"] / max(1, rk["looked_at"])), "%.1f %%" % (100.0 * rk["target_outside"] / rk["searches"]),
+                      "%.1f %%" % (100.0 * rk["target_moved"] / rk["searches"]), "%.1f %%" % (100 * r["real_result"]), "%.0f" % r.get("play", {}).get("plies_per_second", float("nan"))]
         else:
-            cells += [""] * 8
+            cells += [""] * 11
+        w("| " + " | ".join(cells) + " |")
+
+
+def sharpness_table(result, out=sys.stdout):
+    """The full searches of the sample by the largest prior of the position: what each setting still explores."""
+    w = lambda text: out.write(text + "\n")
+    names = [name for name, _ in SETTINGS if name in result and "ranks" in result[name]]
+    edges = SHARP_EDGES + [1.0]
+    w("| Setting | Endgame episodes with a real result | " + " | ".join(
+        "Largest prior %s to %s: share of the searches, moves that count; move played is the prior's first, outside its first 16"
+        % (edges[b], edges[b + 1]) for b in range(len(SHARP_EDGES))) + " |")
+    w("| " + " | ".join(["---"] * (2 + len(SHARP_EDGES))) + " |")
+    for name in names:
+        rk = result[name]["ranks"]
+        cells = [name, "%.1f %% of %d" % (100 * result[name]["e_real_result"], result[name]["e_episodes"]) if result[name].get("e_real_result") is not None else ""]
+        for b in range(len(SHARP_EDGES)):
+            n = rk.get("class%d" % b, 0)
+            # (a count of zero is not in the sum of the files' counters)
+            cells.append("%.1f %%, %.1f; %.1f %%, %.1f %%" % (100.0 * n / rk["searches"], rk["class%d_moves" % b] / n, 100.0 * rk.get("class%d_first" % b, 0) / n,
+                                                           100.0 * rk.get("class%d_outside" % b, 0) / n) if n else "")
         w("| " + " | ".join(cells) + " |")
 
 
@@ -423,9 +474,42 @@ def settings_main(a):
     with open(os.path.join(out, "analysis.json"), "w") as f:
         json.dump(result, f, indent=1)
     settings_table(result)
+    if any("ranks" in r for r in result.values()):
+        print()
+        sharpness_table(result)
 
 
 # ---------------------------------------------------------------- the self-play search in a match
+
+def lost_royals_part(path):
+    """Of the games of a record file: how often side a (agent 0) lost a royal, by its move before the
+    capture: a move that left the royal when another would have kept all, or any other move."""
+    enc = lib.Encoder()
+    avoidable = other = 0
+    for game in records.read_games(path):
+        n = game.moves
+        if n < 2:
+            continue
+        s = enc.scan(game.raw, n, True, 0)
+        sente_first = game.start_sfen.split()[1] == "b"
+        a_is_sente = int(game.header["sente_agent"]) == 0
+        by_a = (((np.arange(n) % 2 == 0) == sente_first) == a_is_sente)
+        for t in np.nonzero((s["royals_taken"] > 0) & ~by_a)[0]:
+            if t == 0:
+                continue
+            au = int(s["audit"][t - 1])
+            if au & lib.AUDIT_LEFT_ROYAL and au & lib.AUDIT_COULD_KEEP:
+                avoidable += 1
+            else:
+                other += 1
+    return avoidable, other
+
+
+def lost_royals(files, processes=32):
+    with Pool(min(processes, len(files))) as pool:
+        parts = pool.map(lost_royals_part, files)
+    return [int(sum(x[0] for x in parts)), int(sum(x[1] for x in parts))]
+
 
 def match_main(a):
     from tkaz import selfplay as sp
@@ -440,8 +524,9 @@ def match_main(a):
     with open(jobs, "w") as f:
         f.writelines(lines[:a.games])
     # the search of self-play: its noise, its fast and full searches; not its stop at bare royals: a match is by the rules alone
-    base = ["--full-prob", str(cfg["full_prob"]), "--m", str(cfg["m"]), "--n", str(cfg["n"]), "--fast-m", str(cfg["fast_m"]),
+    base = ["--full-prob", "1" if a.full else str(cfg["full_prob"]), "--m", str(cfg["m"]), "--n", str(cfg["n"]), "--fast-m", str(cfg["fast_m"]),
             "--fast-n", str(cfg["fast_n"]), "--limit", str(cfg["match_limit"]), "--b-match"]
+    b = "net:0" if a.opponent == "search" else "policy:0"
     chosen = [int(x) for x in a.settings.split(",")]
     result_path = os.path.join(out, "result.json")
     result = json.load(open(result_path)) if os.path.exists(result_path) else {}
@@ -453,7 +538,7 @@ def match_main(a):
                 name = "s%d" % k
                 for f in glob.glob(os.path.join(out, name + "-*.tkg")):
                     os.remove(f)
-                procs[k] = sp.start_play(os.path.join(out, name + ".log"), jobs=jobs, a="net:0", b="policy:0", server=server.address,
+                procs[k] = sp.start_play(os.path.join(out, name + ".log"), jobs=jobs, a="net:0", b=b, server=server.address,
                                          out=os.path.join(out, name), csv_path=os.path.join(out, name + ".csv"), threads=a.threads,
                                          slots=a.slots, seed=cfg["seed"] + 11, extra=base + SETTINGS[k][1])
             for k, p in procs.items():
@@ -465,16 +550,25 @@ def match_main(a):
                                               options=SETTINGS[k][1])
                 with open(result_path, "w") as f:
                     json.dump(result, f, indent=1)
-    print("| Search of self-play, setting | Won, no winner, lost against the policy alone | Score | Free royal taken where the search decides | "
-          "Left a royal when it could keep all, per 100,000 plies | Winning capture taken | Mean regret, Pawns |")
-    print("| --- | --- | --- | --- | --- | --- | --- |")
+    for k, (name, _) in enumerate(SETTINGS):
+        if name in result and "lost_royals" not in result[name]:
+            result[name]["lost_royals"] = lost_royals(sorted(glob.glob(os.path.join(out, "s%d-*.tkg" % k))), cfg["processes"])
+            with open(result_path, "w") as f:
+                json.dump(result, f, indent=1)
+    print("| Setting of side a | Won, no winner, lost against %s | Score | Free royal taken where the search decides | "
+          % ("the search of a match" if a.opponent == "search" else "the policy alone") +
+          "Left a royal when it could keep all, per 100,000 plies | Winning capture taken | Mean regret, Pawns | "
+          "Royals lost by side a: by a move that could have kept all, otherwise | Mean plies |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    # (the audits are of side a)
     for name, _ in SETTINGS:
         if name in result:
             r, au = result[name], result[name]["audit"]
-            print("| %s | %d, %d, %d | %.1f %% ± %.1f | %s of %d | %.1f | %.1f %% | %.2f |" % (
+            print("| %s | %d, %d, %d | %.1f %% ± %.1f | %s of %d | %.1f | %.1f %% | %.2f | %d, %d | %.0f |" % (
                 name, r["wins"], r["none"], r["losses"], 100 * r["score"], 100 * r["standard_error"],
                 "%.1f %%" % (100 * au["free_royal_search_taken"]) if au["free_royal_search_taken"] is not None else "none",
-                au["free_royal_search_positions"], 1e5 * au["left_royal_avoidable"], 100 * au["winning_capture_taken"], au["mean_regret"]))
+                au["free_royal_search_positions"], 1e5 * au["left_royal_avoidable"], 100 * au["winning_capture_taken"], au["mean_regret"],
+                r["lost_royals"][0], r["lost_royals"][1], r["mean_plies"]))
 
 
 # ---------------------------------------------------------------- the training of an iteration, changed
@@ -580,6 +674,8 @@ def main():
     m.add_argument("--out")
     m.add_argument("--threads", type=int, default=8)
     m.add_argument("--slots", type=int, default=25)
+    m.add_argument("--opponent", choices=["policy", "search"], default="policy", help="side b: the policy alone, or the search, as a match plays them")
+    m.add_argument("--full", action="store_true", help="side a searches every move in full")
     t = sub.add_parser("retrain")
     t.add_argument("--run", required=True)
     t.add_argument("--series", default="iter")
