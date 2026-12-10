@@ -71,7 +71,10 @@ def main():
         train_files += files[:-a.held]
     import loop
     cfg = loop.config(run)
-    common = dict(lam_short=cfg["lam_short"], cut_average=cfg["cut_average"], target_scale=loop.target_weight(run, a.series, cfg))
+    # the policy target as the iterations themselves had it (a checkpoint may have changed the weight since)
+    first_report = os.path.join(run, a.series, "%04d" % lo, "report.json")
+    weight = json.load(open(first_report)).get("target_weight") if os.path.exists(first_report) else None
+    common = dict(lam_short=cfg["lam_short"], cut_average=cfg["cut_average"], target_scale=weight or loop.target_weight(run, a.series, cfg))
 
     def block_of(name, files, source, horizon):
         path = os.path.join(out, "rows_" + name)
