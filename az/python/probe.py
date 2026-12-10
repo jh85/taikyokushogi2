@@ -4,7 +4,7 @@ are, and how the settings of the search change both. Nothing here changes a run:
 RUN/probe (or --out).
 
     probe.py free 'RUN/iter/0001/games/g-*.tkg' [--out FILE.json]
-    probe.py noise --run RUN [--records PATTERN] [--positions 600] [--visits 512]
+    probe.py noise --run RUN [--records PATTERN] [--positions 600] [--visits 512] [--free FILE.json --out DIR]
     probe.py settings --run RUN --positions FILE.json [--net NET] [--out DIR] [--only 0,1] [--free-only]
     probe.py match --run RUN --settings 0,1,5 [--games 200]
     probe.py retrain --run RUN --name NAME [--no-selfplay-policy] [--selfplay-only] [--all-value-rows] [--target-weight W]
@@ -18,7 +18,8 @@ it, its value and the values of the other moves the search looked at.
 
 noise: positions searched in full are searched again with every sampled move visited `visits` times.
 The difference between a move's value after 1, 2, 4, 8, 15 visits and after all of them says how much
-of a value the search can trust after few visits.
+of a value the search can trust after few visits. With --free: the positions of `free --out` that
+the search decided, and the value of the capture against the other moves' after few and after all visits.
 
 settings: the same network under the settings of SETTINGS, (a) from the positions of `free` that the
 search decided, each started several times, and (b) on the same sample of an iteration's jobs.
@@ -297,19 +298,26 @@ def noise_main(a):
     out = a.out or os.path.join(a.run, "probe", "noise")
     os.makedirs(out, exist_ok=True)
     trace = os.path.join(out, "trace.csv")
+    free = [r for r in json.load(open(a.free)) if not r.get("by_rule", r.get("won_at_once"))] if a.free else None
     if not os.path.exists(os.path.join(out, "done")):
-        files = sorted(glob.glob(a.records or os.path.join(a.run, "iter", "0001", "games", "g-*.tkg")))
-        with Pool(min(32, len(files))) as pool:
-            every = sum(pool.map(full_searches, files), [])
-        rng = np.random.default_rng(cfg["seed"])
-        chosen = sorted(every[i] for i in rng.choice(len(every), min(a.positions, len(every)), replace=False))
         enc = lib.Encoder()
         jobs = os.path.join(out, "jobs.txt")
-        with open(jobs, "w") as f:
-            for job, (path, offset, ply) in enumerate(chosen):
-                game = records.read_game_at(path, offset)
-                sample = enc.replay(game.raw, [ply])[0]
-                f.write(enc.job_line(sample, job, 0, int(game.header["start_kind"]), 0, 1).rstrip("\n") + "\n")
+        if free:
+            # the positions of `free --out` that the search decided, each once
+            with open(jobs, "w") as f:
+                for job, r in enumerate(free):
+                    f.write(enc.job_line(np.frombuffer(bytes.fromhex(r["sample"]), lib.SAMPLE), job, 0, r["start_kind"], 0, 1).rstrip("\n") + "\n")
+        else:
+            files = sorted(glob.glob(a.records or os.path.join(a.run, "iter", "0001", "games", "g-*.tkg")))
+            with Pool(min(32, len(files))) as pool:
+                every = sum(pool.map(full_searches, files), [])
+            rng = np.random.default_rng(cfg["seed"])
+            chosen = sorted(every[i] for i in rng.choice(len(every), min(a.positions, len(every)), replace=False))
+            with open(jobs, "w") as f:
+                for job, (path, offset, ply) in enumerate(chosen):
+                    game = records.read_game_at(path, offset)
+                    sample = enc.replay(game.raw, [ply])[0]
+                    f.write(enc.job_line(sample, job, 0, int(game.header["start_kind"]), 0, 1).rstrip("\n") + "\n")
         net = a.net or os.path.join(a.run, "stage_a", "main", "net.pt")
         with sp.Server({0: net}, os.path.join(out, "server.log")) as server:
             # as the full search of self-play samples its moves; every one of them gets `visits` visits
@@ -317,8 +325,54 @@ def noise_main(a):
                     extra=["--m", str(cfg["m"]), "--full-prob", "1", "--no-final-search", "--even-visits", str(a.visits), "--trace-q", trace])
         open(os.path.join(out, "done"), "w").write("\n")
     result = noise_table(trace, a.visits)
+    if free:
+        print()
+        result["capture"] = capture_trace(trace, free, a.visits)
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(result, f, indent=1)
+
+
+def capture_trace(path, positions, visits, out=sys.stdout):
+    """The trace of positions with a free royal: the value of the capture against the values of the
+    other sampled moves, after few visits and after all of them. Says whether the search passes over
+    the capture because its values are noisy, or because they stay higher for other moves."""
+    enc = lib.Encoder()
+    by_job = collections.defaultdict(list)
+    for r in csv.DictReader(open(path)):
+        if int(r["ply"]) == 0:
+            by_job[int(r["job"])].append(r)
+    steps = [k for k in (1, 15, 64) if k < visits] + [visits]
+    acc = {name: collections.defaultdict(list) for name in ("game open", "game decided")}
+    w = lambda text: out.write(text + "\n")
+    for job, rows in by_job.items():
+        sample = np.frombuffer(bytes.fromhex(positions[job]["sample"]), lib.SAMPLE)
+        royal = set(np.nonzero(enc.encode(sample)["royals_captured"] > 0)[0].tolist())
+        is_capture = np.array([int(r["move"]) in royal for r in rows])
+        q = {k: np.array([float(r["q%d" % k]) for r in rows]) for k in steps}
+        if not is_capture.any() or is_capture.all() or not all(np.isfinite(v).all() for v in q.values()):
+            continue
+        a = acc["game open" if abs(float(rows[0]["raw"])) <= 0.9 else "game decided"]
+        a["prior"].append(float(max(float(r["prior"]) for r, c in zip(rows, is_capture) if c)))
+        for k in steps:
+            capture, others = q[k][is_capture].max(), q[k][~is_capture]
+            a["median%d" % k].append(float(np.median(others) - capture))
+            a["best%d" % k].append(float(others.max() - capture))
+            a["above%d" % k].append(float((others > capture).mean()))
+            a["first%d" % k].append(float(capture >= others.max()))
+    result = {}
+    w("| Positions with a free royal that the search decides | Positions | Prior on the capture | " + " | ".join(
+        "After %d visits: the other moves' median value less the capture's, their best less the capture's, share of them above it, the capture has the best value" % k
+        for k in steps) + " |")
+    w("| --- | --- | --- | " + " | ".join("---" for _ in steps) + " |")
+    for name, a in acc.items():
+        if not a["prior"]:
+            continue
+        result[name] = {key: float(np.mean(v)) for key, v in a.items()}
+        result[name]["positions"] = len(a["prior"])
+        w("| %s | %d | %.0f %% | " % (name, len(a["prior"]), 100 * np.mean(a["prior"])) + " | ".join(
+            "%+.3f, %+.3f, %.0f %%, %.0f %%" % (np.mean(a["median%d" % k]), np.mean(a["best%d" % k]), 100 * np.mean(a["above%d" % k]), 100 * np.mean(a["first%d" % k]))
+            for k in steps) + " |")
+    return result
 
 
 # ---------------------------------------------------------------- settings of the search
@@ -981,6 +1035,7 @@ def main():
     n.add_argument("--run", required=True)
     n.add_argument("--records", help="pattern of the record files to draw positions from (default: iteration 1 of the series iter)")
     n.add_argument("--positions", type=int, default=600)
+    n.add_argument("--free", help="the file written by `free --out`: trace its positions that the search decided, in place of a sample")
     n.add_argument("--visits", type=int, default=512)
     n.add_argument("--net")
     n.add_argument("--out")

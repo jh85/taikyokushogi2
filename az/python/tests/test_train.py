@@ -356,6 +356,22 @@ def test_probe(tmp, enc):
     text = io.StringIO()
     probe.free_summary(found, text)
     check(text.getvalue().startswith("positions with a free royal: %d, taken %d" % (len(found), sum(r["took"] for r in found))), "the summary")
+    # the value of the capture against the other moves', from a trace
+    decided = [r for r in found if not r["by_rule"]]
+    check(len(decided) > 0, "the test games have free royals that the search decides")
+    if decided:
+        sample = np.frombuffer(bytes.fromhex(decided[0]["sample"]), lib.SAMPLE)
+        royal = int(np.nonzero(enc.encode(sample)["royals_captured"] > 0)[0][0])
+        other = [m for m in range(int(decided[0]["legal"])) if m != royal][:2]
+        trace = os.path.join(tmp, "capture_trace.csv")
+        with open(trace, "w") as f:
+            f.write("job,ply,legal,raw,move,rank,prior,gumbel,captures,q1,q15,q64\n")
+            f.write("0,0,9,0.1,%d,0,0.9,0,1,0.10,0.20,0.30\n" % royal)
+            f.write("0,0,9,0.1,%d,1,0.05,0,0,0.30,0.10,0.35\n" % other[0])
+            f.write("0,0,9,0.1,%d,2,0.05,0,0,0.00,0.40,0.20\n" % other[1])
+        res = probe.capture_trace(trace, decided, 64, io.StringIO())["game open"]
+        check(res["positions"] == 1 and abs(res["prior"] - 0.9) < 1e-9 and abs(res["median1"] - 0.05) < 1e-9 and abs(res["best15"] - 0.2) < 1e-9 and
+              res["above64"] == 0.5 and res["first1"] == 0 and res["first15"] == 0, "the capture against the other moves, after few visits and after all")
     # the searches by the largest prior of the position
     c = probe.sharp_part(os.path.join(tmp, "freeplay-0.tkg"))
     classes = range(len(probe.SHARP_EDGES))
