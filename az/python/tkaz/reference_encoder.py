@@ -142,7 +142,7 @@ def encode(sfen, values, occurrences=1, since_irreversible=0, ply=0, last=None, 
         out["board"][fs] = 1 + values.index[p.notation] + (0 if p.side == turn else NNOT)
         P[13, fs] = code(values.of(board, p))
     lists = [cc.legal_moves(board, turn), cc.legal_moves(board, them)]
-    hanging = [0.0, 0.0]
+    hanging, hanging_flat = [0.0, 0.0], [0.0, 0.0]
     for side, moves in enumerate(lists):
         threat, reach, cheap = {}, {}, {}
         for src, landings, captured, _prom in moves:
@@ -164,6 +164,7 @@ def encode(sfen, values, occurrences=1, since_irreversible=0, ply=0, last=None, 
         for sq in threat:
             if board[sq].side != attacker:
                 hanging[1 - side] += values.of(board, board[sq])
+                hanging_flat[1 - side] += values.value[board[sq].notation]
     for side, who in enumerate((turn, them)):
         for s, t in defences(board, who):
             fs = frame(turn, t)
@@ -222,6 +223,10 @@ def encode(sfen, values, occurrences=1, since_irreversible=0, ply=0, last=None, 
     g[16] = math.log2(1 + since_irreversible) / 14
     g[17] = math.log2(1 + ply) / 14
     material = {s: sum(values.of(board, q) for q in board.values() if q.side == s) for s in "bw"}
+    # design v0.4, 3.3: the same four sums with every royal at the value it has next to another royal. The
+    # encoder does not send them; a network with royal_sums = "flat" computes them (tkaz/model.py).
+    flat = [sum(values.value[q.notation] for q in board.values() if q.side == s) for s in (turn, them)] + hanging_flat
+    out["flat_sums"] = np.array([math.log2(1 + v) / 16 for v in flat], np.float32)
     g[18] = math.log2(1 + material[turn]) / 16
     g[19] = math.log2(1 + material[them]) / 16
     g[20] = sum(1 for q in board.values() if q.side == turn) / 402

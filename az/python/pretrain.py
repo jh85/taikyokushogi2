@@ -78,7 +78,7 @@ def held_out_loss(r, w):
 
 def make_net(a, device):
     enc = lib.Encoder()
-    cfg = model.Config.of_size(a.size, trunk=a.trunk)
+    cfg = model.Config.of_size(a.size, trunk=a.trunk, royal_sums=a.royal_sums)
     torch.manual_seed(a.seed)
     return model.Net(cfg, server.tables_of(enc)).to(device)
 
@@ -115,13 +115,17 @@ def train_main(a, curve):
     history, running = [], {}
     t_train, seen = 0.0, 0
     budget = (a.minutes if curve else a.max_hours * 60) * 60
-    next_eval = a.every * 60
+    by_steps = curve and a.steps
+    if by_steps:
+        budget = float("inf")       # the run is as long as its steps, whatever else the machine does meanwhile
+    next_eval = float("inf") if by_steps else a.every * 60
     lr, best, bad, cuts = a.lr, None, 0, 0
-    while t_train < budget:
+    while t_train < budget and not (by_steps and tr.steps >= a.steps):
         t1 = time.time()
         warm = min(1.0, (tr.steps + 1) / 300)
         if curve:
-            tr.set_lr(a.lr * warm * (0.05 + 0.95 * 0.5 * (1 + math.cos(math.pi * t_train / budget))))
+            done = tr.steps / a.steps if by_steps else t_train / budget
+            tr.set_lr(a.lr * warm * (0.05 + 0.95 * 0.5 * (1 + math.cos(math.pi * done))))
         else:
             tr.set_lr(lr * warm)
         batch, targets = loader.next(device)
@@ -135,7 +139,7 @@ def train_main(a, curve):
         if tr.steps % 500 == 0:
             say("step %d, %.1f min, %d rows (%.0f/s), lr %.2e, " % (tr.steps, t_train / 60, seen, seen / t_train, tr.lr) +
                 ", ".join("%s %.4f" % kv for kv in sorted(running.items())))
-        if t_train >= next_eval or t_train >= budget:
+        if t_train >= next_eval or t_train >= budget or (by_steps and tr.steps >= a.steps):
             next_eval += a.every * 60
             r = train.evaluate(net, device, held, held_idx, w)
             r.update(minutes=t_train / 60, steps=tr.steps, rows_trained=seen, lr=tr.lr, held_out_loss=held_out_loss(r, w),
@@ -178,6 +182,9 @@ def main():
         p.add_argument("--name", default="main" if name == "train" else None, required=name == "curve")
         p.add_argument("--games", type=int, default=None, help="curve: train on this many games")
         p.add_argument("--minutes", type=float, default=20)
+        p.add_argument("--steps", type=int, default=0, help="curve: this many steps in place of --minutes, the schedule over the steps")
+        p.add_argument("--royal-sums", default="last", choices=["last", "flat"],
+                       help="the value of a royal in the material and hanging sums of the global features (tkaz/model.py)")
         p.add_argument("--max-hours", type=float, default=4)
         p.add_argument("--every", type=float, default=20, help="minutes of training between two scores on the held-out games")
         p.add_argument("--eval-rows", type=int, default=40000)

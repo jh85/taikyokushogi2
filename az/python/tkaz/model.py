@@ -1,4 +1,4 @@
-"""The network of docs/az_design_v0.3.md: stem, one trunk class for the candidates R, H and T,
+"""The network of docs/az_design_v0.4.md: stem, one trunk class for the candidates R, H and T,
 the scorer of the legal move list, the value head, the short-term value head and the other
 short-horizon heads."""
 import math
@@ -18,6 +18,8 @@ SIZES = {  # width, blocks, attention layers (design 4.2)
 }
 ENGINE_PLANES = 10      # threat, cheapest, reach and defence planes: the first ten of lib.PLANES
 COUNT_PLANES = [0, 1, 4, 5, 6, 8]
+THREAT_MOVER, THREAT_OPP = 0, 1                       # planes: moves of a side that capture the piece on the square
+G_MATERIAL_MOVER, G_MATERIAL_OPP, G_HANGING_MOVER, G_HANGING_OPP = 18, 19, 22, 23     # global features (encode.h)
 PHI = 20                # move features
 
 
@@ -33,6 +35,11 @@ class Config:
     policy_dim: int = 64
     use_planes: bool = True     # the engine planes of design 3.2
     use_phi: bool = True        # the move features of design 5.1
+    # The value of a royal in the material and hanging sums of the global features. "last": as the encoder
+    # sends them, a side's last royal at the value of a last royal (the networks up to stage A of run 1).
+    # "flat": every royal at the value it has next to another royal; the network computes the four
+    # numbers itself, from the board and the threat planes (design v0.4, 3.3).
+    royal_sums: str = "last"
 
     @staticmethod
     def of_size(size, trunk="H", **kw):
@@ -138,6 +145,10 @@ class Net(nn.Module):
         ys, xs = torch.meshgrid(torch.arange(N), torch.arange(N), indexing="ij")
         geo = torch.stack([(ys < 11).float(), (ys >= N - 11).float(), ys / (N - 1.0), xs / (N - 1.0)]).reshape(1, 4, NSQ)
         self.register_buffer("geo", geo, persistent=False)
+        if cfg.royal_sums not in ("last", "flat"):
+            raise ValueError("royal_sums is last or flat")
+        self.register_buffer("piece_value", value.double(), persistent=False)
+        self.last_royal_value = float(tables["last_royal"])
         # ---- stem
         self.token = nn.Linear(desc.shape[1], c)
         self.piece = nn.Embedding(desc.shape[0], c)
@@ -276,6 +287,33 @@ class Net(nn.Module):
         ]
         return torch.stack(cols, 1)
 
+    def sums(self, board, planes, flat=True):
+        """The material of the mover and of the opponent, and the value of the pieces of each that a move of
+        the other side captures: (B, 4), as the global features 18, 19, 22, 23 send them (log2(1 + v) / 16).
+        flat: every royal at its ordinary value; otherwise a side's only royal at the value of a last
+        royal, which is what the encoder computes."""
+        with torch.autocast(board.device.type, enabled=False):
+            occupied = board > 0
+            mine = self.mine[board]
+            theirs = occupied & ~mine
+            v = self.piece_value[board]
+            if not flat:
+                royal = self.royal[board]
+                for side in (mine, theirs):
+                    alone = (royal & side).sum(1, keepdim=True) == 1
+                    v = torch.where(royal & side & alone, torch.full_like(v, self.last_royal_value), v)
+            hit_mine, hit_theirs = planes[:, THREAT_OPP] > 0, planes[:, THREAT_MOVER] > 0
+            total = torch.stack([(v * mine).sum(1), (v * theirs).sum(1), (v * (mine & hit_mine)).sum(1), (v * (theirs & hit_theirs)).sum(1)], 1)
+            return (torch.log2(1 + total) / 16).float()
+
+    def globals_of(self, board, planes, glob):
+        """The global features as this network reads them."""
+        if self.cfg.royal_sums == "last":
+            return glob
+        glob = glob.float().clone()
+        glob[:, [G_MATERIAL_MOVER, G_MATERIAL_OPP, G_HANGING_MOVER, G_HANGING_OPP]] = self.sums(board, planes)
+        return glob
+
     def pooled(self, f, board, glob):
         b = f.shape[0]
         royal = self.royal[board]
@@ -291,8 +329,9 @@ class Net(nn.Module):
         return self.body(x)
 
     def forward(self, batch):
-        f, feats = self.trunk(batch["board"], batch["planes"], batch["global"])
-        h = self.pooled(f, batch["board"], batch["global"])
+        glob = self.globals_of(batch["board"], batch["planes"], batch["global"])
+        f, feats = self.trunk(batch["board"], batch["planes"], glob)
+        h = self.pooled(f, batch["board"], glob)
         out = {"value": self.value(h), "tactic": self.tactic(h).squeeze(-1), "material": self.material(h), "royals": self.royals(h),
                "short": self.short(h), "fate": self.fate(f).squeeze(-1)}
         if "moves" in batch:
