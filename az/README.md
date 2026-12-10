@@ -244,7 +244,7 @@ earlier games.
 
 ## Training
 
-The method is [`docs/az_training_v0.2.md`](../docs/az_training_v0.2.md). Everything of a run is
+The method is [`docs/az_training_v0.3.md`](../docs/az_training_v0.3.md). Everything of a run is
 kept under one directory (`az/data/run*/`, not in the repository); `RUN/config.json` holds the
 settings of the loop and `RUN/log.txt` what happened.
 
@@ -255,9 +255,9 @@ az/scripts/stage_a_curve.sh RUN                                             # ro
 .venv/bin/python az/python/pretrain.py train --run RUN                      # the pre-training, as long as the held-out loss falls
 .venv/bin/python az/python/loop.py baseline --run RUN                       # statistics of the games; the first archive
 .venv/bin/python az/python/loop.py reference --run RUN                      # the baseline's own numbers for the tripwires
-.venv/bin/python az/python/loop.py exit --run RUN                           # the exit test: four matches
+.venv/bin/python az/python/loop.py exit --run RUN                           # the exit test: four matches and a sample of self-play
 .venv/bin/python az/python/loop.py iterate --run RUN --first 1 --last 12    # stage B: self-play, report, training, tripwires
-.venv/bin/python az/python/loop.py checkpoint --run RUN --iteration 12      # 200 games against the baseline
+.venv/bin/python az/python/loop.py checkpoint --run RUN --iteration 12      # against the baseline and the network of stage A; the weight of the policy target
 ```
 
 **Rows** (`python/tkaz/rows.py`). A row is a position with its targets, cut out of a game
@@ -292,8 +292,17 @@ iteration plans its episodes (full games, openings, middle-game and endgame star
 while the policy alone plays 200 games against the baseline on the same server, digests the
 records, builds the rows, scores the network on them before it has trained on them, measures
 the drift of stored values by the age of the rows, trains, and writes `report.json` with the
-eight tripwires of the method. `iterate` stops with exit code 3 when one fires. Every step
-leaves a file, so an interrupted command can be given again.
+tripwires of the method. `iterate` stops with exit code 3 when one fires. Every step
+leaves a file, so an interrupted command can be given again. `--series NAME` keeps a series of
+iterations in its own folder, with its own archive copied from the first one.
+
+The settings that changed after day 1 are in `RUN/config.json` like the others: `gumbel` (the
+scale of the noise at the root of self-play, 1/4), `target_scale` (the value weight the policy
+target is built with, 1/4; a checkpoint writes the weight of the following iterations to
+`SERIES/target_weight.json`), `stage_a` (the pre-training a series starts from) and `exit_plies`.
+`python/tkaz/royals.py` counts the free royals that the search decides, holds the tripwires T2a
+and T2b, and reports the network's prior on the capture at the fixed starts of
+`RUN/free_starts.json`.
 
 **Probes** (`python/probe.py`), for the questions of [`REPORT_day1.md`](REPORT_day1.md). They
 change nothing of a run and write to `RUN/probe`. `free` lists the positions of a set of records
@@ -307,7 +316,14 @@ weights, from the traces of `noise` and from records, and compares it with the t
 values after 512 visits would give. `threat` sets the real results of the baseline's games next
 to the network's values, by the royals of both sides and whether one is under capture. `retrain`
 repeats the training of an iteration with one thing changed (no policy loss on self-play rows,
-or the policy target at another weight).
+or the policy target at another weight). `starts` writes the fixed starts with a free royal for
+the loop. `weight` applies the rule for the weight of the policy target to a network (the
+checkpoint calls it). `globals` sets the means of the 26 global inputs in the run's positions
+at a free royal next to the baseline's positions of the same classes.
+
+`pretrain.py --royal-sums flat` trains a network that reads the material and hanging sums with
+every royal at its ordinary value; it computes them itself, and the encoder is unchanged. Tested
+and not adopted ([`REPORT_restart.md`](REPORT_restart.md), section 1).
 
 ## Tests
 
@@ -345,7 +361,7 @@ They run on the CPU.
 | `python/tkaz/rows.py` | training rows of baseline games and of self-play episodes, in blocks |
 | `python/tkaz/train.py`, `python/pretrain.py` | losses, window, loader, optimiser, scores; the pre-training of stage A and its learning curve |
 | `python/tkaz/episodes.py`, `python/tkaz/archive.py` | the digest of an iteration's records; the archive of start positions |
-| `python/tkaz/selfplay.py`, `python/tkaz/report.py`, `python/loop.py` | server and matches from Python, the plan of an iteration; its report and the tripwires; the loop of stage B |
+| `python/tkaz/selfplay.py`, `python/tkaz/report.py`, `python/tkaz/royals.py`, `python/loop.py` | server and matches from Python, the plan of an iteration; its report and the tripwires; free royals where the search decides; the loop of stage B |
 | `python/probe.py`, `python/compare.py` | probes of the search (free royals, the noise of its values, settings, matches of the self-play search, the policy target under another weight); the comparison of value targets on the first records |
 | `scripts/make_baseline_games.sh`, `scripts/stage_a_curve.sh` | the baseline games of stage A; their rows and the learning curve |
 | `python/train_probe.py`, `scripts/run_probes.sh`, `scripts/summarize_probes.py` | the probe runs and their table |

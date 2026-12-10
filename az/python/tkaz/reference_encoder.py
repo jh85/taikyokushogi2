@@ -223,7 +223,7 @@ def encode(sfen, values, occurrences=1, since_irreversible=0, ply=0, last=None, 
     g[16] = math.log2(1 + since_irreversible) / 14
     g[17] = math.log2(1 + ply) / 14
     material = {s: sum(values.of(board, q) for q in board.values() if q.side == s) for s in "bw"}
-    # design v0.4, 3.3: the same four sums with every royal at the value it has next to another royal. The
+    # An option of the network, not adopted (az/REPORT_restart.md, section 1): the same four sums with every royal at the value it has next to another royal. The
     # encoder does not send them; a network with royal_sums = "flat" computes them (tkaz/model.py).
     flat = [sum(values.value[q.notation] for q in board.values() if q.side == s) for s in (turn, them)] + hanging_flat
     out["flat_sums"] = np.array([math.log2(1 + v) / 16 for v in flat], np.float32)

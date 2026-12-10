@@ -1,4 +1,4 @@
-"""The network of docs/az_design_v0.4.md: stem, one trunk class for the candidates R, H and T,
+"""The network of docs/az_design_v0.3.md: stem, one trunk class for the candidates R, H and T,
 the scorer of the legal move list, the value head, the short-term value head and the other
 short-horizon heads."""
 import math
@@ -38,7 +38,7 @@ class Config:
     # The value of a royal in the material and hanging sums of the global features. "last": as the encoder
     # sends them, a side's last royal at the value of a last royal (the networks up to stage A of run 1).
     # "flat": every royal at the value it has next to another royal; the network computes the four
-    # numbers itself, from the board and the threat planes (design v0.4, 3.3).
+    # numbers itself, from the board and the threat planes (tested on 2026-12-10 and not adopted: az/REPORT_restart.md, section 1).
     royal_sums: str = "last"
 
     @staticmethod

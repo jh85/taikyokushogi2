@@ -14,15 +14,18 @@ of piece. This repository holds
 It is groundwork for an AlphaZero-style agent, which is being built in `az/`. Its design is
 in `docs/az_design_v0.3.md`; Phase 0 (measurements before any self-play) is done and reported
 in `az/REPORT.md`; the search, the self-play worker, the server and the game records exist and
-are tested. The training method is `docs/az_training_v0.2.md` (the proposal `az_training_v0.1.md`
-with the points of its review, `docs/az_training_review.md`); the trainer, the loop and the
+are tested. The training method is `docs/az_training_v0.3.md` (the proposal `az_training_v0.1.md`
+with the points of its review, `docs/az_training_review.md`, and what was decided after the first
+day of self-play); the trainer, the loop and the
 archive of start positions exist and are tested (`az/README.md`, "Training"). Stage A, the
 pre-training on 200,000 games of the baseline player, is done and reported in
 `az/REPORT_stage_a.md`: the search on the pre-trained network won 198 of 200 games against the
 baseline and lost none. Stage B (self-play) stopped in its first iteration at a tripwire: the
 search of self-play passes over a royal it can take for nothing. `az/REPORT_day1.md` has what
 was found about the cause, other search settings measured in self-play and in matches, and the
-policy target under a value weight of its own; the run waits for a decision on them.
+policy target under a value weight of its own. Self-play was started again on 2026-12-10 with
+less noise at the root and with that weight for the target; `az/REPORT_restart.md` begins with
+a test of the network's material inputs, which stay as they are.
 
 [jh85/taikyokushogi](https://github.com/jh85/taikyokushogi) (also published as a Rust crate)
 is an earlier, unrelated implementation based on English Wikipedia. This repository follows a
@@ -60,11 +63,12 @@ different specification, the one in `taikyoku_spec_en.md`.
 | `engine/` | the C++ engine core; see [`engine/README.md`](engine/README.md) |
 | `engine/REPORT.md` | report of the engine and of the game-length experiment |
 | `engine/data/` | results of the experiment: `summary.md`, `summary_nomate.md`, `summary_adjudicated.md`, the move records of a few games in `records/`; and the statistics of the bare-royal endgame table, `bare_royals.md` and `bare_royals_games.md` |
-| `docs/` | the design of the AlphaZero agent (`az_design_v0.3.md`, the master), its earlier versions (`az_design_v0.1.md`, `az_design_v0.2.md`) and the review of the first (`az_design_review.md`); the training method (`az_training_v0.2.md`), its proposal (`az_training_v0.1.md`) and the review of the proposal (`az_training_review.md`) |
+| `docs/` | the design of the AlphaZero agent (`az_design_v0.3.md`, the master), its earlier versions (`az_design_v0.1.md`, `az_design_v0.2.md`) and the review of the first (`az_design_review.md`); the training method (`az_training_v0.3.md`), the version of the first run (`az_training_v0.2.md`), the proposal (`az_training_v0.1.md`) and its review (`az_training_review.md`) |
 | `az/` | the agent: Phase 0 (the baseline player, the encoder, the network, the probe runs and speed measurements) the system for self-play (the search, the worker, the server, game records, matches) and the training (rows, trainer, archive, loop); see [`az/README.md`](az/README.md) |
 | `az/REPORT.md` | report of Phase 0 |
 | `az/REPORT_stage_a.md` | report of stage A of the training: the baseline games, the pre-training, the exit test |
 | `az/REPORT_day1.md` | report of day 1 of stage B: the stop at tripwire T2, the noise of the search's values, settings of the search measured in self-play and in matches, the policy target under its own weight, a recommendation |
+| `az/REPORT_restart.md` | report of the restart of stage B, written in parts: the test of the network's material inputs first |
 | `az/measure/` | measurement programs behind the review, with their results: legal moves per position, cost per position, GPU speed of the proposed layers; see [`az/measure/README.md`](az/measure/README.md) |
 
 ## Build and test

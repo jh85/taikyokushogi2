@@ -88,7 +88,7 @@ def compare(enc, values, sfen, ctx, per_move=True):
         check(np.array_equal(a["planes"][0, i], b["planes"][i]), "plane %s of %s" % (name, sfen))
     check(np.allclose(a["global"][0], b["global"], atol=1e-6), "global features of %s: %s" % (
         sfen, np.nonzero(~np.isclose(a["global"][0], b["global"], atol=1e-6))[0]))
-    # the four sums as a network with royal_sums = "flat" reads them (design v0.4, 3.3)
+    # the four sums as a network with royal_sums = "flat" reads them (an option, not adopted: az/REPORT_restart.md, section 1)
     board, planes = torch.as_tensor(a["board"].astype(np.int64)), torch.as_tensor(a["planes"])
     check(np.allclose(flat_net().sums(board, planes)[0].numpy(), b["flat_sums"], atol=1e-6), "sums with every royal at its ordinary value, of " + sfen)
     check(np.allclose(flat_net().sums(board, planes, flat=False)[0].numpy(), b["global"][[18, 19, 22, 23]], atol=1e-6), "the network's sums as the encoder has them, of " + sfen)
