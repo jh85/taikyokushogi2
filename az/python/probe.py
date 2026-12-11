@@ -77,6 +77,9 @@ SETTINGS = [
     ("noise 1/4, value weight 1/2", ["--gumbel", "0.25", "--c-scale", "0.5"]),
     ("noise 1/4", ["--gumbel", "0.25"]),
     ("no noise, value weight 1/2", ["--gumbel", "0", "--c-scale", "0.5"]),
+    # the leaf-value aid with the corrected sum (needs a build with --material-flat)
+    ("noise 1/4, material in the leaf value 1/4, every royal at its ordinary value", ["--gumbel", "0.25", "--material-blend", "0.25", "--material-flat", "1"]),
+    ("noise 1/4, material in the leaf value 1/8, every royal at its ordinary value", ["--gumbel", "0.25", "--material-blend", "0.125", "--material-flat", "1"]),
 ]
 
 
@@ -1059,6 +1062,52 @@ def choose_weight(lost, gap, limit=0.10):
     return ok[0] if ok else min(lost)
 
 
+def play_starts(run, net, d, repeat=16, extra=()):
+    """One move from every fixed start with a free royal, `repeat` times, under the search of self-play (and
+    `extra` options of `tk-az play`). Returns the record files."""
+    from tkaz import royals, selfplay as sp
+    import loop
+    cfg = loop.config(run)
+    if not os.path.exists(os.path.join(d, "done")):
+        os.makedirs(d, exist_ok=True)
+        samples, _ = royals.load_starts(os.path.join(run, "free_starts.json"))
+        enc = lib.Encoder()
+        jobs = os.path.join(d, "jobs.txt")
+        with open(jobs, "w") as f:
+            for job in range(len(samples) * repeat):
+                f.write(enc.job_line(samples[job // repeat], job, 0, 0, 0, 1).rstrip("\n") + "\n")
+        for f in glob.glob(os.path.join(d, "*.tkg")):
+            os.remove(f)
+        with sp.Server({0: net}, os.path.join(d, "server.log")) as server:
+            sp.play(os.path.join(d, "play.log"), jobs=jobs, server=server.address, out=os.path.join(d, "free"), threads=cfg["threads"],
+                    slots=cfg["slots"], seed=cfg["seed"] + 7,
+                    extra=[x for x in loop.selfplay_options(cfg) if x != "--bare-royals-end"] + ["--no-final-search"] + list(extra))
+        open(os.path.join(d, "done"), "w").write("\n")
+    return sorted(glob.glob(os.path.join(d, "free-*.tkg")))
+
+
+def taken_main(a):
+    """How often a network's search of self-play takes the free royal at the fixed starts. GPU 0."""
+    from tkaz import royals
+    import loop
+    cfg = loop.config(a.run)
+    files = play_starts(a.run, a.net, a.out, a.repeat, a.extra.split() if a.extra else ())
+    _, is_open = royals.load_starts(os.path.join(a.run, "free_starts.json"))
+    pos = royals.positions(files, target_scale=cfg["target_scale"], processes=cfg["processes"])
+    took, full = pos["took"].astype(bool), pos["full"].astype(bool)
+    in_open = is_open[pos["job"] // a.repeat]
+    n = royals.numbers(pos)
+    result = {"net": a.net, "extra": a.extra, "searches": int(len(pos)), "taken": int(took.sum()), "open": int(in_open.sum()),
+              "open_taken": int((took & in_open).sum()), "full": int(full.sum()), "full_taken": int((took & full).sum()),
+              "open_full": int((in_open & full).sum()), "open_full_taken": int((took & in_open & full).sum()),
+              "prior_on_capture": n["prior_on_capture"], "target_on_capture": n["target_on_capture"]}
+    json.dump(result, open(os.path.join(a.out, "taken.json"), "w"), indent=1)
+    print("%s%s: the royal taken in %d of %d searches (%.1f %%); in the open starts %d of %d (%.1f %%); in full searches %d of %d, "
+          "prior on the capture %.1f %%, target %.1f %%" % (a.net, " " + a.extra if a.extra else "", result["taken"], result["searches"],
+          100 * result["taken"] / result["searches"], result["open_taken"], result["open"], 100 * result["open_taken"] / max(1, result["open"]),
+          result["full_taken"], result["full"], 100 * n["prior_on_capture"], 100 * n["target_on_capture"]))
+
+
 def weight_main(a):
     """The weight of the policy target for a network: the noise of its values on positions of `records`,
     the target under each weight against the target from the values after all visits, and the target on the
@@ -1077,22 +1126,7 @@ def weight_main(a):
     targets = trace_targets(traced, table)
     trace_table(targets)
     # the fixed starts, each `repeat` times under the search of self-play
-    d = os.path.join(out, "starts")
-    if not os.path.exists(os.path.join(d, "done")):
-        os.makedirs(d, exist_ok=True)
-        samples, _ = royals.load_starts(os.path.join(a.run, "free_starts.json"))
-        enc = lib.Encoder()
-        jobs = os.path.join(d, "jobs.txt")
-        with open(jobs, "w") as f:
-            for job in range(len(samples) * a.repeat):
-                f.write(enc.job_line(samples[job // a.repeat], job, 0, 0, 0, 1).rstrip("\n") + "\n")
-        for f in glob.glob(os.path.join(d, "*.tkg")):
-            os.remove(f)
-        with sp.Server({0: a.net}, os.path.join(d, "server.log")) as server:
-            sp.play(os.path.join(d, "play.log"), jobs=jobs, server=server.address, out=os.path.join(d, "free"), threads=cfg["threads"],
-                    slots=cfg["slots"], seed=cfg["seed"] + 7, extra=[x for x in loop.selfplay_options(cfg) if x != "--bare-royals-end"] + ["--no-final-search"])
-        open(os.path.join(d, "done"), "w").write("\n")
-    files = sorted(glob.glob(os.path.join(d, "free-*.tkg")))
+    files = play_starts(a.run, a.net, os.path.join(out, "starts"), a.repeat)
     name = {0.25: "weight 1/4", 0.5: "weight 1/2", 1.0: "weight 1"}
     lost = {w: targets[name[w]]["kl"] for w in WEIGHTS}
     starts = {w: royals.numbers(royals.positions(files, target_scale=w, processes=cfg["processes"])) for w in WEIGHTS}
@@ -1233,6 +1267,12 @@ def main():
     w.add_argument("--positions", type=int, default=600)
     w.add_argument("--visits", type=int, default=512)
     w.add_argument("--repeat", type=int, default=16, help="searches from every fixed start")
+    tk = sub.add_parser("taken")
+    tk.add_argument("--run", required=True)
+    tk.add_argument("--net", required=True)
+    tk.add_argument("--out", required=True)
+    tk.add_argument("--repeat", type=int, default=16)
+    tk.add_argument("--extra", default=None, help="more options of `tk-az play`, in one string")
     g = sub.add_parser("globals")
     g.add_argument("--run", required=True)
     g.add_argument("--trace", required=True, help="the trace of `noise --free` on the fixed starts: its sampled moves are the other moves")
@@ -1283,6 +1323,8 @@ def main():
         starts_main(a)
     elif a.command == "weight":
         weight_main(a)
+    elif a.command == "taken":
+        taken_main(a)
     elif a.command == "globals":
         globals_main(a)
     elif a.command == "match":
