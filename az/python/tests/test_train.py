@@ -578,10 +578,9 @@ def test_report():
     check(fired(low, [low] * 4) == ["T8"] and fired(low, [low] * 3) == [], "T8: five iterations in a row")
     high, drop = rep(policy=0.40), rep(policy=0.28)
     check(fired(drop, [high, high, drop]) == ["T6"] and fired(rep(policy=0.33), [high, high, rep(policy=0.33)]) == [] and fired(drop, [high, drop]) == [], "T6 on pooled scores")
-    # the rule for the weight of the target: the least loss among the weights that keep the target near the prior
-    check(probe.choose_weight({0.25: 0.34, 0.5: 0.33, 1.0: 0.70}, {0.25: 0.03, 0.5: 0.09, 1.0: 0.4}) == 0.5 and
-          probe.choose_weight({0.25: 0.34, 0.5: 0.33, 1.0: 0.70}, {0.25: 0.03, 0.5: 0.2, 1.0: 0.4}) == 0.25 and
-          probe.choose_weight({0.25: 0.34, 0.5: 0.33, 1.0: 0.30}, {0.25: 0.2, 0.5: 0.2, 1.0: 0.4}) == 0.25, "the weight of the target by the rule")
+    # the rule for the weight of the target: the least cross-entropy lost; of equal ones the smallest
+    check(probe.choose_weight({0.25: 0.34, 0.5: 0.33, 1.0: 0.70}) == 0.5 and probe.choose_weight({0.25: 0.34, 0.5: 0.34, 1.0: 0.70}) == 0.25 and
+          probe.choose_weight({0.25: 0.34, 0.5: 0.33, 1.0: 0.30}) == 1.0, "the weight of the target by the rule")
     rows_csv = [{"winner": "0", "sente_agent": "0", "plies": "100", "end": "royals"}, {"winner": "0", "sente_agent": "1", "plies": "50", "end": "royals"},
                 {"winner": "-1", "sente_agent": "0", "plies": "10000", "end": "move-limit"}, {"winner": "1", "sente_agent": "1", "plies": "300", "end": "royals"}]
     s = selfplay.score_of(rows_csv)

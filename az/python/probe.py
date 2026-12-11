@@ -1054,12 +1054,11 @@ def starts_main(a):
 WEIGHTS = [0.25, 0.5, 1.0]
 
 
-def choose_weight(lost, gap, limit=0.10):
-    """The rule of training v0.3, 4.2. lost: {weight: cross-entropy lost on the traces}; gap: {weight: prior
-    less target on the capture at the fixed starts}. The weight that loses least among those whose target
-    stays within `limit` of the prior; if none does, the smallest."""
-    ok = [w for w in sorted(lost, key=lambda w: lost[w]) if gap[w] <= limit]
-    return ok[0] if ok else min(lost)
+def choose_weight(lost):
+    """The rule of training v0.3, 4.2. lost: {weight: cross-entropy lost on the traces}. The weight that
+    loses least; of equal ones the smallest. (Until 2026-12-11 the target also had to stay within 10
+    points of the prior on the capture at the fixed starts; that number is still reported.)"""
+    return min(lost, key=lambda w: (lost[w], w))
 
 
 def play_starts(run, net, d, repeat=16, extra=()):
@@ -1110,8 +1109,8 @@ def taken_main(a):
 
 def weight_main(a):
     """The weight of the policy target for a network: the noise of its values on positions of `records`,
-    the target under each weight against the target from the values after all visits, and the target on the
-    capture at the fixed starts with a free royal. Writes OUT/weight.json. GPU 0."""
+    the target under each weight against the target from the values after all visits (this decides), and
+    the target on the capture at the fixed starts with a free royal (reported). Writes OUT/weight.json. GPU 0."""
     from tkaz import royals, selfplay as sp
     import loop
     cfg = loop.config(a.run)
@@ -1138,8 +1137,8 @@ def weight_main(a):
     print("| --- | --- | --- | --- |")
     for w in WEIGHTS:
         print("| %s | %.3f | %.1f %% | %.1f points |" % (w, lost[w], 100 * starts[w]["target_on_capture"], 100 * gap[w]))
-    chosen = choose_weight(lost, gap)
-    print("\nthe weight by the rule: %s" % chosen)
+    chosen = choose_weight(lost)
+    print("\nthe weight by the rule (the least cross-entropy lost): %s" % chosen)
     with open(os.path.join(out, "weight.json"), "w") as f:
         json.dump({"weight": chosen, "network": a.net, "gumbel": cfg["gumbel"], "cross_entropy_lost": {str(w): lost[w] for w in WEIGHTS},
                    "prior_loses": targets["the prior"]["kl"], "starts": {str(w): starts[w] for w in WEIGHTS},

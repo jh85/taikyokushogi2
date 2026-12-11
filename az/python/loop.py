@@ -344,7 +344,7 @@ def checkpoint_main(a):
         result["target_weight"] = w
         write_json(result_path, result)
         write_json(os.path.join(series, "target_weight.json"), {"weight": w["weight"], "measured_at_iteration": a.iteration, "network": net})
-        say(run, "checkpoint %s %d: the weight of the policy target from here on: %s (cross-entropy lost %s, the target below the prior at the starts by %s)" % (
+        say(run, "checkpoint %s %d: the weight of the policy target from here on: %s (cross-entropy lost %s; reported: the target below the prior at the starts by %s)" % (
             a.series, a.iteration, w["weight"], json.dumps(w["cross_entropy_lost"]),
             json.dumps({k: round(v["prior_on_capture"] - v["target_on_capture"], 3) for k, v in w["starts"].items()})))
 
