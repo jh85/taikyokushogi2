@@ -136,8 +136,8 @@ def lines(rep):
     """The report in a few lines of text, for the log."""
     f = lambda x: "-" if x is None else "%.0f %%" % (100 * x)
     out = []
-    for key, name in (("endgame_rows", "rows of the endgame"), ("e_episodes", "E episodes by the pieces at their start")):
-        out.append("%s, by pieces (share, of them cut): " % name + "; ".join(
+    for key, name in (("endgame_rows", "rows of the endgame, by pieces"), ("e_episodes", "E episodes, by the pieces at their start")):
+        out.append("%s (share, of them cut): " % name + "; ".join(
             "%s: %s, %s" % (x["class"], f(x["share"]), f(x["cut"])) for x in rep[key] if x["n"]))
     a = rep["archive_e"]
     out.append("E starts of the archive, by pieces (share of the draws, mean depth of the chain): " + "; ".join(
