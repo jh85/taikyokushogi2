@@ -363,6 +363,7 @@ They run on the CPU.
 | `python/tkaz/episodes.py`, `python/tkaz/archive.py` | the digest of an iteration's records; the archive of start positions |
 | `python/tkaz/selfplay.py`, `python/tkaz/report.py`, `python/tkaz/royals.py`, `python/loop.py` | server and matches from Python, the plan of an iteration; its report and the tripwires; free royals where the search decides; the loop of stage B |
 | `python/probe.py`, `python/compare.py` | probes of the search (free royals, the noise of its values, settings, matches of the self-play search, the policy target under another weight); the comparison of value targets on the first records |
+| `python/truth.py` | what the capture of a free royal is worth by real results: play-outs of the position after the capture and after the best other move, by the baseline and by the search of self-play; the value against real results by class of royals and number of pieces |
 | `scripts/make_baseline_games.sh`, `scripts/stage_a_curve.sh` | the baseline games of stage A; their rows and the learning curve |
 | `python/train_probe.py`, `scripts/run_probes.sh`, `scripts/summarize_probes.py` | the probe runs and their table |
 | `python/bench_speed.py`, `python/bench_server.py` | the speed measurements |

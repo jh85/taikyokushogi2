@@ -24,8 +24,11 @@ baseline and lost none. Stage B (self-play) stopped in its first iteration at a 
 search of self-play passes over a royal it can take for nothing. `az/REPORT_day1.md` has what
 was found about the cause, other search settings measured in self-play and in matches, and the
 policy target under a value weight of its own. Self-play was started again on 2026-12-10 with
-less noise at the root and with that weight for the target; `az/REPORT_restart.md` begins with
-a test of the network's material inputs, which stay as they are.
+less noise at the root and with that weight for the target, and stopped at the same tripwire in
+its second iteration. `az/REPORT_restart.md` has the test of the network's material inputs
+(they stay as they are) and what the capture of such a royal is worth by real results: in the
+baseline's games it is the worse move, and in the agent's own games no better than the move the
+search prefers. The run waits for a decision on that.
 
 [jh85/taikyokushogi](https://github.com/jh85/taikyokushogi) (also published as a Rust crate)
 is an earlier, unrelated implementation based on English Wikipedia. This repository follows a
