@@ -28,7 +28,10 @@ less noise at the root and with that weight for the target, and stopped at the s
 its second iteration. `az/REPORT_restart.md` has the test of the network's material inputs
 (they stay as they are) and what the capture of such a royal is worth by real results: in the
 baseline's games it is the worse move, and in the agent's own games no better than the move the
-search prefers. The run waits for a decision on that.
+search prefers. On 2026-12-11 the tripwire on free royals was therefore withdrawn (the numbers are
+still reported) and the series goes on from its third iteration, with an early match against the
+network of stage A after the fourth. What real results do show as weak is the end of games on
+thin boards; that is being measured before anything is repaired.
 
 [jh85/taikyokushogi](https://github.com/jh85/taikyokushogi) (also published as a Rust crate)
 is an earlier, unrelated implementation based on English Wikipedia. This repository follows a

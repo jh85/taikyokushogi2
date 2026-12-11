@@ -257,7 +257,9 @@ az/scripts/stage_a_curve.sh RUN                                             # ro
 .venv/bin/python az/python/loop.py reference --run RUN                      # the baseline's own numbers for the tripwires
 .venv/bin/python az/python/loop.py exit --run RUN                           # the exit test: four matches and a sample of self-play
 .venv/bin/python az/python/loop.py iterate --run RUN --first 1 --last 12    # stage B: self-play, report, training, tripwires
-.venv/bin/python az/python/loop.py checkpoint --run RUN --iteration 12      # against the baseline and the network of stage A; the weight of the policy target
+.venv/bin/python az/python/loop.py strength --run RUN --iteration 4         # an early reading: 100 games against the network of stage A; stops below 35 %
+.venv/bin/python az/python/loop.py checkpoint --run RUN --iteration 12      # against the baseline and the network of stage A; the weight of the policy target; two sets of play-outs
+.venv/bin/python az/python/loop.py pieces --run RUN --iterations 1-12       # rows, endgame episodes and the archive by the number of pieces (CPU)
 ```
 
 **Rows** (`python/tkaz/rows.py`). A row is a position with its targets, cut out of a game
@@ -300,9 +302,21 @@ The settings that changed after day 1 are in `RUN/config.json` like the others: 
 scale of the noise at the root of self-play, 1/4), `target_scale` (the value weight the policy
 target is built with, 1/4; a checkpoint writes the weight of the following iterations to
 `SERIES/target_weight.json`), `stage_a` (the pre-training a series starts from) and `exit_plies`.
-`python/tkaz/royals.py` counts the free royals that the search decides, holds the tripwires T2a
-and T2b, and reports the network's prior on the capture at the fixed starts of
-`RUN/free_starts.json`.
+`python/tkaz/royals.py` counts the free royals that the search decides and reports the network's
+prior on the capture at the fixed starts of `RUN/free_starts.json`. These numbers were the
+tripwires T2a and T2b until 2026-12-11; they are reported and stop nothing, since the capture is
+not the better move by real results ([`REPORT_restart.md`](REPORT_restart.md), section 4).
+`python/tkaz/pieces.py` reports the rows, the endgame episodes and the archive's endgame starts of
+an iteration by the number of pieces on the board, with the share of each class in episodes that
+were cut.
+
+**Games that do not end** (`python/endings.py`, CPU except `near --net`; writes to
+`RUN/probe/endings`). `starts` plays the baseline against itself from endgame starts of the
+archive, by the number of pieces: the share without a winner at the move limit, and the length.
+`positions` takes positions of the baseline's games 8 to 256 plies before their end, and `near`
+plays them out by the search of self-play or by the baseline: the share that ends, within which
+horizon, and whether the side wins that won the game. The checkpoint calls `near` for its
+network and for the network of stage A, and `truth.py search` for the capture of a free royal.
 
 **Probes** (`python/probe.py`), for the questions of [`REPORT_day1.md`](REPORT_day1.md). They
 change nothing of a run and write to `RUN/probe`. `free` lists the positions of a set of records
@@ -361,8 +375,9 @@ They run on the CPU.
 | `python/tkaz/rows.py` | training rows of baseline games and of self-play episodes, in blocks |
 | `python/tkaz/train.py`, `python/pretrain.py` | losses, window, loader, optimiser, scores; the pre-training of stage A and its learning curve |
 | `python/tkaz/episodes.py`, `python/tkaz/archive.py` | the digest of an iteration's records; the archive of start positions |
-| `python/tkaz/selfplay.py`, `python/tkaz/report.py`, `python/tkaz/royals.py`, `python/loop.py` | server and matches from Python, the plan of an iteration; its report and the tripwires; free royals where the search decides; the loop of stage B |
+| `python/tkaz/selfplay.py`, `python/tkaz/report.py`, `python/tkaz/royals.py`, `python/tkaz/pieces.py`, `python/loop.py` | server and matches from Python, the plan of an iteration; its report and the tripwires; free royals where the search decides (reported); rows, episodes and archive by the number of pieces; the loop of stage B |
 | `python/probe.py`, `python/compare.py` | probes of the search (free royals, the noise of its values, settings, matches of the self-play search, the policy target under another weight); the comparison of value targets on the first records |
+| `python/endings.py` | games that do not end: the baseline from endgame starts by the number of pieces; positions near the end of the baseline's games played out by the search of self-play |
 | `python/truth.py` | what the capture of a free royal is worth by real results: play-outs of the position after the capture and after the best other move, by the baseline and by the search of self-play; the value against real results by class of royals and number of pieces |
 | `scripts/make_baseline_games.sh`, `scripts/stage_a_curve.sh` | the baseline games of stage A; their rows and the learning curve |
 | `python/train_probe.py`, `scripts/run_probes.sh`, `scripts/summarize_probes.py` | the probe runs and their table |
