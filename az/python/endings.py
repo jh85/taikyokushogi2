@@ -39,10 +39,23 @@ def out_dir(run, *more):
     return d
 
 
-def royals_of(enc, samples):
-    """(royals of the side to move, of the other side) of sample records, each 1 to 3 (3: three or more)."""
+def royals_of(enc, samples, with_pieces=False):
+    """(royals of the side to move, of the other side) of sample records, each 1 to 3 (3: three or more);
+    with_pieces: and the pieces of the two sides."""
     g = enc.encode(samples)["global"]
-    return np.argmax(g[:, 0:3], 1) + 1, np.argmax(g[:, 3:6], 1) + 1
+    own, other = np.argmax(g[:, 0:3], 1) + 1, np.argmax(g[:, 3:6], 1) + 1
+    if with_pieces:
+        return own, other, np.rint(g[:, 20] * 402).astype(int), np.rint(g[:, 21] * 402).astype(int)
+    return own, other
+
+
+def classes_of(a):
+    """(edges, names) of the classes of pieces: those of the reports, or the ones given with --edges (the
+    last edge is then the upper bound)."""
+    if not a.edges:
+        return pieces.EDGES + [1 << 30], pieces.NAMES
+    edges = [int(x) for x in a.edges.split(",")]
+    return edges, ["%d to %d" % (lo, hi - 1) for lo, hi in zip(edges[:-1], edges[1:])]
 
 
 def result_for(row, side):
@@ -77,13 +90,14 @@ def samples_of(arc, enc, picks):
 def starts_main(a):
     import loop
     cfg = loop.config(a.run)
-    d = out_dir(a.run, "starts")
+    d = out_dir(a.run, a.name)
+    edges, names = classes_of(a)
     arc = A.Archive(os.path.join(a.run, a.series, "archive"), cfg["max_depth_m"], cfg["max_depth_e"], window=cfg["window"])
     en = arc.entries
     rng = np.random.default_rng(a.seed)
-    cls = pieces.class_of(en["pieces"])
+    cls = np.searchsorted(edges, en["pieces"], side="right") - 1        # -1 and len(names): outside the classes
     picks, source = [], []
-    for c in range(len(pieces.EDGES)):
+    for c in range(len(names)):
         for name, sel in (("baseline", en["iteration"] == 0), ("self-play", (en["iteration"] >= 1) & (en["iteration"] <= a.last_iteration))):
             idx = np.nonzero((en["phase"] == A.E) & (cls == c) & sel)[0]
             take = rng.choice(idx, min(a.per_class, len(idx)), replace=False)
@@ -92,12 +106,13 @@ def starts_main(a):
     picks = np.array(picks)
     enc = lib.Encoder()
     samples = samples_of(arc, enc, picks)
-    own, other = royals_of(enc, samples)
+    own, other, own_pieces, other_pieces = royals_of(enc, samples, True)
     jobs = os.path.join(d, "jobs.txt")
     with open(jobs, "w") as f:
         for job in range(len(picks)):
             f.write(enc.job_line(samples[job], job, 0, A.START_E, 0, a.limit).rstrip("\n") + "\n")
-    index = [{"class": int(cls[p]), "pieces": int(en["pieces"][p]), "since_royal": int(en["since_royal"][p]), "source": s, "mover": int(samples[j]["stm"]),
+    json.dump({"edges": edges, "names": names}, open(os.path.join(d, "classes.json"), "w"))
+    index = [{"class": int(cls[p]), "pieces": int(en["pieces"][p]), "pieces_by_side": [int(own_pieces[j]), int(other_pieces[j])], "since_royal": int(en["since_royal"][p]), "source": s, "mover": int(samples[j]["stm"]),
               "royals": [int(own[j]), int(other[j])], "e_depth": int(en["e_depth"][p])} for j, (p, s) in enumerate(zip(picks, source))]
     json.dump(index, open(os.path.join(d, "index.json"), "w"))
     for f in glob.glob(os.path.join(d, "*.tkg")):
@@ -105,11 +120,12 @@ def starts_main(a):
     out = sp.play(os.path.join(d, "play.log"), jobs=jobs, a="baseline", b="baseline", out=os.path.join(d, "g"), csv_path=os.path.join(d, "games.csv"),
                   threads=a.threads, slots=4, seed=a.seed)
     print(out.strip().splitlines()[0])
-    starts_table(a.run)
+    starts_table(a.run, a.name)
 
 
-def starts_table(run):
-    d = out_dir(run, "starts")
+def starts_table(run, name="starts"):
+    d = out_dir(run, name)
+    names = json.load(open(os.path.join(d, "classes.json")))["names"] if os.path.exists(os.path.join(d, "classes.json")) else pieces.NAMES
     index = json.load(open(os.path.join(d, "index.json")))
     games = {int(r["job"]): r for r in sp.read_csv(os.path.join(d, "games.csv"))}
     result = {}
@@ -133,7 +149,7 @@ def starts_table(run):
             100 * s["within_512"], 100 * s["within_1024"]))
         return s
 
-    for c, name in enumerate(pieces.NAMES):
+    for c, name in enumerate(names):
         for source in ("baseline", "self-play"):
             result["%s, %s" % (name, source)] = line(name, "games of the " + source if source == "baseline" else source,
                                                     [j for j, x in enumerate(index) if x["class"] == c and x["source"] == source])
@@ -276,6 +292,8 @@ def main():
     s.add_argument("--threads", type=int, default=20)
     s.add_argument("--seed", type=int, default=20261211)
     s.add_argument("--table", action="store_true", help="print the table of an earlier run only")
+    s.add_argument("--name", default="starts", help="the folder of the measurement")
+    s.add_argument("--edges", default=None, help="other classes of pieces: their edges, comma separated; the last is the upper bound")
     p = sub.add_parser("positions")
     p.add_argument("--run", required=True)
     p.add_argument("--games", type=int, default=120)
@@ -296,7 +314,7 @@ def main():
     a = ap.parse_args()
     a.run = os.path.abspath(a.run)
     if a.cmd == "starts" and a.table:
-        return starts_table(a.run)
+        return starts_table(a.run, a.name)
     if a.cmd == "near" and not a.baseline and not a.net:
         ap.error("near needs --net or --baseline")
     return {"starts": starts_main, "positions": positions_main, "near": near_main, "table": table_main}[a.cmd](a)
