@@ -7,6 +7,7 @@ the exit test of stage A, the iterations of self-play and training, the strength
     .venv/bin/python az/python/loop.py exit --run RUN          # the exit test of stage A
     .venv/bin/python az/python/loop.py iterate --run RUN --series iter --first 1 --last 12
     .venv/bin/python az/python/loop.py checkpoint --run RUN --series iter --iteration 12
+    .venv/bin/python az/python/loop.py pieces --run RUN --series iter --iterations 1-12     # rows, episodes, archive by pieces (CPU)
 
 The commands that use the GPU set CUDA_VISIBLE_DEVICES=0 for the processes they start and refuse to run
 themselves unless exactly one GPU is visible. Every step leaves a file behind, so a command that was
@@ -25,7 +26,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tkaz import archive as A  # noqa: E402
 from tkaz import episodes as E  # noqa: E402
-from tkaz import lib, records, report, rows, royals, selfplay as sp  # noqa: E402
+from tkaz import lib, pieces, records, report, rows, royals, selfplay as sp  # noqa: E402
 
 DEFAULTS = {
     "plies": 1000000,                # of self-play in an iteration
@@ -486,6 +487,10 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
         arc.save()
         write_json(added, {"added": counted, "summary": arc.summary()})
     rep["archive"] = json.load(open(added))
+    by_pieces = os.path.join(d_iter, "pieces.json")
+    if not os.path.exists(by_pieces):
+        write_json(by_pieces, pieces.report(files, arc.entries, i, cfg["window"], cfg["class_shares"], cfg["max_depth_e"], cfg["processes"]))
+    rep["pieces"] = json.load(open(by_pieces))
     rep["seconds_digest"] = time.time() - t0
 
     # ---- the network: scores on the new rows before they are trained on, drift, training
@@ -532,9 +537,48 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
     fired = [k for k, (f, _t) in trip.items() if f]
     for k, (f, text) in trip.items():
         say(run, "  %s%s: %s" % (k, " FIRED" if f else "", text))
-    for text in rep["reported"].values():
+    for text in list(rep["reported"].values()) + pieces.lines(rep["pieces"]):
         say(run, "  reported: " + text)
     return fired if armed else []
+
+
+def pieces_main(a):
+    """The report by the number of pieces (tkaz.pieces) for iterations of a series that have none yet and
+    for the baseline's reference episodes; prints the classes side by side. CPU."""
+    run, cfg = a.run, config(a.run)
+    arc = A.Archive(os.path.join(run, a.series, "archive"), cfg["max_depth_m"], cfg["max_depth_e"], window=cfg["window"])
+    columns = {}
+    ref = os.path.join(run, "reference", "pieces.json")
+    if not os.path.exists(ref):
+        seed = A.Archive(os.path.join(run, "archive_seed"), cfg["max_depth_m"], cfg["max_depth_e"], window=cfg["window"])
+        write_json(ref, pieces.report(sorted(glob.glob(os.path.join(run, "reference", "games", "g-*.tkg"))), seed.entries, 1, cfg["window"],
+                                      cfg["class_shares"], cfg["max_depth_e"], cfg["processes"]))
+    columns["baseline"] = json.load(open(ref))
+    first, last = (int(x) for x in a.iterations.split("-"))
+    for i in range(first, last + 1):
+        d_iter = iteration_dir(run, a.series, i)
+        path = os.path.join(d_iter, "pieces.json")
+        if not os.path.exists(path):
+            if not os.path.exists(os.path.join(d_iter, "archive.json")):
+                continue
+            write_json(path, pieces.report(sorted(glob.glob(os.path.join(d_iter, "games", "g-*.tkg"))), arc.entries, i, cfg["window"],
+                                           cfg["class_shares"], cfg["max_depth_e"], cfg["processes"]))
+        columns[str(i)] = json.load(open(path))
+    f = lambda x, d=0: "-" if x is None else ("%." + str(d) + "f") % x
+    pc = lambda x: "-" if x is None else "%.0f %%" % (100 * x)
+    names = list(columns)
+    tables = [("Rows of the endgame: share of the rows, of them in cut episodes", lambda r, c: "%s, %s" % (pc(r["endgame_rows"][c]["share"]), pc(r["endgame_rows"][c]["cut"]))),
+              ("All rows: share, of them in cut episodes", lambda r, c: "%s, %s" % (pc(r["rows"][c]["share"]), pc(r["rows"][c]["cut"]))),
+              ("E episodes by the pieces at their start: share, cut, ended without a winner, mean plies",
+               lambda r, c: "%s, %s, %s, %s" % (pc(r["e_episodes"][c]["share"]), pc(r["e_episodes"][c]["cut"]), pc(r["e_episodes"][c]["no_winner"]), f(r["e_episodes"][c]["mean_plies"]))),
+              ("E starts the archive offered: share of the entries, of the draws, mean depth of the chain, at the depth limit, from games of the baseline",
+               lambda r, c: (lambda x: "%s, %s, %s, %s, %s" % (pc(x["share"]), pc(x["share_of_draws"]), f(x["e_depth_mean"], 2), pc(x["at_the_depth_limit"]), pc(x["from_baseline_games"])))(r["archive_e"]["drawn_from"][c])),
+              ("E entries the iteration added: number, share, mean depth of the chain, median plies since the royal fell",
+               lambda r, c: (lambda x: "%d, %s, %s, %s" % (x["n"], pc(x["share"]), f(x["e_depth_mean"], 2), f(x["since_royal_median"])))(r["archive_e"]["added"][c]))]
+    for title, cell in tables:
+        print("\n%s\n\n| Pieces on the board | %s |\n| --- |%s" % (title, " | ".join(names), " --- |" * len(names)))
+        for c, cls in enumerate(pieces.NAMES):
+            print("| %s | %s |" % (cls, " | ".join(cell(columns[n], c) for n in names)))
 
 
 def summary_line(rep):
@@ -569,7 +613,7 @@ def iterate_main(a):
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("baseline", "reference", "exit", "iterate", "checkpoint"):
+    for name in ("baseline", "reference", "exit", "iterate", "checkpoint", "pieces"):
         p = sub.add_parser(name)
         p.add_argument("--run", required=True)
         if name == "reference":
@@ -579,8 +623,10 @@ def main():
             p.add_argument("--net", default=None)
             p.add_argument("--name", default="exit", help="the folder of the test in the run")
             p.add_argument("--plies", type=int, default=None, help="of self-play in the sample (default: exit_plies of the configuration)")
-        if name in ("iterate", "checkpoint"):
+        if name in ("iterate", "checkpoint", "pieces"):
             p.add_argument("--series", default="iter")
+        if name == "pieces":
+            p.add_argument("--iterations", default="1-12", help="first-last")
         if name == "iterate":
             p.add_argument("--first", type=int, required=True)
             p.add_argument("--last", type=int, required=True)
@@ -592,7 +638,8 @@ def main():
             p.add_argument("--no-weight", action="store_true", help="leave the weight of the policy target as it is")
     a = ap.parse_args()
     a.run = os.path.abspath(a.run)
-    return {"baseline": baseline_main, "reference": reference_main, "exit": exit_main, "iterate": iterate_main, "checkpoint": checkpoint_main}[a.cmd](a) or 0
+    return {"baseline": baseline_main, "reference": reference_main, "exit": exit_main, "iterate": iterate_main, "checkpoint": checkpoint_main,
+            "pieces": pieces_main}[a.cmd](a) or 0
 
 
 if __name__ == "__main__":
