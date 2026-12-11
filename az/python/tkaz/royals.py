@@ -1,9 +1,13 @@
-"""Free royals where the search decides: what the tripwires T2a and T2b judge, and the prior on the
-capture at a fixed set of starts (docs/az_training_v0.3.md, 6.1 and 6.3).
+"""Free royals where the search decides, and the prior on the capture at a fixed set of starts
+(docs/az_training_v0.3.md, 6.1).
 
 A royal is free if the mover can capture it and afterwards the opponent can capture neither the
 capturing piece nor a royal of the mover (az/src/audit.h). Where the capture wins the game the root
 plays it by rule; everywhere else the search decides, and those positions are counted here.
+
+These numbers are reported and stop nothing. Until 2026-12-11 they were the tripwires T2a and T2b.
+Played out to real results, the capture is not the better move where the search passes over it
+(az/REPORT_restart.md, section 4), so a search that passes over it is not at fault.
 """
 import json
 import multiprocessing
@@ -12,12 +16,9 @@ import numpy as np
 
 from . import lib, records
 
-# T2a, the move played. The limit is judged on the last iterations taken together, as many as it takes
-# to have POOL positions; a single iteration is judged by a second line that only a gross fault crosses.
-T2A_LIMIT, T2A_POOL = 0.90, 800
-T2A_SINGLE_LIMIT, T2A_SINGLE_POSITIONS = 0.80, 50
-# T2b, the policy target: in the searches made in full, its mean share on the capture against the prior's.
-T2B_POINTS, T2B_SEARCHES = 0.10, 20
+# The numbers of an iteration are few, so they are also given for the newest iterations taken together:
+# as many as it takes to have POOL positions, or SEARCHES searches made in full.
+POOL, SEARCHES = 800, 20
 OPEN = 0.9      # a game is open while the network's value of the position is within this
 
 
@@ -119,32 +120,30 @@ def pooled(reports, need, count, parts):
     return total, taken
 
 
-def tripwires(now, history):
-    """T2a and T2b on the free royals of an iteration (`now`: numbers()) and of those before it
-    (`history`: oldest first). Returns {name: (fired, text)}."""
+def reported(now, history, audit=None, reference_audit=None):
+    """The lines of a report on the free royals of an iteration (`now`: numbers()) and of those before it
+    (`history`: oldest first), and on the royals left when all could be kept (`audit`: the audit summary
+    of the iteration, `reference_audit`: the baseline's). Returns {name: text}; nothing here stops a run."""
     out = {}
     n, k = now["positions"], now["taken"]
     reports = list(history) + [now]
-    total, used = pooled(reports, T2A_POOL, "positions", {"positions": lambda r: r["positions"], "taken": lambda r: r["taken"]})
-    single = n >= T2A_SINGLE_POSITIONS and k < T2A_SINGLE_LIMIT * n
-    line = "where the search decides, a free royal is taken in %d of %d positions of this iteration (%s); one iteration fires below %.0f %% with at least %d" % (
-        k, n, "%.1f %%" % (100.0 * k / n) if n else "-", 100 * T2A_SINGLE_LIMIT, T2A_SINGLE_POSITIONS)
-    if total["positions"] >= T2A_POOL:
-        rate = total["taken"] / total["positions"]
-        out["T2a"] = (single or rate < T2A_LIMIT, line + "; the last %d iterations together: %d of %d (%.1f %%), fires below %.0f %%" % (
-            used, total["taken"], total["positions"], 100 * rate, 100 * T2A_LIMIT))
+    total, used = pooled(reports, POOL, "positions", {"positions": lambda r: r["positions"], "taken": lambda r: r["taken"]})
+    out["free royal, the move"] = "where the search decides, a free royal is taken in %d of %d positions of this iteration (%s); the last %d iterations together: %d of %d (%s)" % (
+        k, n, "%.1f %%" % (100.0 * k / n) if n else "-", used, total["taken"], total["positions"],
+        "%.1f %%" % (100 * total["taken"] / total["positions"]) if total["positions"] else "-")
+    total, used = pooled(reports, SEARCHES, "n", {"n": lambda r: r["searches_with_detail"],
+                                                   "prior": lambda r: (r["prior_on_capture"] or 0) * r["searches_with_detail"],
+                                                   "target": lambda r: (r["target_on_capture"] or 0) * r["searches_with_detail"]})
+    if total["n"]:
+        out["free royal, the target"] = "in %d full searches that decided a free royal (the last %d iterations), the policy target has %.1f %% on the capture and the prior %.1f %%" % (
+            total["n"], used, 100 * total["target"] / total["n"], 100 * total["prior"] / total["n"])
     else:
-        out["T2a"] = (single, line + "; all %d iterations together have %d positions, the %.0f %% are judged from %d on" % (
-            used, total["positions"], 100 * T2A_LIMIT, T2A_POOL))
-    total, used = pooled(reports, T2B_SEARCHES, "n", {"n": lambda r: r["searches_with_detail"],
-                                                       "prior": lambda r: (r["prior_on_capture"] or 0) * r["searches_with_detail"],
-                                                       "target": lambda r: (r["target_on_capture"] or 0) * r["searches_with_detail"]})
-    if total["n"] >= T2B_SEARCHES:
-        prior, target = total["prior"] / total["n"], total["target"] / total["n"]
-        out["T2b"] = (prior - target > T2B_POINTS, "in %d full searches that decided a free royal (the last %d iterations), the policy target has %.1f %% on the capture and the prior %.1f %%; fires more than %.0f points below" % (
-            total["n"], used, 100 * target, 100 * prior, 100 * T2B_POINTS))
-    else:
-        out["T2b"] = (False, "only %d full searches that decided a free royal: not judged" % total["n"])
+        out["free royal, the target"] = "no full search decided a free royal"
+    if audit is not None:
+        per = lambda a: "%.1f" % (1e5 * a["left_royal_avoidable"]) if a.get("left_royal_avoidable") is not None else "-"
+        out["a royal left"] = "a royal is left to be taken when a move could have kept all: %d times in %d plies, %s in 100,000%s" % (
+            audit["left_royal_avoidable_count"], audit["plies"], per(audit),
+            " (baseline: %s)" % per(reference_audit) if reference_audit else "")
     return out
 
 

@@ -99,9 +99,7 @@ def tripwires(report, history, reference):
     """Which tripwires fire on the report of an iteration. history: the reports of the iterations before
     it, oldest first; reference: the baseline's numbers. Returns {name: (fired, text)}."""
     out = {}
-    # T2a and T2b are on the positions with a free royal that the search decides. Where the root decides by
-    # rule (a win in 1 or 3) the capture is played without the network; those are reported and not judged.
-    out.update(royals.tripwires(report["free_royal"], [h.get("free_royal") for h in history]))
+    # No tripwire is on the free royals (T2a and T2b until 2026-12-11): see reported().
     recent = (history + [report])[-5:]
     worse = [r["unseen"]["loss_value"] > r["unseen"]["value_constant"] for r in recent if r.get("unseen")]
     out["T3"] = (len(worse) == 5 and all(worse), "value loss on unseen rows %.4f, the constant guess %.4f; fires when worse in 5 iterations in a row (now %d of the last %d)" % (
@@ -140,6 +138,13 @@ def tripwires(report, history, reference):
     out["T8"] = (len(below) == 5 and all(below), "AUC against real results up to 64 plies before the end: value %s, material %s; fires when below in 5 iterations in a row (now %d of the last %d)" % (
         fmt(s.get("auc_value_64")), fmt(s.get("auc_material_64")), sum(below), len(below)))
     return out
+
+
+def reported(report, history, reference):
+    """What an iteration reports next to the tripwires and is not judged: the free royals that the search
+    decided, and the royals left when all could be kept. Returns {name: text}."""
+    return royals.reported(report["free_royal"], [h.get("free_royal") for h in history], report["audit"]["all"],
+                           reference.get("audit", {}).get("all"))
 
 
 def fmt(x, digits=3):

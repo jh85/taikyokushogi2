@@ -281,14 +281,11 @@ def exit_main(a):
         if name != "policy_baseline":
             result["free_royal_" + name] = royals.numbers(royals.positions(files, processes=cfg["processes"]), agent=0)
     stops = []
-    # the search takes free royals: where it decides, in the matches and in the sample of self-play, by the
-    # line of T2a for a single iteration
+    # free royals where the search decides, in the matches and in the sample of self-play: reported, no stop
     in_matches = {k: sum(result["free_royal_" + name][k] for name in ("search_policy", "search_baseline")) for k in ("positions", "taken")}
     result["free_royal_matches"] = in_matches
     for where, fr in (("in the matches", in_matches), ("in self-play", result["selfplay"]["free_royal"])):
-        if fr["positions"] >= royals.T2A_SINGLE_POSITIONS and fr["taken"] < royals.T2A_SINGLE_LIMIT * fr["positions"]:
-            stops.append("%s the search takes a free royal in %d of %d positions it decides, below %.0f %%" % (
-                where, fr["taken"], fr["positions"], 100 * royals.T2A_SINGLE_LIMIT))
+        say(run, "exit test: %s the search takes a free royal in %d of %d positions it decides (reported, no stop)" % (where, fr["taken"], fr["positions"]))
     if pooled < 0.55:
         stops.append("the search scores %.1f %% against its own policy, below 55 %%" % (100 * pooled))
     if m["search_baseline"]["score"] < 0.25:
@@ -529,11 +526,14 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
     # ---- tripwires
     trip = report.tripwires(rep, history, reference)
     rep["tripwires"] = {k: {"fired": bool(f), "text": text} for k, (f, text) in trip.items()}
+    rep["reported"] = report.reported(rep, history, reference)
     write_json(os.path.join(d_iter, "report.json"), rep)
     say(run, "%s %d: %s" % (series, i, summary_line(rep)))
     fired = [k for k, (f, _t) in trip.items() if f]
     for k, (f, text) in trip.items():
         say(run, "  %s%s: %s" % (k, " FIRED" if f else "", text))
+    for text in rep["reported"].values():
+        say(run, "  reported: " + text)
     return fired if armed else []
 
 

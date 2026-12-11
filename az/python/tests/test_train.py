@@ -560,19 +560,17 @@ def test_report():
 
     fired = lambda r, h=(): sorted(k for k, (f, _t) in report.tripwires(r, list(h), ref).items() if f)
     check(fired(rep()) == [], "nothing fires on a healthy report")
-    check(fired(rep(taken=79)) == ["T2a"] and fired(rep(t4=0.39)) == ["T4"] and fired(rep(since=11)) == ["T5"] and fired(rep(none=0.08)) == ["T7"], "T2a, T4, T5, T7")
-    # T2a: one iteration fires only below 80 %; the 90 % are judged on the last iterations that together have 800 positions
-    low = rep(taken=85)
-    check(fired(low) == [] and fired(low, [low] * 6) == [] and fired(low, [low] * 7) == ["T2a"], "T2a: 85 % fires when 800 positions are together")
-    check(fired(rep(taken=91), [rep(taken=91)] * 9) == [] and fired(rep(taken=97), [low] * 7) == ["T2a"] and fired(rep(taken=97), [low] * 3 + [rep()] * 7) == [],
-          "T2a: the pool is the newest iterations, as many as it takes")
-    check("7 iterations together have 700 positions" in royals.tripwires(low["free_royal"], [low["free_royal"]] * 6)["T2a"][1], "T2a says when the pool is short")
-    check(fired(rep(positions=40, taken=20)) == [], "T2a: one iteration is not judged on fewer than 50 positions")
-    # T2b: the target against the prior, over at least 20 full searches, the last iterations together
-    far = rep(target=0.80)
-    check(fired(far) == [] and fired(far, [far]) == ["T2b"] and fired(rep(target=0.83), [rep(target=0.83)]) == [], "T2b: more than 10 points, on 20 searches")
-    check(fired(rep(searches=20, target=0.60), [far] * 3) == ["T2b"] and fired(rep(searches=20), [far] * 3) == [] and
-          fired(rep(searches=0, prior=None, target=None), [far, far]) == ["T2b"], "T2b: the newest iterations until there are 20 searches")
+    check(fired(rep(t4=0.39)) == ["T4"] and fired(rep(since=11)) == ["T5"] and fired(rep(none=0.08)) == ["T7"], "T4, T5, T7")
+    # the free royals are reported and stop nothing (T2a and T2b until 2026-12-11)
+    low, far = rep(taken=20), rep(target=0.30)
+    check(fired(low, [low] * 9) == [] and fired(far, [far] * 9) == [], "no tripwire on the free royals")
+    said = royals.reported(low["free_royal"], [low["free_royal"]] * 9, {"left_royal_avoidable_count": 30, "plies": 1000000, "left_royal_avoidable": 3e-5},
+                           {"left_royal_avoidable": 1e-5})
+    check("20 of 100 positions of this iteration (20.0 %); the last 8 iterations together: 160 of 800 (20.0 %)" in said["free royal, the move"],
+          "the free royals of the newest iterations together, as many as have 800 positions")
+    check("in 20 full searches" in royals.reported(far["free_royal"], [far["free_royal"]] * 3)["free royal, the target"] and
+          "30.0 % on the capture and the prior 92.0 %" in royals.reported(far["free_royal"], [])["free royal, the target"], "the target on the capture, on 20 searches")
+    check("30 times in 1000000 plies, 3.0 in 100,000 (baseline: 1.0)" in said["a royal left"], "a royal left when all could be kept")
     check(fired(rep(none=0.04)) == [], "T7 needs five points more than the baseline")
     bad = rep(value=0.8)
     check(fired(bad, [bad] * 3) == [] and fired(bad, [bad] * 4) == ["T3"] and fired(bad, [rep()] + [bad] * 3) == [], "T3: five iterations in a row")
