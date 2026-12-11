@@ -5,6 +5,11 @@
 stage B stopped in its first iteration ([`az/REPORT_day1.md`](../az/REPORT_day1.md)). It is the
 method of the restart. v0.2 is kept as it was; its list of changes from v0.1 is there.
 
+**Changed on 2026-12-11**, after the restart stopped at T2a in its second iteration and the capture
+of a free royal was played out to real results ([`az/REPORT_restart.md`](../az/REPORT_restart.md),
+sections 4 to 7). The changes are in the second table below and in the text of the sections
+they name; the series of the restart goes on under them from its third iteration.
+
 ## Changes from v0.2
 
 | | v0.2 | v0.3 | Where |
@@ -18,6 +23,25 @@ method of the restart. v0.2 is kept as it was; its list of changes from v0.1 is 
 | 7 | The value targets are compared on iterations 1 to 4 | On iterations 1 to 4 of the restart, with more than one file held out | 4.1 |
 | 8 | Reserve: the prior boost when T2 fires | It does not fit what T2 found. Material in leaf values needs a corrected sum first | 8 |
 | 9 | The material and hanging inputs of the network count a side's last royal at ten times an ordinary royal | Unchanged. Tested with every royal at its ordinary value: no better at the free royal, slightly worse on two held-out measures ([`az/REPORT_restart.md`](../az/REPORT_restart.md), section 1) | 2 |
+
+## Changes of 2026-12-11
+
+| | Until then | Now | Where |
+| --- | --- | --- | --- |
+| 1 | T2a and T2b stop the run when the search passes over free royals, or the policy target leaves them | They are reported numbers and stop nothing. A royal left when all could be kept is reported next to them. The captures the root plays by rule stay | 6.1, 6.3 |
+| 2 | Exit test: free royals where the search decides are a stop condition | Reported | 2.1 |
+| 3 | The weight of the policy target: the least cross-entropy lost among the weights that keep the target within 10 points of the prior at the starts with a free royal | The least cross-entropy lost. The number at the starts is reported | 4.2 |
+| 4 | | An early reading of strength after iteration 4: 100 games against the network of stage A; stop below 35 % | 6.2, 6.3 |
+| 5 | | At the strength checkpoint: the capture of a free royal and the best other move played out by the search of self-play, and positions of the baseline's games 8 to 256 plies before their end played out by it | 6.2 |
+| 6 | | Every iteration reports its rows, its endgame episodes and the archive's endgame starts by the number of pieces on the board | 6.1 |
+| 7 | Reserve: material in leaf values needs a corrected sum | The corrected sum exists (`--material-flat`) and was measured. It stays off: it forces a capture that results do not show to be better | 8 |
+
+Why: at the 138 open fixed starts with a free royal, the capture is the worse of two moves in the
+baseline's games (by 0.145 of a game), the network's values say so correctly, and in the agent's
+own games the two moves are not told apart. So a search that passes over the capture is not shown
+to be at fault, and nothing is repaired there. What the play-outs show as weak is the end of thin
+games: a royal's lead on a board with few pieces is mostly not converted, and the episodes are
+cut. Rows 4 to 6 measure that. No repair of it is part of the method yet.
 
 ## Summary
 
@@ -97,14 +121,11 @@ The royal audit and the capture audit of 6.1 are computed on the games of the fi
 archive, with the mix and the horizons of 3.3. On it the royal audit and the capture audit of 6.1,
 and the free royals that the search decides (6.1).
 
-| Free royals that the search decides | Stop if |
-| --- | --- |
-| In the sample of self-play | Fewer than 80 % are taken, with at least 50 positions |
-| In the matches of the search against the policy and against the baseline, together | The same |
-
-This is the line of T2a for one iteration (6.3). The exit test of the first run did not have it.
-Its matches were all won, a search that sees a win takes everything, and the test passed a
-network whose self-play spared every second free royal.
+The free royals that the search decides are reported, for the sample and for the matches of the
+search, and stop nothing. (Until 2026-12-11 fewer than 80 % taken, of at least 50 positions, was a
+stop condition. The exit test of the first run had no such count at all: its matches were all
+won, and it passed a network whose self-play spared every second free royal. Section 6.1 says why
+that is no longer read as a fault.)
 
 ## 3. Stage B: self-play in segments
 
@@ -286,9 +307,10 @@ want different sizes (`az/REPORT_day1.md`, section 8):
   average out, and every visited move carries the weight of the most visited one. At weight 1
   the target was further from the target that values after 512 visits give than the prior
   itself. At 1/4 it is closer than the prior.
-- Where the value is wrong and the prior right, as at a free royal in the first run, the weight
-  decides how much of the prior the target destroys: 95 % on the capture became 44 % at weight
-  1 and 92 % at 1/4.
+- Where value and prior disagree, as at a free royal in the first run, the weight decides how
+  much of the prior the target replaces: 95 % on the capture became 44 % at weight 1 and 92 % at
+  1/4. (Until 2026-12-11 this was read as a wrong value destroying a right prior. Played out,
+  the value is not wrong there: 6.1.)
 
 **The rule for the weight.** At every strength checkpoint, on its network:
 
@@ -299,8 +321,9 @@ want different sizes (`az/REPORT_day1.md`, section 8):
 3. The 230 fixed starts with a free royal (6.1) are searched 16 times each as self-play does it.
    For each weight: how far the target's share on the capture is below the prior's.
 
-The weight of the following iterations is the one that loses least in step 2 among those that
-leave the target within 10 points of the prior in step 3. If none does, it is 1/4.
+The weight of the following iterations is the one that loses least in step 2; of equal ones the
+smallest. Step 3 is reported and decides nothing. (Until 2026-12-11 the weight also had to leave
+the target within 10 points of the prior in step 3.)
 (`probe.py weight`; the loop reads the result from `SERIES/target_weight.json`.)
 
 ### 4.3 Auxiliary targets
@@ -362,7 +385,14 @@ can capture neither the capturing piece nor a royal of the mover. Reported: how 
 is taken, and how often a move leaves a royal of the mover capturable when another move would not.
 Free royals are counted in two parts: positions the root decides by rule, where the capture is a
 win in 1 or in 3 and is played without the network, and positions the search decides. Five in
-six are of the first kind. Of the second kind an iteration reports:
+six are of the first kind.
+
+**The second kind is reported and not judged** (since 2026-12-11). Played out to real results
+from the 138 open fixed starts, the capture is the worse of two moves in the baseline's games:
+the side that takes the royal wins 41.5 % and the side that plays the best other move 54.1 %,
+because the opponent guards its last royal and a thin board often does not catch it. The network
+of stage A predicts this correctly, and in the agent's own games the two moves are not told
+apart ([`az/REPORT_restart.md`](../az/REPORT_restart.md), section 4). An iteration reports:
 
 - the positions and how many were taken, the episodes they are in and the episodes with a miss;
 - in the searches made in full, the mean prior on the capture and the mean share of the policy
@@ -371,7 +401,10 @@ six are of the first kind. Of the second kind an iteration reports:
   iteration. They are the positions with a free royal that the search of the first run decided;
   in 138 of them the first network of stage A held the game open (value within ±0.9). No limit.
   For that network the prior on the capture in the open ones was 95 %, and after the one
-  iteration of the first run 81 %.
+  iteration of the first run 81 %;
+- next to these, how often a move leaves a royal to be taken when another move would have kept
+  all, in 100,000 plies, with the baseline's number. Not judged either: it has not been played
+  out.
 
 **Capture audit.** By the baseline player's own score of a move (what it takes and promotes, less
 what the opponent can then take): a capture is winning if it scores at least one Pawn above the
@@ -388,6 +421,19 @@ temperature on the root prior is the next step. The rate of the root test.
 the plies since the last capture or promotion, the episodes without any capture or promotion,
 repetition draws, the classes of the endgame starts, the depth of the chains, and the births.
 
+**By the number of pieces on the board** (since 2026-12-11; both sides together, in the classes
+fewer than 30, 30 to 59, 60 to 99, 100 to 149, 150 to 249, 250 to 399, 400 or more):
+
+- the rows, and the rows of the endgame, with the share of each class in episodes that were cut;
+- the E episodes by the pieces at their start: the share cut, the share that ended without a
+  winner, the mean length;
+- the E starts the archive offered: the share of each class among the entries and among the
+  draws, the mean depth of their chains, the share from games of the baseline; and the entries
+  the iteration added.
+
+It shows whether the archive drifts towards boards on which nothing ends. (`tkaz/pieces.py`,
+`loop.py pieces`.)
+
 **The policy alone against the baseline:** 200 games, one evaluation per move, about two minutes.
 It is not the agent's strength, but it is a real result against the yardstick, cheap enough for
 every iteration, and it separates two questions: is the policy improving, and does the search add
@@ -402,6 +448,25 @@ games count, a game without a winner as half, and the length of the won games is
 Also 200 games against the network of stage A, from the same openings: the first measure of
 progress that does not go through the baseline. And the weight of the policy target for the
 iterations that follow, by the rule of 4.2.
+
+**An early reading** (since 2026-12-11): after iteration 4, 100 games of the search with that
+network against the search with the network of stage A, on the first 50 openings with both
+colours. Below 35 % the run stops (`loop.py strength`). It is the only measure of progress that
+rests on no premise, and two runs were stopped before it was ever taken.
+
+**Two sets of play-outs** by the search of self-play against itself, with the checkpoint's
+network (since 2026-12-11):
+
+- The capture of a free royal: from the 138 open fixed starts, the position after the capture
+  and after the best other move, three times each, cut after 1,536 plies (`truth.py`). If later
+  networks show the capture to be better in their own games, the question of 6.1 comes back with
+  evidence, and the value target is then the thing to change.
+- How near the end a start must be: positions of 120 games of the baseline that a side won, 8,
+  16, 32, 64, 128 and 256 plies before their end, each played out once, cut after 1,536 plies.
+  Reported: the share that ends, within which horizon, and whether the side wins that won the
+  game; the same for the network of stage A and for the baseline (`endings.py`). The classes of
+  endgame starts are by the plies since the first royal fell (3.2); this is the other side of
+  the question, and what an endgame-first mix needs to know.
 
 **Matches.** No Gumbel noise: the 16 moves with the highest prior, sequential halving, the
 survivor. No aids and no bare-royal option: the rules alone. The openings are 100 positions after
@@ -419,46 +484,27 @@ archive with the same horizons.
 | | Signal | Fires when |
 | --- | --- | --- |
 | T1 | Exit test of stage A | A stop condition of 2.1 |
-| T2a | A free royal is taken, in the positions the search decides | In fewer than 90 % of the positions of the last iterations taken together, as many iterations as it takes to have 800 positions. Or in fewer than 80 % of the positions of one iteration, with at least 50 |
-| T2b | The share of the policy target on the capture of a free royal, in the searches made in full where the search decides | More than 10 points below the prior's share, both as means over the searches; with at least 20 searches, the last iterations taken together until there are 20 |
 | T3 | Value loss on unseen episodes | Worse than the constant guess in 5 iterations in a row |
 | T4 | E episodes that start within 512 plies of the first royal's fall and end with a real result | Fewer than half the baseline's share |
 | T5 | Median number of plies since the last capture or promotion | More than twice the baseline's |
 | T6 | Score against the baseline, pooled over two checkpoints | More than 10 points below the best pooled score before. Applied to the daily match and to the policy alone at every iteration |
 | T7 | Episodes without any capture or promotion | More than twice the baseline's share, and at least 5 points more |
 | T8 | AUC of the value against real results, up to 64 plies before the end | Below the material predictor's in 5 iterations in a row |
+| S | The early reading of strength after iteration 4 (6.2) | The score against the network of stage A is below 35 % |
 
 For T4 an end at the bare-royal table counts as a real result, for the agent and for the baseline
 alike.
 
-**T2a, and what it can see.** The limit of 90 % comes from the baseline (138 of 138) and from the
-search of a match (82 of 82 in its matches, 36 of 39 in self-play). The search of 3.4 took 82 of
-88 in its own self-play before the restart, 93.2 %, so it sits near the limit, and the limit was
-not moved. What was moved is the number of positions it is judged on.
+**There is no T2 any more.** Until 2026-12-11 it was on free royals: T2 in v0.2, then T2a (the
+move played) and T2b (the policy target) in the restart. It stopped the first run in iteration 1 and the restart in
+iteration 2. Both stops were by the method. The premise was wrong: that a royal which can be taken
+for nothing should be taken came from what the baseline does (138 of 138), not from what its
+games give (6.1). The numbers are still reported: the positions and how many were taken, for the
+iteration and for the newest iterations that together have 800 positions; and the target against
+the prior over the newest 20 searches made in full.
 
-- An iteration has about 95 such positions. The misses come several to an episode: six misses
-  in four episodes, in each of two samples.
-- With misses in such runs and a true rate of 93.2 %, one iteration alone is below 90 % in 18
-  iterations of 100. That is why one iteration is not judged by the 90 %.
-- 800 positions together, about nine iterations, are below 90 % by chance in 0.7 evaluations of
-  100. Until a series has 800 positions the 90 % are not judged.
-- One iteration is judged by a second line, 80 %, which only a gross fault crosses: by chance
-  in 0.2 iterations of 100 at the present rate. A rate of 70 % crosses it in the first
-  iteration in nine cases of ten, and the 51 % of the first run always.
-- **A fall to 85 %** is seen after 3 iterations if it comes in the middle of a series (the
-  median; after 6 in nine cases of ten, after 8 in 99 of 100). If the series starts at 85 % it
-  is seen after 4 iterations in half the cases, by a chance crossing of the 80 % line, and
-  otherwise at the ninth, when the 800 positions are first together.
-
-These numbers are from a simulation with the runs of misses as observed (1, 1, 1, 1, 1, 2, 2, 3).
-They are to be measured again when a series has run for a day.
-
-**T2b.** The target is the one training uses, built with the weight of 4.2. An iteration has 20
-to 24 such searches, most of them in decided games, where target and prior agree at any weight.
-From one search to the next the difference varies by 0.14 (standard deviation in the 56 searches
-measured), so over 20 searches the mean is known to about 3 points. Before the restart the
-target at 1/4 was 1 point below the prior with the noise of 3.4 (22 searches), and the target at
-weight 1 was 12 points below.
+**T4 is the one to watch.** The weakness that real results do show is that episodes on thin
+boards do not end, and T4 is the tripwire on episodes that end.
 
 The milestones are those agreed in the design review: M1 against the random players, M2 more than
 half against the baseline, M3 at least 90 % against the baseline.
@@ -493,8 +539,8 @@ the exit test.
 
 | Option | Use it when |
 | --- | --- |
-| Prior boost for royal captures and winning captures, tapered to zero | T2 fires, or the capture audit is clearly below the agent's own numbers at the exit test after 12 iterations |
-| Material in leaf values | The same, and the prior boost was not enough |
+| Prior boost for royal captures and winning captures, tapered to zero | The capture audit is clearly below the agent's own numbers at the exit test after 12 iterations |
+| Material in leaf values, every royal at its ordinary value (`--material-flat`) | The same, and the prior boost was not enough. Not for free royals (below) |
 | A temperature on the root prior | The sampled root moves stay inside the prior's top 16 |
 | A cut after N plies without a capture or promotion, or a discount slightly below 1 in the λ-return | T5 or T7 fires |
 | Bootstrap values from a fresh, lagged network in place of the stored search values | The drift measure grows, or the value loss on unseen episodes rises while the policy loss falls |
@@ -516,6 +562,16 @@ Found on day 1 of the first run ([`az/REPORT_day1.md`](../az/REPORT_day1.md)):
 - More simulations for each candidate would enlarge the step the search adds to the policy,
   which is small at present. Not measured yet.
 
+Found after the stop of the restart ([`az/REPORT_restart.md`](../az/REPORT_restart.md), sections 4
+to 6):
+
+- The corrected sum was built and measured. At a weight of 1/4 the search takes the free royal at
+  96 to 98 % of the fixed starts and wins 197 to 200 of 200 games against the baseline; it does
+  not make more episodes end. It stays off, because it forces a move that results do not show to
+  be better.
+- No value target moved the value at the free royal (horizon 512, half the real result, half a
+  play-out by the baseline), and none has a reason to.
+
 ## 9. Settled questions
 
 The nine open questions of v0.1 are answered in the review, part 1, and the seven questions of its
@@ -528,8 +584,13 @@ part 5 were decided on 2026-12-09. What stays open is decided on records of the 
 3. The share of rows with the value loss (4.1).
 4. The shares of the classes of endgame starts, once the agent's full games show their own (3.2).
 5. Attention and the sizes M and L (6.2).
-6. Why the value of the first run preferred other moves to the capture of a free royal, in
-   positions unlike the baseline's.
+6. ~~Why the value of the first run preferred other moves to the capture of a free royal.~~
+   Answered on 2026-12-11: in the baseline's games the other move is the better one, and the
+   value says what those games say (6.1).
+7. Why thin endgames do not end, and what to do about it: the horizon of the E episodes, the
+   mix, the classes of endgame starts, the bootstrap at a cut. Measured first (6.1 by pieces, the
+   play-outs near the end of 6.2, the baseline from endgame starts by pieces in
+   `endings.py starts`); no repair before those are in.
 
 ## References
 
