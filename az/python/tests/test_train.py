@@ -17,7 +17,7 @@ import torch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from tkaz import archive as A  # noqa: E402
 from tkaz import episodes as E  # noqa: E402
-from tkaz import lib, model, records, report, rows, royals, selfplay, server, train  # noqa: E402
+from tkaz import lib, model, pieces, records, report, rows, royals, selfplay, server, train  # noqa: E402
 import loop  # noqa: E402
 import probe  # noqa: E402
 
@@ -581,6 +581,25 @@ def test_report():
     # the rule for the weight of the target: the least cross-entropy lost; of equal ones the smallest
     check(probe.choose_weight({0.25: 0.34, 0.5: 0.33, 1.0: 0.70}) == 0.5 and probe.choose_weight({0.25: 0.34, 0.5: 0.34, 1.0: 0.70}) == 0.25 and
           probe.choose_weight({0.25: 0.34, 0.5: 0.33, 1.0: 0.30}) == 1.0, "the weight of the target by the rule")
+    # by the number of pieces on the board
+    check(pieces.class_of(np.array([0, 29, 30, 59, 60, 149, 150, 399, 400, 804])).tolist() == [0, 0, 1, 1, 2, 3, 4, 5, 6, 6], "the classes of pieces")
+    en = np.zeros(6, A.ENTRY)
+    en["phase"], en["iteration"], en["chain"] = A.E, [0, 0, 0, 1, 1, 2], [1, 1, 2, 2, 3, 3]
+    en["pieces"], en["since_royal"], en["e_depth"] = [10, 40, 40, 20, 500, 20], [5, 5, 40, 40, 600, 600], [0, 0, 0, 1, 1, 2]
+    arc = pieces.summary_of_archive(en, 2, window=16, class_shares=[0.25, 0.25, 0.25, 0.25, 0.0], max_depth_e=2)
+    drawn, added = arc["drawn_from"], arc["added"]
+    check([x["n"] for x in drawn] == [2, 2, 0, 0, 0, 0, 1] and abs(sum(x["share_of_draws"] or 0 for x in drawn) - 1) < 1e-9, "the E entries an iteration draws from, by pieces")
+    # classes of the plies since the royal fell: two entries in the first (one chain), two in the second (chains 2 and 2), one in the fourth
+    check(abs(drawn[0]["share_of_draws"] - (1 / 6 + 1 / 6)) < 1e-9 and abs(drawn[1]["share_of_draws"] - (1 / 6 + 1 / 6)) < 1e-9 and abs(drawn[6]["share_of_draws"] - 1 / 3) < 1e-9,
+          "the share of the draws follows the classes by plies and the chains")
+    check(added[0]["n"] == 1 and added[0]["at_the_depth_limit"] == 1.0 and drawn[0]["from_baseline_games"] == 0.5, "the entries an iteration added; depth and source")
+    counts = {"rows": np.zeros((pieces.KINDS, 2, 7, 3), np.int64), "episodes": np.zeros((pieces.KINDS, 7, 3), np.int64), "plies": np.zeros((pieces.KINDS, 7, 3), np.int64)}
+    counts["rows"][A.START_E, 1, 0] = [10, 0, 30]
+    counts["rows"][A.START_FULL, 0, 6] = [60, 0, 0]
+    counts["episodes"][A.START_E, 0], counts["plies"][A.START_E, 0] = [1, 1, 2], [100, 200, 2048]
+    sm = pieces.summary_of_records(counts)
+    check(sm["rows"][0]["share"] == 0.4 and sm["rows"][0]["cut"] == 0.75 and sm["endgame_rows"][0]["share"] == 1.0 and sm["rows"][6]["cut"] == 0.0, "rows by pieces and the share in cut episodes")
+    check(sm["e_episodes"][0]["cut"] == 0.5 and sm["e_episodes"][0]["no_winner"] == 0.25 and sm["e_episodes"][0]["mean_plies"] == 587.0, "E episodes by the pieces at their start")
     rows_csv = [{"winner": "0", "sente_agent": "0", "plies": "100", "end": "royals"}, {"winner": "0", "sente_agent": "1", "plies": "50", "end": "royals"},
                 {"winner": "-1", "sente_agent": "0", "plies": "10000", "end": "move-limit"}, {"winner": "1", "sente_agent": "1", "plies": "300", "end": "royals"}]
     s = selfplay.score_of(rows_csv)
