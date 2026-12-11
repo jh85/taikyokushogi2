@@ -6,6 +6,7 @@ the exit test of stage A, the iterations of self-play and training, the strength
     .venv/bin/python az/python/loop.py reference --run RUN     # the baseline's numbers for the tripwires (CPU)
     .venv/bin/python az/python/loop.py exit --run RUN          # the exit test of stage A
     .venv/bin/python az/python/loop.py iterate --run RUN --series iter --first 1 --last 12
+    .venv/bin/python az/python/loop.py strength --run RUN --series iter --iteration 4        # an early reading: 100 games against stage A
     .venv/bin/python az/python/loop.py checkpoint --run RUN --series iter --iteration 12
     .venv/bin/python az/python/loop.py pieces --run RUN --series iter --iterations 1-12     # rows, episodes, archive by pieces (CPU)
 
@@ -300,9 +301,51 @@ def exit_main(a):
     return 3 if stops else 0
 
 
+def strength_main(a):
+    """An early reading of strength (training v0.3, 6.2): the search with the network of an iteration against
+    the search with the network of stage A, `--games` games on the first openings, each with both colours.
+    Exit code 3 when the score is below `--stop-below`."""
+    run, cfg = a.run, config(a.run)
+    d_iter = iteration_dir(run, a.series, a.iteration)
+    net = os.path.join(d_iter, "net.pt")
+    out = os.path.join(d_iter, "strength")
+    os.makedirs(out, exist_ok=True)
+    result_path = os.path.join(out, "result.json")
+    if not os.path.exists(result_path):
+        openings = sp.make_openings(os.path.join(run, "openings.txt"), seed=cfg["seed"])
+        part = os.path.join(out, "openings.txt")
+        with open(part, "w") as f:
+            f.write("".join([line for line in open(openings) if not line.startswith("#")][:a.games]))
+        with sp.Server({0: net, 1: stage_a_net(run)}, os.path.join(out, "server.log")) as server:
+            score = sp.match(server, "net:0", "net:1", part, out, "search_stage_a", threads=10, slots=20, seed=cfg["seed"])
+        files = sorted(glob.glob(os.path.join(out, "search_stage_a-*.tkg")))
+        d = E.digest(files, os.path.join(out, "digest"), every=0, capture_every=4, processes=cfg["processes"])
+        write_json(result_path, {"network": net, "stage_a": stage_a_net(run), "search_stage_a": score, "stop_below": a.stop_below,
+                                 "audit": {"network": E.audit_summary(d["audit"], d["regret"], agent=0), "stage_a": E.audit_summary(d["audit"], d["regret"], agent=1)}})
+    score = json.load(open(result_path))["search_stage_a"]
+    stop = score["score"] < a.stop_below
+    say(run, "strength %s %d: against the network of stage A %d won, %d without a winner, %d lost of %d: %.1f %% ± %.1f; %s" % (
+        a.series, a.iteration, score["wins"], score["none"], score["losses"], score["games"], 100 * score["score"], 100 * score["standard_error"],
+        "STOP: below %.0f %%" % (100 * a.stop_below) if stop else "not below %.0f %%, the run goes on" % (100 * a.stop_below)))
+    return 3 if stop else 0
+
+
+def run_probe(script, arguments, log_path):
+    """Runs another script of this folder on GPU 0 to its end; raises if it fails."""
+    import subprocess
+    env = dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES="0")
+    with open(log_path, "a") as log:
+        code = subprocess.call([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), script)] + arguments,
+                               stdout=log, stderr=subprocess.STDOUT, env=env)
+    if code != 0:
+        raise RuntimeError("%s %s failed (see %s)" % (script, arguments[0], log_path))
+
+
 def checkpoint_main(a):
     """The strength checkpoint (training v0.3, 6.2): 200 games against the baseline, the policy alone, 200
-    games against the network of stage A, and the weight of the policy target for the iterations that follow."""
+    games against the network of stage A, the weight of the policy target for the iterations that follow,
+    the capture of a free royal by real results, and how near the end a position must be for the agent's
+    own games to end."""
     run, cfg = a.run, config(a.run)
     series = os.path.join(run, a.series)
     net = os.path.join(series, "%04d" % a.iteration, "net.pt")
@@ -348,6 +391,34 @@ def checkpoint_main(a):
         say(run, "checkpoint %s %d: the weight of the policy target from here on: %s (cross-entropy lost %s; reported: the target below the prior at the starts by %s)" % (
             a.series, a.iteration, w["weight"], json.dumps(w["cross_entropy_lost"]),
             json.dumps({k: round(v["prior_on_capture"] - v["target_on_capture"], 3) for k, v in w["starts"].items()})))
+    name = "%s_%04d" % (a.series, a.iteration)
+    # the capture of a free royal and the best other move, played out by the search of self-play with this
+    # network (az/REPORT_restart.md, section 4): three play-outs of each position
+    if not a.no_play_outs and "free_royal_play_outs" not in result and os.path.exists(os.path.join(run, "probe", "truth", "positions.json")):
+        import truth
+        run_probe("truth.py", ["search", "--run", run, "--name", "search_" + name, "--net", net, "--repeat", "3", "--cut", "1536"],
+                  os.path.join(out, "play_outs.log"))
+        thin = lambda p: p["pieces"][0] < 30
+        result["free_royal_play_outs"] = {"all": truth.summary(run, "search_" + name), "fewer_than_30_pieces": truth.summary(run, "search_" + name, thin),
+                                          "30_pieces_or_more": truth.summary(run, "search_" + name, lambda p: not thin(p))}
+        write_json(result_path, result)
+        s = result["free_royal_play_outs"]["all"]
+        say(run, "checkpoint %s %d: at the open starts with a free royal, won less lost after the capture less after the other move: %+.3f ± %.3f (a cut counts as no winner; cut %.0f %% and %.0f %%)" % (
+            a.series, a.iteration, s["difference_cut_as_none"], s["difference_cut_as_none_se"], 100 * s["shares"]["capture"]["cut"], 100 * s["shares"]["other"]["cut"]))
+    # positions of the baseline's games 8 to 256 plies before their end, played out by the search of self-play:
+    # with this network and, once, with the network of stage A
+    if not a.no_play_outs and "near_the_end" not in result and os.path.exists(os.path.join(run, "probe", "endings", "near", "positions.json")):
+        import endings
+        players = {name: net, "stage_a": stage_a_net(run)}
+        for player, path in players.items():
+            if not os.path.exists(os.path.join(run, "probe", "endings", "near", player, "what.json")):
+                run_probe("endings.py", ["near", "--run", run, "--name", player, "--net", path], os.path.join(out, "near_the_end.log"))
+        result["near_the_end"] = {player: endings.near_summary(run, player) for player in players}
+        write_json(result_path, result)
+        for player in players:
+            say(run, "checkpoint %s %d: positions of the baseline's games before their end, played out by the search with %s: ended %s; the same side wins %s" % (
+                a.series, a.iteration, player, ", ".join("%d: %.0f %%" % (k, 100 * v["ended"]) for k, v in result["near_the_end"][player].items()),
+                ", ".join("%d: %.0f %%" % (k, 100 * v["same_side_wins"]) for k, v in result["near_the_end"][player].items())))
 
 
 # ---------------------------------------------------------------- an iteration
@@ -613,7 +684,7 @@ def iterate_main(a):
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("baseline", "reference", "exit", "iterate", "checkpoint", "pieces"):
+    for name in ("baseline", "reference", "exit", "iterate", "checkpoint", "pieces", "strength"):
         p = sub.add_parser(name)
         p.add_argument("--run", required=True)
         if name == "reference":
@@ -623,7 +694,7 @@ def main():
             p.add_argument("--net", default=None)
             p.add_argument("--name", default="exit", help="the folder of the test in the run")
             p.add_argument("--plies", type=int, default=None, help="of self-play in the sample (default: exit_plies of the configuration)")
-        if name in ("iterate", "checkpoint", "pieces"):
+        if name in ("iterate", "checkpoint", "pieces", "strength"):
             p.add_argument("--series", default="iter")
         if name == "pieces":
             p.add_argument("--iterations", default="1-12", help="first-last")
@@ -636,10 +707,15 @@ def main():
         if name == "checkpoint":
             p.add_argument("--iteration", type=int, required=True)
             p.add_argument("--no-weight", action="store_true", help="leave the weight of the policy target as it is")
+            p.add_argument("--no-play-outs", action="store_true", help="without the play-outs of the free royal and of positions near the end")
+        if name == "strength":
+            p.add_argument("--iteration", type=int, required=True)
+            p.add_argument("--games", type=int, default=100)
+            p.add_argument("--stop-below", type=float, default=0.35)
     a = ap.parse_args()
     a.run = os.path.abspath(a.run)
     return {"baseline": baseline_main, "reference": reference_main, "exit": exit_main, "iterate": iterate_main, "checkpoint": checkpoint_main,
-            "pieces": pieces_main}[a.cmd](a) or 0
+            "pieces": pieces_main, "strength": strength_main}[a.cmd](a) or 0
 
 
 if __name__ == "__main__":
