@@ -372,6 +372,10 @@ with the network after iteration 2.
   games (79 % against 78 %): it brings the result sooner, not a different one. With the network
   after iteration 2 the other move does a little better. The two differences have opposite
   signs and are each about two standard errors from zero.
+- **One cell stands out:** with the network after iteration 2 and fewer than 30 pieces the
+  other move is better by 0.101 ± 0.028 (among the play-outs with a result by 0.27 ± 0.07).
+  It is one of eight cells of the table below, so I read it as a lead and not a finding: this
+  network's games on thin boards may have begun to agree with its value.
 
 By the board:
 
@@ -423,3 +427,212 @@ What happens in the play-outs, by whether the side with the choice takes a (furt
   on a thin board mostly does not win. That is where a royal is "underrated", and it is true
   of the play, not only of the value (section 5 has the value against real results by the
   number of pieces).
+
+## 5. Which value target teaches it (B)
+
+After section 4 the question is no longer which target teaches the value to prefer the capture:
+nothing measured says it should. What B can still show is whether any target moves the value at
+these positions at all, and what training on self-play does there.
+
+### 5.1 Four networks
+
+Each from the network of stage A, 4,000 steps of 256 rows, same seed (`compare.py --name targets`).
+Two things are mine and differ from section 7 of the report of day 1:
+
+- **Rows of self-play only**, of iterations 1 and 2 of the restart (481,040 rows; four record
+  files of each iteration held out, 67,989 rows). The planned window of iteration 1 is 92.5 %
+  rows of stage A, and the network it gave moves little at the fixed starts (first table
+  below), so the four targets could not have differed there.
+- **The play-outs are on a sample**: 40,000 rows, one play-out by the baseline from each to the
+  end by the rules (mean 1,423 plies; 47 % won by the side to move, 47 % lost, 6 % without a
+  winner). For this network these rows carry the value loss and the others none. A play-out for
+  every row would have taken ten hours of CPU.
+
+| Network | The royal taken at the fixed starts (3,680 searches of self-play) | In the open ones | Prior on the capture (full searches) | Open starts, 512 visits: other moves above the capture | The capture has the best value | Value after the capture less after the other move (section 4) | With fewer than 30 pieces |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Stage A | 76.3 % | 60.8 % | 93.9 % | 66 % | 23 % | −0.117 | −0.210 |
+| After iteration 1 (the planned window) | 71.3 % | | 91.1 % | 65 % | 24 % | −0.140 | −0.204 |
+| After iteration 2 | 70.2 % | | 89.5 % | 70 % | 20 % | −0.131 | −0.201 |
+| 1. As planned (λ-return, horizon 128) | 69.2 % | 53.0 % | 82.8 % | 70 % | 24 % | −0.097 | −0.197 |
+| 2. Horizon 512 | 69.8 % | 53.7 % | 83.2 % | 72 % | 22 % | −0.092 | −0.189 |
+| 3. Half the target is the real result, where the episode has one | 69.3 % | 52.6 % | 82.0 % | 70 % | 22 % | −0.090 | −0.195 |
+| 4. Half the target is a play-out by the baseline | 70.2 % | 53.9 % | 83.5 % | 73 % | 20 % | −0.119 | −0.215 |
+| The baseline's real results (section 4) | | | | | | −0.145 | −0.244 |
+
+Held out (episodes of the same iterations that no network trained on; 22,154 rows in episodes
+with a real result):
+
+| Network | AUC of the value against real results, all | More than 1,024 plies before the end | Calibration error | Policy loss | Royal captured within 16 plies, AUC |
+| --- | --- | --- | --- | --- | --- |
+| 1. As planned | 0.979 | 0.766 | 0.012 | 4.982 | 0.906 |
+| 2. Horizon 512 | 0.979 | 0.767 | 0.012 | 4.982 | 0.905 |
+| 3. Half the real result | 0.979 | 0.764 | 0.013 | 4.982 | 0.906 |
+| 4. Half a baseline play-out | 0.979 | 0.779 | 0.015 | 4.982 | 0.903 |
+| Material alone | 0.938 | 0.621 | | | |
+
+- **No target moves the value at these positions.** The three targets from self-play leave the
+  difference at −0.09, where stage A has −0.12; on thin boards all four networks stay at −0.19
+  to −0.22. Horizon 512 and half the real result are the same as the planned target on every
+  measure here.
+- The play-out target keeps the value where the baseline's results are (−0.119), as it must,
+  and is a little better far from the end of a game (0.779 against 0.766). It is not an anchor
+  towards the capture: section 4 says the baseline's games point the other way.
+- **What training on self-play does move is the policy.** With any target the prior on the
+  capture at the fixed starts falls from 94 % to 82–83 %, and the search then takes the royal
+  less often (open starts: 61 % to 53 %). This is the fall of 1.5 to 3 points an iteration that
+  you saw, at full dose. The cause is not that the target sits a point below the prior in
+  every search. The search plays another move at half of these positions, the policy target
+  follows the search, and the policy learns it. By section 4 that is the policy learning what
+  the results say, or at least nothing they contradict.
+
+### 5.2 The value against real results, from the records alone
+
+Rows searched in full of the endgame episodes of the restart that ended with a result of the
+game (`truth.py calibration`). For the side to move; 1 a win. The two last columns are the
+other rows of the class: those of episodes that were cut.
+
+| Royals: side to move, other side | Pieces on the board | Rows | The network's value | Real result | Value less result | Rows of the class in cut episodes | The value there |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Iteration 1 (network of stage A)** | | | | | | | |
+| 2, 1 | fewer than 60 | 1,052 | +0.548 | +0.757 | **−0.208** | 78 % | +0.472 |
+| | 60 to 149 | 8,309 | +0.699 | +0.726 | −0.028 | 52 % | +0.613 |
+| | 150 or more | 14,859 | +0.665 | +0.715 | −0.050 | 70 % | +0.431 |
+| 1, 2 | fewer than 60 | 1,057 | −0.553 | −0.733 | **+0.181** | 78 % | −0.421 |
+| | 60 to 149 | 8,298 | −0.682 | −0.706 | +0.024 | 53 % | −0.600 |
+| | 150 or more | 14,879 | −0.671 | −0.707 | +0.036 | 70 % | −0.491 |
+| 1, 1 | fewer than 60 | 2,126 | +0.042 | +0.019 | +0.023 | 81 % | +0.035 |
+| | 60 to 149 | 7,213 | −0.007 | −0.007 | +0.001 | 42 % | +0.024 |
+| | 150 or more | 8,616 | −0.022 | −0.006 | −0.016 | 67 % | −0.023 |
+| **Iteration 2 (network after iteration 1)** | | | | | | | |
+| 2, 1 | fewer than 60 | 682 | +0.502 | +0.729 | **−0.227** | 86 % | +0.345 |
+| | 60 to 149 | 6,274 | +0.582 | +0.586 | −0.004 | 50 % | +0.427 |
+| | 150 or more | 10,415 | +0.684 | +0.780 | −0.096 | 71 % | +0.367 |
+| 1, 2 | fewer than 60 | 714 | −0.618 | −0.734 | +0.116 | 85 % | −0.391 |
+| | 60 to 149 | 6,262 | −0.593 | −0.573 | −0.020 | 50 % | −0.455 |
+| | 150 or more | 10,491 | −0.734 | −0.784 | +0.050 | 71 % | −0.468 |
+| 1, 1 | fewer than 60 | 2,454 | −0.006 | +0.020 | −0.026 | 76 % | −0.032 |
+
+- Where the episode ended, the value underrates the side with two royals by 0.2 on a thin
+  board and by 0.00 to 0.10 elsewhere. So far this is what you expected.
+- **But on a thin board four episodes in five did not end.** The rows that ended are the ones
+  in which the royal lead was converted, and they are compared with a value that has to cover
+  the others too. In the cut episodes the value is +0.35 to +0.47 for the side with two royals,
+  and nothing here says that is too low: in the play-outs of section 4 from thin positions
+  (which are of the class 1, 2 or 2, 2 before the capture) two thirds to three quarters had no
+  result after 1,536 plies.
+- A target with more of the real result can only use the episodes that have one. On thin boards
+  that is one in five, and they are not a fair sample of the class.
+
+## 6. The reserve option, corrected (C)
+
+`--material-flat`: the material balance of the leaf-value aid with every royal at 367, an option
+off by default and never on in a match. With it, taking one of two royals lowers the material
+of the side that lost it, as it should. The search of self-play (noise 1/4) with the aid at 1/4
+and 1/8 of the leaf value, `probe.py settings` and `probe.py match`:
+
+| Network, aid | Free royal taken at the fixed starts: full, fast searches | Open starts | Policy target on the capture where the prior has 90–95 % (weight 1) | A royal left when all could be kept, per 100,000 plies | Winning capture taken | Mean regret, Pawns | Endgame episodes with a real result (261) | Free royals the search decided in the sample, taken | Against the baseline: won, no winner, lost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Stage A, none | 68.7 %, 78.9 % | 60.8 % | 44 % | 27.3 | 93.0 % | 0.48 | 60.5 % | 17 of 17 | 199, 1, 0 (day 1) |
+| Stage A, 1/4 | 97.0 %, 98.2 % | 97.9 % | 92 % | 16.7 | 94.8 % | 0.31 | 55.2 % | 18 of 19 | 197, 1, 2 |
+| Stage A, 1/8 | 91.1 %, 92.2 % | 89.7 % | 80 % | 18.7 | 93.6 % | 0.34 | 55.6 % | 13 of 13 | 200, 0, 0 |
+| After iteration 2, none | 65.9 %, 71.8 % | 49.2 % | 36 % | 15.7 | 94.1 % | 0.35 | 57.5 % | 20 of 20 | 200, 0, 0 |
+| After iteration 2, 1/4 | 95.9 %, 98.3 % | 97.1 % | 87 % | 6.9 | 94.9 % | 0.23 | 56.7 % | 22 of 22 | 199, 0, 1 |
+| After iteration 2, 1/8 | 86.4 %, 89.6 % | 85.0 % | 71 % | 15.4 | 93.4 % | 0.38 | 58.6 % | 23 of 24 | 200, 0, 0 |
+
+The fixed starts are 3,680 searches a row. The sample is 400 episodes of an iteration's plan
+without the full games, about 230,000 plies a row. The games against the baseline are 200 by the
+search of self-play with the aid, from the openings of the checkpoints. "Open starts" are those
+the network of the row holds open, so their number differs between rows (2,016 to 2,928).
+
+- **The aid does what it is for.** At 1/4 the search takes the free royal at 96 to 98 % of the
+  fixed starts with either network; at 1/8 at 85 to 92 %. The policy target keeps the capture
+  even at the full value weight.
+- **It costs no strength that 200 games against the baseline can show**: 197 to 200 wins. That
+  measure is nearly blind: every search wins there. A match of the search with the aid against
+  the search without it would see more, and was not played.
+- In self-play fewer royals are left en prise and the regret is lower at 1/4 with both networks.
+  At 1/8 that holds for the network of stage A; with the network after iteration 2 the audits
+  are those without the aid.
+- **It does not make more games end.** The share of endgame episodes with a real result is the
+  same or lower with the aid (55 % against 60 %, 57 to 59 % against 57 %; the standard error of
+  each is 3 points).
+- The sample is too small for T2a: 13 to 24 positions a row.
+
+By section 4 the aid pushes the search towards a move that results do not show to be better. It
+would make T2a pass. I do not see what else it would repair.
+
+## 7. Where this leaves the run
+
+### 7.1 What the night found
+
+1. **The value at the free royal was not wrong.** In the baseline's games the capture is worse
+   than the move the value prefers, by 0.145 of a game and by 0.244 on thin boards; the
+   network predicts this correctly. In the agent's own games the differences are small and of
+   opposite sign for the two networks (+0.05 and −0.07, each about two standard errors).
+2. **T2 and T2a stopped the run twice for a behaviour that no result shows to be a fault.** The
+   premise was that a royal that can be taken for nothing should be taken. It came from the
+   baseline's behaviour, not from its results.
+3. **No value target changes the value there**, and none has a reason to.
+4. **Training on self-play moves the policy away from the capture** at these positions, a few
+   points an iteration. That follows the search and agrees with the results.
+5. **The corrected leaf-value aid forces the capture at no cost that the baseline can show**, and
+   brings no more games to an end.
+6. **What is measurably weak is the end of thin games.** From the open fixed starts more than
+   half of the agent's play-outs have no result after 1,536 plies; in the endgame episodes of
+   the restart four in five thin-board rows are in cut episodes; a side that is a royal up on a
+   thin board mostly does not win, in the baseline's games (at the move limit) or the agent's.
+
+### 7.2 What I would do, for your decision
+
+Your three branches were: change the value target if the agent's own games show the difference
+and a target moves the value; anchor on the baseline's play-outs if only they show it; C as the
+fallback. None of the conditions is met. The baseline's play-outs show the opposite difference,
+the agent's games show none, and no target moves the value. So I recommend none of the three
+repairs, and this instead:
+
+1. **Take T2a and T2b out of the tripwires and keep them as reported numbers.** The by-rule part
+   stays as it is: a capture that is a win in 1 or in 3 is played without the network. If you
+   want a stop on royals, the audit "a royal left when all could be kept" is closer to a fault
+   that results would show, but it has not been played out either, so I would report it and not
+   arm it.
+2. **Keep the settings of the restart** (noise 1/4, the target at 1/4). They rest on the
+   measurements of day 1 about the noise of values, which stand.
+3. **Restart day 1 as it was**, and let the strength checkpoint say whether self-play helps:
+   the match against the network of stage A is the first measure of progress that does not go
+   through the baseline or through a premise. Two iterations in, nothing but T2a was near a
+   limit.
+4. **Add the measurement of section 4 to the strength checkpoint**, at three play-outs a
+   position (an hour of GPU), with the checkpoint's network. If later networks show the capture
+   to be better in their own games, the question comes back with evidence, and the value target
+   is then the thing to change.
+5. **Put the next measurement on thin endgames**, before any repair of them: how the share of
+   cut episodes and of games without a winner depends on the number of pieces, for the baseline
+   and the agent, at the horizons of the method and at longer ones; and what the endgame starts
+   of the archive look like against the positions self-play reaches from them (section 1.4: the
+   run's positions have 34 to 44 pieces for the side to move where the baseline's have 86 to
+   265). The horizon of the endgame episodes, the mix, and the bootstrap at a cut all hang on
+   that.
+
+What would change this recommendation: play-outs in which the capture is clearly better in the
+agent's own games (point 4 watches for it), or a loss of strength against the network of stage
+A at the checkpoint.
+
+What I have not measured and you may want before deciding:
+
+- The play-outs of section 4 at positions other than the open fixed starts. Those are the
+  positions with a free royal that the search of the first run decided and the network of
+  stage A held open, so they are the domain of T2a, but they are from one iteration of one run.
+- The "other move" is the best of 15 sampled moves by the value after 512 visits. A search
+  that passes over the capture plays such a move, but not always that one.
+- More than half of the agent's play-outs were cut. A longer cut would say whether the capture
+  only brings the result sooner (as with the network of stage A) or changes it.
+- Whether the aid of section 6 costs strength against the same search without it.
+
+### 7.3 State of the run
+
+Nothing was restarted. Series `iter2` has two iterations and stopped at T2a; its records, rows
+and networks are kept. The networks of section 5 are in `az/data/run1/compare/targets`, the
+play-outs of section 4 in `az/data/run1/probe/truth`. The code of the night: `az/python/truth.py`,
+`compare.py` (two more targets, `--prepare`, `--keep-nets`), `probe.py taken` and two settings,
+`--material-flat` in `tk-az play`. The engine is untouched. Tests pass (C++ 3 of 3; Python 583,
+725 and the encoder's).
