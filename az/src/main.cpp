@@ -559,6 +559,7 @@ int playMain(Args a) {
         else if (opt == "--prior-boost") sp.priorBoost = float(std::atof(a.value(opt)));
         else if (opt == "--material-blend") sp.materialBlend = float(std::atof(a.value(opt)));
         else if (opt == "--material-scale") sp.materialScale = float(std::atof(a.value(opt)));
+        else if (opt == "--material-flat") sp.materialFlat = std::atoi(a.value(opt)) != 0;
         else if (opt == "--root-temp") sp.rootPriorTemp = float(std::atof(a.value(opt)));
         else if (opt == "--sample-improved") sp.sampleFromImproved = std::atoi(a.value(opt)) != 0;
         else if (opt == "--match") {
@@ -710,7 +711,7 @@ int main(int argc, char** argv) {
                      "                  (--server HOST:PORT | --stand-in uniform|hash) [--out PREFIX] [--csv FILE] [--match]\n"
                      "                  [--m 16] [--n 64] [--fast-m 4] [--fast-n 8] [--full-prob 1] [--gumbel 1] [--c-visit 50]\n"
                      "                  [--c-scale 1] [--root-test 1] [--root-wins 1] [--prior-boost 0] [--material-blend 0]\n"
-                     "                  [--material-scale 0.1] [--root-temp 1] [--sample-improved 0] [--limit L]\n"
+                     "                  [--material-scale 0.1] [--material-flat 0] [--root-temp 1] [--sample-improved 0] [--limit L]\n"
                      "                  [--bare-royals-end [--bare-royals-table FILE]] [--no-final-search] [--fast-detail]\n"
                      "                  [--b-match] [--even-visits K --trace-q FILE] [--threads T] [--slots G] [--seed S]\n"
                      "players: random, avoid, nomate, baseline\n"

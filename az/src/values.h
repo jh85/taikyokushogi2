@@ -23,6 +23,9 @@ struct PieceValues {
     }
     // Sum over the pieces of a side.
     double material(const Position& pos, Side side) const;
+    // The same with every royal at the value it has next to another royal: a sum that falls when a side
+    // loses one of two royals.
+    double materialFlat(const Position& pos, Side side) const;
 };
 
 }  // namespace tkaz

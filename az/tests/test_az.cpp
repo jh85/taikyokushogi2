@@ -91,6 +91,7 @@ static void testValues(const PieceValues& v) {
     CHECK(v.of(two, king) == v.of(king));
     CHECK(v.of(two, pieceFromToken("ki")) == v.lastRoyal);
     CHECK(v.material(two, SENTE) == double(v.of(king)) * 2 && v.material(two, GOTE) == double(v.lastRoyal));
+    CHECK(v.materialFlat(two, SENTE) == v.material(two, SENTE) && v.materialFlat(two, GOTE) == double(v.of(king)));
 }
 
 static void testBaseline(const PieceValues& v) {

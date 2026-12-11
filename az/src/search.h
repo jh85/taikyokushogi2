@@ -51,6 +51,9 @@ struct SearchParams {
     // The value of a leaf is (1 - materialBlend) * network + materialBlend * material, where material
     // is tanh of the material balance as a share of all material, divided by materialScale.
     float materialBlend = 0, materialScale = 0.1f;
+    // The material of that aid with every royal at its ordinary value. Without it a side's last royal
+    // counts ten times as much, and taking one of two royals raises the material of the side that lost it.
+    bool materialFlat = false;
     // The root prior is softmax(logits / rootPriorTemp).
     float rootPriorTemp = 1;
     // The move played is drawn from the improved policy over all moves, not the survivor of the halving.

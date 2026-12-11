@@ -113,7 +113,7 @@ AgentRecord agentRecord(const AgentSpec& a) {
     r.gumbelScale = a.params.gumbelScale;
     r.priorBoost = a.params.priorBoost;
     r.materialBlend = a.params.materialBlend;
-    r.materialScale = a.params.materialScale;
+    r.materialScale = a.params.materialFlat ? -a.params.materialScale : a.params.materialScale;
     r.rootPriorTemp = a.params.rootPriorTemp;
     return r;
 }

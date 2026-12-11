@@ -239,7 +239,9 @@ Wdl Search::leafValue(const Node& nd, const float* valueLogits) const {
     const float inv = 1.0f / (e0 + e1 + e2);
     Wdl v{e0 * inv, e1 * inv, e2 * inv};
     if (params_.materialBlend > 0) {
-        const double mine = v_.material(nd.pos, nd.pos.stm), theirs = v_.material(nd.pos, other(nd.pos.stm));
+        const Side me = nd.pos.stm, them = other(nd.pos.stm);
+        const double mine = params_.materialFlat ? v_.materialFlat(nd.pos, me) : v_.material(nd.pos, me);
+        const double theirs = params_.materialFlat ? v_.materialFlat(nd.pos, them) : v_.material(nd.pos, them);
         const float t = std::tanh(float((mine - theirs) / std::max(1.0, mine + theirs)) / params_.materialScale);
         const Wdl mat = t >= 0 ? Wdl{t, 1 - t, 0} : Wdl{0, 1 + t, -t};
         const float b = params_.materialBlend;

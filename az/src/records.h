@@ -58,7 +58,9 @@ struct AgentRecord {
     uint32_t network;
     uint16_t m, n, fastM, fastN;
     float fullProb, cVisit, cScale, gumbelScale;
-    float priorBoost, materialBlend, materialScale, rootPriorTemp;     // the aids
+    // The aids. materialScale is written negative when the material of that aid counted every royal at
+    // its ordinary value (SearchParams::materialFlat).
+    float priorBoost, materialBlend, materialScale, rootPriorTemp;
 };
 
 struct GameHeader {

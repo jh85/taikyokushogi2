@@ -58,4 +58,17 @@ double PieceValues::material(const Position& pos, Side side) const {
     return sum;
 }
 
+double PieceValues::materialFlat(const Position& pos, Side side) const {
+    double sum = 0;
+    for (int y = 0; y < N; ++y) {
+        uint64_t bits = pos.occ[side][y];
+        while (bits) {
+            const Sq s = makeSq(std::countr_zero(bits), y);
+            bits &= bits - 1;
+            sum += base[pos.board[s]];
+        }
+    }
+    return sum;
+}
+
 }  // namespace tkaz

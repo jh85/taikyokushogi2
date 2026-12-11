@@ -521,6 +521,9 @@ static void testAids(const PieceValues& v) {
     Rng rng3(4);
     const SearchResult mb = run(s, game, Context(), p, rng3, uniformNet);
     CHECK(mb.raw.scalar() > 0);      // Sente has the rook and a pawn more
+    p.materialFlat = true;           // no side is down to one royal here: the same value
+    Rng rng3f(4);
+    CHECK(run(s, game, Context(), p, rng3f, uniformNet).raw.scalar() == mb.raw.scalar());
     // A temperature above 1 flattens the root prior: logits are divided by it.
     const Net peaked = [&](const Encoded& e, float value[3], std::vector<float>& logits) {
         uniformNet(e, value, logits);
