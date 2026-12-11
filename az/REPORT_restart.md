@@ -257,3 +257,169 @@ about T2a:
   cases or more, and the 80 % line stops some iteration of the twelve in four cases of ten.
 - I did not move the limit. You set it at 90 % knowing the search sits near it, and a stop
   there is the tripwire doing what it is for. Day 1 started with the tripwires as agreed.
+
+## 3. Day 1 of the restart: stopped at T2a in the second iteration
+
+2026-12-10, 17:32 to 20:34. Series `iter2`, armed, 1/4 noise, the target at 1/4.
+
+| | Iteration 1 | Iteration 2 |
+| --- | --- | --- |
+| Network that played | stage A | after iteration 1 |
+| Plies | 1,215,004 | 981,908 |
+| Free royals decided by rule, all taken | 839 | 641 |
+| **Free royals the search decided, taken** | 94 of 98 (95.9 %) | **106 of 134 (79.1 %): T2a, below 80 %** |
+| In full searches, in fast ones | 21 of 22, 73 of 76 | 27 of 31, 79 of 103 |
+| With the root's value above 0.9 or below −0.9 | 71 of 71 | 75 of 77 |
+| With the root's value between | 23 of 27 | 31 of 57 |
+| Episodes with such a position, with a miss; the misses | 98, 4; one each | 113, 17; eleven of 1, three of 2, one of 3, two of 4 |
+| After a miss, a free royal was taken later in the episode | 0 of 4 | 8 of 17 |
+| Full searches: prior on the capture, policy target (T2b) | 93.0 %, 93.3 % | 89.7 %, 88.8 % |
+| Prior on the capture at the fixed starts after training (open ones) | 90.8 % (92.6 %) | 89.3 % (91.1 %) |
+| Winning capture taken | 93.1 % | 94.1 % |
+| A royal left when all could be kept, per 100,000 plies | 25.8 | 32.7 |
+| Mean regret, Pawns | 0.41 | 0.50 |
+| Endgame episodes with a real result; T4 | 60.5 %; 62.2 % | 60.8 %; 64.5 % |
+| Value loss on unseen rows (the constant guess) | 0.348 (0.810) | 0.372 (0.834) |
+| AUC of the value up to 64 plies before the end (material) | 0.994 (0.992) | 0.995 (0.988) |
+| The policy alone against the baseline | 6.2 % | 8.8 % |
+
+No other tripwire was near its limit. The strength checkpoint and the comparison of value targets
+did not run: they need 12 and 4 iterations.
+
+- **The network of stage A under the new settings is above the limit**: 95.9 % in a whole
+  iteration. With the samples of section 2.3 that is 242 of 266 (91.0 %), and the throwaway's 6 of
+  16 was chance.
+- **One iteration of training brought the rate below 80 %.** The misses are in positions the
+  network holds undecided, and there are twice as many such positions as before (57 against 27,
+  in fewer plies). A miss leaves the royal free, so some of them are the same royal several times.
+- **The dose was small.** The window of iteration 1 is 92.5 % rows of stage A, by the method:
+  of the 1,024,000 rows of its 4,000 steps about 77,000 were rows of self-play, a quarter of them
+  with the value loss.
+- **The policy target is not what did it.** At 1/4 it is within a point of the prior in the
+  iterations' own searches. At the fixed starts it is 2 to 3 points below, and the prior there
+  falls by as much with every iteration, as you observed.
+
+The three networks at the 230 fixed starts, measured after the stop (`probe.py noise --free`,
+`probe.py weight`; the open positions are those the network of stage A holds open):
+
+| Network | The royal taken in 3,680 searches of self-play | Prior on the capture, target at 1/4 (full searches) | Open starts, after 512 visits: other moves valued above the capture | The capture has the best value | Weight of the target by the rule |
+| --- | --- | --- | --- | --- | --- |
+| Stage A | 76.3 % | 93.9 %, 91.7 % | 66 % | 23 % | 1/4 |
+| After iteration 1 | 71.3 % | 91.1 %, 88.4 % | 65 % | 24 % | 1/4 |
+| After iteration 2 | 70.2 % | 89.5 %, 86.3 % | 70 % | 20 % | 1/4 |
+
+At these positions the value says the same before and after the two iterations: two in three of
+the other sampled moves are worth more than the capture. Section 4 measures whether that is wrong.
+
+## 4. What the capture of a free royal is worth, by real results (A)
+
+Written in the night of 2026-12-10 after your answer to the stop. **This section changes the
+question.** We have said since day 1 that the value is wrong at the free royal. Measured by
+real results it is not: in the baseline's games the capture is the worse of the two moves, the
+network's values say so correctly, and in the agent's own games the two moves cannot be told
+apart.
+
+### 4.1 What was played
+
+The 138 open fixed starts. In each the side to move can take one of the other side's two
+royals for nothing; it has one royal itself in 103 of them and two in 35. Two positions follow:
+
+- after the capture;
+- after the other move: of the 15 other moves that the trace of the network of stage A sampled,
+  the one with the best value after 512 visits. It is the kind of move the search plays when it
+  passes over the capture.
+
+Each was played out (`az/python/truth.py`):
+
+1. by the baseline against itself, 200 times, to the end of the game by the rules. Nothing is
+   cut: a game without a winner ran to the move limit of 10,000 plies;
+2. by the search of self-play against itself, 8 times, under the settings of the restart and cut
+   after 1,536 plies: with the network of stage A and with the network after iteration 2. (Three
+   repetitions first; five more for each network when the first results pointed opposite ways.)
+
+Results are for the side that had the choice: 1 a win, −1 a loss, 0 no winner.
+
+### 4.2 The result
+
+| Played out by | After the capture: won, lost, no winner, cut | After the other move | Won less lost: capture less other move |
+| --- | --- | --- | --- |
+| The baseline against itself (200 a position) | 41.5 %, 16.6 %, 41.9 %, – | 54.1 %, 14.7 %, 31.1 %, – | **−0.145 ± 0.021** |
+| The search with the network of stage A (8) | 35.4 %, 9.5 %, 0.2 %, 54.9 % | 29.3 %, 8.2 %, 0 %, 62.6 % | +0.048 ± 0.022 |
+| The search with the network after iteration 2 (8) | 31.4 %, 8.8 %, 1.2 %, 58.6 % | 37.5 %, 8.2 %, 0.4 %, 53.9 % | −0.066 ± 0.028 |
+
+The error is the standard error over the 138 positions of the difference within a position; a
+cut play-out counts as no winner. Among the play-outs of the search that reached a result, the
+difference of the mean result is −0.014 ± 0.040 with the network of stage A and −0.122 ± 0.052
+with the network after iteration 2.
+
+| The network's value of the two positions | After the capture | After the other move | Difference | The capture is valued higher in |
+| --- | --- | --- | --- | --- |
+| Stage A, one evaluation | +0.226 | +0.343 | −0.117 ± 0.023 | 25 % of the positions |
+| Stage A, after 512 visits (the trace) | +0.252 | +0.440 | −0.188 ± 0.020 | 21 % |
+| After iteration 2, one evaluation | +0.264 | +0.395 | −0.131 ± 0.022 | 26 % |
+| **The baseline's real results** | **+0.249** | **+0.394** | **−0.145 ± 0.021** | 22 % (worse in 74 %) |
+
+- **In the baseline's games the capture is the worse move**, by 0.145 of a game. The side that
+  takes the royal wins 41.5 % of the games; the side that plays the other move wins 54.1 %.
+- **The network's values are right about this.** The network of stage A was trained on the
+  baseline's games, and its mean values of the two positions are within 0.05 of the baseline's
+  mean results, as is their difference. Position by position its value after 512 visits follows
+  the baseline's result with a correlation of 0.96 after the capture and 0.93 after the other
+  move, and it names the better of the two moves in 84 % of the positions. What we called a
+  wrong value is a correct prediction of how the baseline's games go.
+- **In the agent's own games neither move is better.** With the network of stage A the capture
+  brings more wins inside 1,536 plies (35 % against 29 %) and the same share of the decided
+  games (79 % against 78 %): it brings the result sooner, not a different one. With the network
+  after iteration 2 the other move does a little better. The two differences have opposite
+  signs and are each about two standard errors from zero.
+
+By the board:
+
+| | Baseline: capture less other | Stage A | After iteration 2 |
+| --- | --- | --- | --- |
+| The side with the choice has fewer than 30 pieces (73 positions) | −0.244 ± 0.024 | +0.051 ± 0.030 | −0.101 ± 0.028 |
+| 30 pieces or more (65) | −0.034 ± 0.030 | +0.044 ± 0.033 | −0.027 ± 0.050 |
+| It has one royal, the other side two (103) | −0.135 ± 0.021 | +0.039 ± 0.025 | −0.064 ± 0.031 |
+| Two royals each (35) | −0.172 ± 0.056 | +0.075 ± 0.051 | −0.071 ± 0.063 |
+
+### 4.3 Why the capture does worse in the baseline's games
+
+What happens in the play-outs, by whether the side with the choice takes a (further) royal:
+
+| | Baseline | Stage A (within 1,536 plies) | After iteration 2 |
+| --- | --- | --- | --- |
+| After the capture: the other side's last royal is never taken | 58.5 % | 64.6 % | 68.6 % |
+| ... and those games end: no winner or cut, lost | 72 %, 28 % | 85 %, 15 % | 87 %, 13 % |
+| After the other move: a royal is taken at the very next move | 8.7 % | 13.1 % | 7.7 % |
+| ... a royal is taken at some time | 89.2 % | 74.3 % | 85.2 % |
+| Mean plies of a play-out after the capture, after the other move | 3,564, 3,081 | | |
+
+- After the capture the other side is on its last royal. The baseline values a last royal at
+  ten ordinary ones and guards it, and on a thin board the attacker does not catch it: with
+  fewer than 30 pieces, 69 % of the baseline's games after the capture have no winner at the
+  move limit.
+- While the other side has two royals the baseline values each like an ordinary piece and
+  does not guard them. The royal that was free is saved at once in nine games of ten, but the
+  side that waited still takes a royal later in nine games of ten, and wins more often.
+- So "take the royal for nothing" is not a rule the baseline's games support, and the value
+  learned what they say: against a side with two royals it is worth more to play on than to
+  take one. This is knowledge about the baseline. Whether it holds between better players is
+  not measured by anything here.
+
+### 4.4 What this means for the stops
+
+- **T2a counts as a fault something that costs nothing we can measure.** At the open positions
+  the search passes over the capture because another move is worth as much or more, by its
+  value and by results. The same holds for the T2 of the first run. The stops were by the
+  method as agreed; what was wrong was the premise of the tripwire, mine as much as anyone's:
+  the baseline takes every free royal (138 of 138), so I took the capture to be the right
+  move without playing it out.
+- The noise of the search's values (the report of day 1) is real, and the lower noise at the
+  root and the target's own weight are still right for the reasons measured there. They were
+  not repairs of a wrong value.
+- **What the play-outs do show as a weakness is the end of thin games.** More than half of the
+  agent's play-outs from these positions have no result after 1,536 plies, and in the
+  baseline's games a third to two fifths have none at the move limit. A side that is a royal up
+  on a thin board mostly does not win. That is where a royal is "underrated", and it is true
+  of the play, not only of the value (section 5 has the value against real results by the
+  number of pieces).

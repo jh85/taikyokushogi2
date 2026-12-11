@@ -93,20 +93,22 @@ def write_jobs(run, path, repeat, cut):
 
 
 def results_of(run, name):
-    """The results of the play-outs of one player: by position and kind, the result of each play-out for the
-    side that had the choice (1 win, -1 loss, 0 no winner; None when the play-out was cut)."""
-    d = os.path.join(out_dir(run), name)
-    index = json.load(open(os.path.join(d, "index.json")))
+    """The results of the play-outs of one player (several folders joined by +): by position and kind, the
+    result of each play-out for the side that had the choice (1 win, -1 loss, 0 no winner; None when the
+    play-out was cut)."""
     positions = load_positions(run)
     res = collections.defaultdict(list)
     plies = collections.defaultdict(list)
-    for r in sp.read_csv(os.path.join(d, "games.csv")):
-        i, kind = index[int(r["job"])]
-        mover = positions[i]["mover"]
-        winner = int(r["winner"])
-        value = None if r["end"] == "truncated" else (0 if winner < 0 else (1 if winner == mover else -1))
-        res[(i, kind)].append(value)
-        plies[(i, kind)].append(int(r["plies"]))
+    for folder in name.split("+"):
+        d = os.path.join(out_dir(run), folder)
+        index = json.load(open(os.path.join(d, "index.json")))
+        for r in sp.read_csv(os.path.join(d, "games.csv")):
+            i, kind = index[int(r["job"])]
+            mover = positions[i]["mover"]
+            winner = int(r["winner"])
+            value = None if r["end"] == "truncated" else (0 if winner < 0 else (1 if winner == mover else -1))
+            res[(i, kind)].append(value)
+            plies[(i, kind)].append(int(r["plies"]))
     return res, plies
 
 
@@ -146,6 +148,8 @@ def summary(run, name, select=None):
     positions = load_positions(run)
     per = {k: [] for k in KINDS}
     diff, reached, length = [], {k: [] for k in KINDS}, {k: [] for k in KINDS}
+    every = {k: [] for k in KINDS}       # all play-outs
+    diff_all = []                        # by position, a cut play-out counted as no winner
     for i in range(len(positions)):
         if select is not None and not select(positions[i]):
             continue
@@ -162,9 +166,16 @@ def summary(run, name, select=None):
                 per[kind].append(m[kind])
         if len(m) == 2:
             diff.append(m["capture"] - m["other"])
+        if all(res.get((i, kind)) for kind in KINDS):
+            for kind in KINDS:
+                every[kind] += res[(i, kind)]
+            diff_all.append(float(np.mean([x or 0 for x in res[(i, "capture")]]) - np.mean([x or 0 for x in res[(i, "other")]])))
     se = lambda x: float(np.std(x, ddof=1) / np.sqrt(len(x))) if len(x) > 1 else float("nan")
     mean = lambda x: float(np.mean(x)) if len(x) else float("nan")
-    return {"positions": len(diff), "capture": mean(per["capture"]), "capture_se": se(per["capture"]), "other": mean(per["other"]),
+    shares = {k: {"play_outs": len(v), "win": mean([x == 1 for x in v]), "loss": mean([x == -1 for x in v]), "none": mean([x == 0 for x in v]),
+                  "cut": mean([x is None for x in v])} for k, v in every.items()}
+    return {"all_positions": len(diff_all), "shares": shares, "difference_cut_as_none": mean(diff_all), "difference_cut_as_none_se": se(diff_all),
+            "positions": len(diff), "capture": mean(per["capture"]), "capture_se": se(per["capture"]), "other": mean(per["other"]),
             "other_se": se(per["other"]), "difference": mean(diff), "difference_se": se(diff),
             "capture_better": mean([d > 0 for d in diff]), "other_better": mean([d < 0 for d in diff]),
             "reached": {k: mean(reached[k]) for k in KINDS}, "plies": {k: mean(length[k]) for k in KINDS}}
@@ -188,24 +199,37 @@ def table_main(a):
                                                         "difference": float((q["capture"] - q["other"]).mean()),
                                                         "difference_se": float((q["capture"] - q["other"]).std(ddof=1) / np.sqrt(len(positions))),
                                                         "capture_higher": float((q["capture"] > q["other"]).mean())}
-    players = [n for n in sorted(os.listdir(out_dir(a.run))) if os.path.exists(os.path.join(out_dir(a.run), n, "games.csv"))]
+    if a.players:
+        players, folders = zip(*(x.split("=", 1) for x in a.players.split(",")))
+    else:
+        players = folders = [n for n in sorted(os.listdir(out_dir(a.run))) if os.path.exists(os.path.join(out_dir(a.run), n, "games.csv"))]
+    folder_of = dict(zip(players, folders))
     classes = {"all": None, "two royals against one before the capture": lambda p: p["royals"] == [2, 1],
                "two against two": lambda p: p["royals"] == [2, 2], "one against one": lambda p: p["royals"] == [1, 1],
                "one against two": lambda p: p["royals"] == [1, 2],
                "the side with the choice has fewer than 30 pieces": lambda p: p["pieces"][0] < 30,
                "30 pieces or more": lambda p: p["pieces"][0] >= 30}
     for name in players:
-        result["play"][name] = {c: summary(a.run, name, sel) for c, sel in classes.items()}
+        result["play"][name] = {c: summary(a.run, folder_of[name], sel) for c, sel in classes.items()}
     print("%d open starts. Values and results are for the side that had the choice: 1 a win, -1 a loss.\n" % len(positions))
     print("| The network's value of the position | After the capture | After the other move | Difference | The capture is valued higher |")
     print("| --- | --- | --- | --- | --- |")
     for name, v in result["values"].items():
         print("| %s | %+.3f | %+.3f | %+.3f ± %.3f | %.0f %% |" % (name, v["capture"], v["other"], v["difference"], v["difference_se"], 100 * v["capture_higher"]))
     for c in classes:
-        rows = [(name, result["play"][name][c]) for name in players if result["play"][name][c]["positions"]]
+        rows = [(name, result["play"][name][c]) for name in players if result["play"][name][c]["all_positions"]]
         if not rows:
             continue
-        print("\n%s (%d positions)\n" % (c, rows[0][1]["positions"]))
+        print("\n%s (%d positions)\n" % (c, rows[0][1]["all_positions"]))
+        print("| Played out by | Play-outs of each position | After the capture: won, lost, no winner, cut | After the other move | "
+              "Won less lost, capture less other (a cut counts as no winner) |")
+        print("| --- | --- | --- | --- | --- |")
+        for name, s in rows:
+            sh = s["shares"]
+            cell = lambda k: "%.1f %%, %.1f %%, %.1f %%, %.1f %%" % (100 * sh[k]["win"], 100 * sh[k]["loss"], 100 * sh[k]["none"], 100 * sh[k]["cut"])
+            print("| %s | %d | %s | %s | %+.3f ± %.3f |" % (name, sh["capture"]["play_outs"] // max(1, s["all_positions"]), cell("capture"), cell("other"),
+                                                           s["difference_cut_as_none"], s["difference_cut_as_none_se"]))
+        print("\nOnly the play-outs that reached a result:\n")
         print("| Played out by | Mean result after the capture | After the other move | Difference | Positions where the capture does better, worse | "
               "Play-outs with a real result: capture, other | Mean plies: capture, other |")
         print("| --- | --- | --- | --- | --- | --- | --- |")
@@ -289,6 +313,7 @@ def main():
     t = sub.add_parser("table")
     t.add_argument("--run", required=True)
     t.add_argument("--nets", default=None, help="name=path of the networks whose values are shown, comma separated")
+    t.add_argument("--players", default=None, help="label=folder[+folder] of the play-outs to show, comma separated (default: every folder)")
     c = sub.add_parser("calibration")
     c.add_argument("--run", required=True)
     c.add_argument("--series", default="iter2")
