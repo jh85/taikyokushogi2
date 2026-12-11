@@ -195,13 +195,14 @@ def top_outside(logits, moves, pi, top=16):
 
 
 def selfplay_part(path, prefix, lam=1 - 1 / 128, lam_short=1 - 1 / 16, source="mix", cut_average=16, royal_horizons=(16, 64),
-                  fate_horizon=16, target_scale=None):
+                  fate_horizon=16, target_scale=None, result_share=0.0):
     """Rows from the self-play records of one file: every ply whose search was recorded in full. The value
     target is the lambda-return over the values of all plies of its episode (records.value_targets), the
     short-term target the same with lam_short; at a proven root both are the exact value. The policy
     target is the improved policy, or the winning move at a proven win. target_scale: the value weight
-    (c_scale) the policy target is built with; None: the one the search played with. Returns the meta of
-    the part."""
+    (c_scale) the policy target is built with; None: the one the search played with. result_share, an
+    experiment: in an episode that ended with a result of the game, this share of the value target is
+    that result and the rest the lambda-return. Returns the meta of the part."""
     enc = encoder()
     out, policy, at, games = [], [], 0, 0
     count = {"searched": 0, "proven": 0, "sampled": 0, "sampled_outside": 0, "mass_outside": 0.0, "root_tested": 0, "root_fired": 0,
@@ -219,6 +220,9 @@ def selfplay_part(path, prefix, lam=1 - 1 / 128, lam_short=1 - 1 / 16, source="m
             continue
         value, boot = records.value_targets(game, lam, source, cut_average)
         short, _ = records.value_targets(game, lam_short, source, cut_average)
+        if result_share > 0 and boot[moves - 1] == 0:
+            result, _ = records.value_targets(game, 1.0, source, cut_average)
+            value = ((1 - result_share) * value + result_share * result).astype(np.float32)
         samples, royal, fate = enc.replay(game.raw, sel.astype(np.uint32), royal_horizons, fate_horizon)
         sente_first = game.start_sfen.split()[1] == "b"
         r = np.zeros(len(sel), ROW)

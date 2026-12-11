@@ -146,6 +146,18 @@ def test_selfplay_rows(tmp, enc):
         check(np.abs(stored - pi).max() < 2e-3, "the improved policy of a row, built with a quarter of the value weight")
         differs += np.abs(stored - policy[i].view(np.float16).astype(np.float32)).max() > 0.01
     check(differs > 0 and np.array_equal(r4["value"], r["value"]), "only the policy target changes with its weight")
+    # an experiment: half the value target is the result of the game, in the episodes that have one
+    os.makedirs(os.path.join(tmp, "self_rows_result"), exist_ok=True)
+    rows.selfplay_part(path, os.path.join(tmp, "self_rows_result", "p0000"), lam=lam, lam_short=lam_short, cut_average=16, result_share=0.5)
+    rr, _ = rows.Block(os.path.join(tmp, "self_rows_result")).take(np.arange(len(block)))
+    for i in range(len(block)):
+        g = games[int(rr["game"][i])]
+        ply = int(rr["ply"][i])
+        value, boot = records.value_targets(g, lam, "mix", 16)
+        result, _ = records.value_targets(g, 1.0, "mix", 16)
+        expected = value[ply] if boot[g.moves - 1] > 0 else 0.5 * value[ply] + 0.5 * result[ply]
+        if g.plies["kind"][ply] == records.KIND_SEARCHED:
+            check(np.allclose(rr["value"][i], expected, atol=1e-6), "half the value target is the result where the episode has one")
     # a cut episode: e is the mean of the last 16 values and of the search of the last position
     g = games[0]
     check(g.header["end"] == records.END_TRUNCATED and len(g.plies) == g.moves + 1, "the episodes are cut, with a search of the last position")
