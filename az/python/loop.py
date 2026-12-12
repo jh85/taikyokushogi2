@@ -302,13 +302,15 @@ def exit_main(a):
 
 
 def strength_main(a):
-    """An early reading of strength (training v0.3, 6.2): the search with the network of an iteration against
-    the search with the network of stage A, `--games` games on the first openings, each with both colours.
-    Exit code 3 when the score is below `--stop-below`."""
+    """A reading of strength (training v0.3, 6.2): the search with the network of an iteration against the
+    search with the network of stage A, or of an earlier iteration (`--against`), `--games` games on the
+    first openings, each with both colours. Exit code 3 when the score is below `--stop-below`."""
     run, cfg = a.run, config(a.run)
     d_iter = iteration_dir(run, a.series, a.iteration)
     net = os.path.join(d_iter, "net.pt")
-    out = os.path.join(d_iter, "strength")
+    other = stage_a_net(run) if a.against is None else os.path.join(iteration_dir(run, a.series, a.against), "net.pt")
+    other_name = "the network of stage A" if a.against is None else "the network after iteration %d" % a.against
+    out = os.path.join(d_iter, "strength" if a.against is None else "strength_%04d" % a.against)
     os.makedirs(out, exist_ok=True)
     result_path = os.path.join(out, "result.json")
     if not os.path.exists(result_path):
@@ -316,16 +318,16 @@ def strength_main(a):
         part = os.path.join(out, "openings.txt")
         with open(part, "w") as f:
             f.write("".join([line for line in open(openings) if not line.startswith("#")][:a.games]))
-        with sp.Server({0: net, 1: stage_a_net(run)}, os.path.join(out, "server.log")) as server:
+        with sp.Server({0: net, 1: other}, os.path.join(out, "server.log")) as server:
             score = sp.match(server, "net:0", "net:1", part, out, "search_stage_a", threads=10, slots=20, seed=cfg["seed"])
         files = sorted(glob.glob(os.path.join(out, "search_stage_a-*.tkg")))
         d = E.digest(files, os.path.join(out, "digest"), every=0, capture_every=4, processes=cfg["processes"])
-        write_json(result_path, {"network": net, "stage_a": stage_a_net(run), "search_stage_a": score, "stop_below": a.stop_below,
+        write_json(result_path, {"network": net, "stage_a": other, "search_stage_a": score, "stop_below": a.stop_below,
                                  "audit": {"network": E.audit_summary(d["audit"], d["regret"], agent=0), "stage_a": E.audit_summary(d["audit"], d["regret"], agent=1)}})
     score = json.load(open(result_path))["search_stage_a"]
     stop = score["score"] < a.stop_below
-    say(run, "strength %s %d: against the network of stage A %d won, %d without a winner, %d lost of %d: %.1f %% ± %.1f; %s" % (
-        a.series, a.iteration, score["wins"], score["none"], score["losses"], score["games"], 100 * score["score"], 100 * score["standard_error"],
+    say(run, "strength %s %d: against %s %d won, %d without a winner, %d lost of %d: %.1f %% ± %.1f; %s" % (
+        a.series, a.iteration, other_name, score["wins"], score["none"], score["losses"], score["games"], 100 * score["score"], 100 * score["standard_error"],
         "STOP: below %.0f %%" % (100 * a.stop_below) if stop else "not below %.0f %%, the run goes on" % (100 * a.stop_below)))
     return 3 if stop else 0
 
@@ -381,15 +383,16 @@ def checkpoint_main(a):
         env = dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES="0")
         with open(os.path.join(out, "weight.log"), "w") as log:
             code = subprocess.call([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "probe.py"), "weight", "--run", run, "--net", net,
-                                    "--records", records_of, "--out", w_out], stdout=log, stderr=subprocess.STDOUT, env=env)
+                                    "--records", records_of, "--out", w_out, "--current", str(target_weight(run, a.series, cfg))],
+                                   stdout=log, stderr=subprocess.STDOUT, env=env)
         if code != 0:
             raise RuntimeError("the weight of the target could not be measured (see %s)" % os.path.join(out, "weight.log"))
         w = json.load(open(os.path.join(w_out, "weight.json")))
         result["target_weight"] = w
         write_json(result_path, result)
         write_json(os.path.join(series, "target_weight.json"), {"weight": w["weight"], "measured_at_iteration": a.iteration, "network": net})
-        say(run, "checkpoint %s %d: the weight of the policy target from here on: %s (cross-entropy lost %s; reported: the target below the prior at the starts by %s)" % (
-            a.series, a.iteration, w["weight"], json.dumps(w["cross_entropy_lost"]),
+        say(run, "checkpoint %s %d: the weight of the policy target from here on: %s (cross-entropy lost %s, the best %.4f ± %.4f below the weight in use; reported: the target below the prior at the starts by %s)" % (
+            a.series, a.iteration, w["weight"], json.dumps(w["cross_entropy_lost"]), w.get("best_less_in_use", 0.0), w.get("best_less_in_use_se", 0.0),
             json.dumps({k: round(v["prior_on_capture"] - v["target_on_capture"], 3) for k, v in w["starts"].items()})))
     name = "%s_%04d" % (a.series, a.iteration)
     # the capture of a free royal and the best other move, played out by the search of self-play with this
@@ -712,6 +715,7 @@ def main():
             p.add_argument("--iteration", type=int, required=True)
             p.add_argument("--games", type=int, default=100)
             p.add_argument("--stop-below", type=float, default=0.35)
+            p.add_argument("--against", type=int, default=None, help="the iteration whose network is the opponent (default: the network of stage A)")
     a = ap.parse_args()
     a.run = os.path.abspath(a.run)
     return {"baseline": baseline_main, "reference": reference_main, "exit": exit_main, "iterate": iterate_main, "checkpoint": checkpoint_main,

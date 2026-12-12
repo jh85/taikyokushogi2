@@ -30,7 +30,7 @@ they name; the series of the restart goes on under them from its third iteration
 | --- | --- | --- | --- |
 | 1 | T2a and T2b stop the run when the search passes over free royals, or the policy target leaves them | They are reported numbers and stop nothing. A royal left when all could be kept is reported next to them. The captures the root plays by rule stay | 6.1, 6.3 |
 | 2 | Exit test: free royals where the search decides are a stop condition | Reported | 2.1 |
-| 3 | The weight of the policy target: the least cross-entropy lost among the weights that keep the target within 10 points of the prior at the starts with a free royal | The least cross-entropy lost. The number at the starts is reported | 4.2 |
+| 3 | The weight of the policy target: the least cross-entropy lost among the weights that keep the target within 10 points of the prior at the starts with a free royal | The least cross-entropy lost, and a change only on a difference above two standard errors (2026-12-12). The number at the starts is reported | 4.2 |
 | 4 | | An early reading of strength after iteration 4: 100 games against the network of stage A; stop below 35 % | 6.2, 6.3 |
 | 5 | | At the strength checkpoint: the capture of a free royal and the best other move played out by the search of self-play, and positions of the baseline's games 8 to 256 plies before their end played out by it | 6.2 |
 | 6 | | Every iteration reports its rows, its endgame episodes and the archive's endgame starts by the number of pieces on the board | 6.1 |
@@ -321,8 +321,10 @@ want different sizes (`az/REPORT_day1.md`, section 8):
 3. The 230 fixed starts with a free royal (6.1) are searched 16 times each as self-play does it.
    For each weight: how far the target's share on the capture is below the prior's.
 
-The weight of the following iterations is the one that loses least in step 2; of equal ones the
-smallest. Step 3 is reported and decides nothing. (Until 2026-12-11 the weight also had to leave
+The weight changes to the one that loses least in step 2 only if that weight loses less than the
+weight in use by more than two standard errors of the difference, taken position by position
+(since 2026-12-12; at the first checkpoint 1/2 lost 0.0065 ± 0.0129 less than 1/4, and 1/4
+stayed). Step 3 is reported and decides nothing. (Until 2026-12-11 the weight also had to leave
 the target within 10 points of the prior in step 3.)
 (`probe.py weight`; the loop reads the result from `SERIES/target_weight.json`.)
 

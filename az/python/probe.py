@@ -1054,11 +1054,34 @@ def starts_main(a):
 WEIGHTS = [0.25, 0.5, 1.0]
 
 
-def choose_weight(lost):
-    """The rule of training v0.3, 4.2. lost: {weight: cross-entropy lost on the traces}. The weight that
-    loses least; of equal ones the smallest. (Until 2026-12-11 the target also had to stay within 10
-    points of the prior on the capture at the fixed starts; that number is still reported.)"""
-    return min(lost, key=lambda w: (lost[w], w))
+def choose_weight(lost, current):
+    """The rule of training v0.3, 4.2. lost: {weight: the cross-entropy lost on each traced position, an
+    array}; current: the weight in use. The weight changes to the one with the least mean loss only if
+    that is below the current weight's by more than two standard errors of the difference, taken
+    position by position. Returns (weight, the difference current less best, its standard error).
+    (Until 2026-12-11 the target also had to stay within 10 points of the prior on the capture at the
+    fixed starts; that number is still reported. The two standard errors are of 2026-12-12.)"""
+    best = min(lost, key=lambda w: (float(np.mean(lost[w])), w))
+    if best == current or current not in lost:
+        return best, 0.0, 0.0
+    d = np.asarray(lost[current], float) - np.asarray(lost[best], float)
+    se = float(d.std(ddof=1) / np.sqrt(len(d))) if len(d) > 1 else float("inf")
+    return (best if d.mean() > 2 * se else current), float(d.mean()), se
+
+
+def trace_losses(positions, table):
+    """The cross-entropy lost by the target under each weight, position by position (as trace_targets has
+    it in the mean): {weight: array}."""
+    rules = dict(RULES)
+    name = {0.25: "weight 1/4", 0.5: "weight 1/2", 1.0: "weight 1"}
+    out = {w: [] for w in WEIGHTS}
+    for pos in positions:
+        visits, q = halve(pos)
+        ref = binned_target(pos, pos["ref"], visits, 1.0, table)
+        for w in WEIGHTS:
+            t = binned_target(pos, q, visits, rules[name[w]], table)
+            out[w].append(float((ref * (np.log(np.maximum(ref, 1e-300)) - np.log(np.maximum(t, 1e-300)))).sum()))
+    return {w: np.array(v) for w, v in out.items()}
 
 
 def play_starts(run, net, d, repeat=16, extra=()):
@@ -1137,10 +1160,13 @@ def weight_main(a):
     print("| --- | --- | --- | --- |")
     for w in WEIGHTS:
         print("| %s | %.3f | %.1f %% | %.1f points |" % (w, lost[w], 100 * starts[w]["target_on_capture"], 100 * gap[w]))
-    chosen = choose_weight(lost)
-    print("\nthe weight by the rule (the least cross-entropy lost): %s" % chosen)
+    current = a.current if a.current is not None else float(cfg["target_scale"])
+    chosen, gain, gain_se = choose_weight(trace_losses(traced, table), current)
+    print("\nthe weight in use: %s; the weight by the rule (the least cross-entropy lost, if lower by more than two standard errors): %s "
+          "(the best weight loses %.4f less than the one in use, standard error %.4f)" % (current, chosen, gain, gain_se))
     with open(os.path.join(out, "weight.json"), "w") as f:
-        json.dump({"weight": chosen, "network": a.net, "gumbel": cfg["gumbel"], "cross_entropy_lost": {str(w): lost[w] for w in WEIGHTS},
+        json.dump({"weight": chosen, "weight_in_use": current, "best_less_in_use": gain, "best_less_in_use_se": gain_se,
+                   "network": a.net, "gumbel": cfg["gumbel"], "cross_entropy_lost": {str(w): lost[w] for w in WEIGHTS},
                    "prior_loses": targets["the prior"]["kl"], "starts": {str(w): starts[w] for w in WEIGHTS},
                    "noise": {str(k): float(table.noise(k)) for k in (1, 3, 7, 15)}, "signal": float(table.signal), "open_positions": len(traced)}, f, indent=1)
 
@@ -1266,6 +1292,7 @@ def main():
     w.add_argument("--positions", type=int, default=600)
     w.add_argument("--visits", type=int, default=512)
     w.add_argument("--repeat", type=int, default=16, help="searches from every fixed start")
+    w.add_argument("--current", type=float, default=None, help="the weight in use (default: target_scale of the configuration)")
     tk = sub.add_parser("taken")
     tk.add_argument("--run", required=True)
     tk.add_argument("--net", required=True)

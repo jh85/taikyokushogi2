@@ -578,9 +578,16 @@ def test_report():
     check(fired(low, [low] * 4) == ["T8"] and fired(low, [low] * 3) == [], "T8: five iterations in a row")
     high, drop = rep(policy=0.40), rep(policy=0.28)
     check(fired(drop, [high, high, drop]) == ["T6"] and fired(rep(policy=0.33), [high, high, rep(policy=0.33)]) == [] and fired(drop, [high, drop]) == [], "T6 on pooled scores")
-    # the rule for the weight of the target: the least cross-entropy lost; of equal ones the smallest
-    check(probe.choose_weight({0.25: 0.34, 0.5: 0.33, 1.0: 0.70}) == 0.5 and probe.choose_weight({0.25: 0.34, 0.5: 0.34, 1.0: 0.70}) == 0.25 and
-          probe.choose_weight({0.25: 0.34, 0.5: 0.33, 1.0: 0.30}) == 1.0, "the weight of the target by the rule")
+    # the rule for the weight of the target: the least cross-entropy lost, if lower than the weight in use by more than two standard errors
+    rng = np.random.default_rng(5)
+    base = rng.normal(0.3, 0.2, 400)
+    lost = {0.25: base, 0.5: base - 0.05 + rng.normal(0, 0.05, 400), 1.0: base + 0.3}
+    w, gain, se = probe.choose_weight(lost, 0.25)
+    check(w == 0.5 and abs(gain - 0.05) < 0.01 and se < 0.005, "the weight changes on a clear difference")
+    lost = {0.25: base, 0.5: base - 0.005 + rng.normal(0, 0.2, 400), 1.0: base + 0.3}
+    w, gain, se = probe.choose_weight(lost, 0.25)
+    check(w == 0.25 and gain <= 2 * se, "the weight stays when the difference is within two standard errors")
+    check(probe.choose_weight({0.25: base, 0.5: base + 0.1, 1.0: base + 0.3}, 0.25) == (0.25, 0.0, 0.0), "the weight in use is the best")
     # by the number of pieces on the board
     check(pieces.class_of(np.array([0, 29, 30, 59, 60, 149, 150, 399, 400, 804])).tolist() == [0, 0, 1, 1, 2, 3, 4, 5, 6, 6], "the classes of pieces")
     en = np.zeros(6, A.ENTRY)
