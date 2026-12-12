@@ -636,3 +636,342 @@ play-outs of section 4 in `az/data/run1/probe/truth`. The code of the night: `az
 `compare.py` (two more targets, `--prepare`, `--keep-nets`), `probe.py taken` and two settings,
 `--material-flat` in `tk-az play`. The engine is untouched. Tests pass (C++ 3 of 3; Python 583,
 725 and the encoder's).
+
+## 8. Day 1 continued: iterations 3 to 12 and the checkpoint
+
+Written on 2026-12-12 after your answer to sections 4 to 7. Series `iter2` went on from iteration
+3 under the changes you decided (`docs/az_training_v0.3.md`, "Changes of 2026-12-11"). No
+tripwire fired. It stopped as ordered after iteration 12 and the checkpoint; days 2 and 3 have not
+been started.
+
+**In short.** Self-play makes the agent stronger: 70 % against the network of stage A, already
+after four iterations and no more after twelve. The games that do not end are two different
+things: endgames on full boards that end later than the horizon, and boards with fewer than about
+20 pieces on which most games have no winner at the move limit under any player we have. The
+value knows the second: it gives the thin boards the baseline's share of games without a winner,
+and twelve iterations of self-play did not take that away.
+
+### 8.1 What ran
+
+| | When | Took |
+| --- | --- | --- |
+| Iterations 3 and 4 | 2026-12-11 09:50 to 12:40 | 85 minutes each |
+| The early reading: 100 games against the network of stage A | to 15:42 | 3 hours |
+| Iterations 5 to 12 | to 2026-12-12 03:08 | 86 minutes each |
+| The checkpoint: three matches of 200 games | to 07:47 | 4 hours 40 minutes |
+| ... the weight of the target | to 08:02 | 15 minutes |
+| ... the capture of a free royal, 3 play-outs a position | to 08:59 | 57 minutes |
+| ... positions near the end of the baseline's games, two networks | to 10:05 | 66 minutes |
+
+The matches between two searches are what is slow: their games are long (8.2).
+
+Three things in the changed method are my choice and yours to confirm or reverse:
+
+- The exit test's stop on free royals is reported only, like T2a.
+- The early stop is listed as "S" in the table of tripwires. T2 is not reused.
+- The play-outs near the end are also made once with the network of stage A, so that the
+  checkpoint's numbers have something to stand next to.
+
+I saw no reason against continuing `iter2`: its archive, rows and networks were intact, and
+iteration 2 had trained its network before the tripwire was read.
+
+### 8.2 Strength
+
+| Match, the search of a match on both sides | Won, no winner, lost | Score | Mean plies | Games at the move limit |
+| --- | --- | --- | --- | --- |
+| After iteration 4 against the network of stage A, 100 games | 66, 11, 23 | 71.5 % ± 4.2 | 3,734 | 10 |
+| After iteration 12 against the network of stage A, 200 games | 127, 25, 48 | 69.8 % ± 3.0 | 4,003 | 22 (and 3 by repetition) |
+| After iteration 12 against the baseline, 200 games | 200, 0, 0 | 100 % | 1,467 | 0 |
+| Stage A against the baseline, 200 games (exit test) | 198, 2, 0 | 99.5 % | 1,670 | |
+| The policy alone, after iteration 12, against the baseline | 14, 2, 184 | 7.5 % ± 1.8 | | |
+
+- **Self-play helps.** The network after four iterations of self-play beats the network it came
+  from by 71.5 to 28.5. This is the first measure of progress in the project that goes through
+  neither the baseline nor a premise.
+- **Iterations 5 to 12 added nothing that this match can see**: 69.8 % ± 3.0 against 71.5 % ±
+  4.2. The two matches do not share all openings (the first 50 of 100), and they measure against
+  stage A, not against each other. A match of the network after iteration 12 against the one
+  after iteration 4 would say directly whether the last eight iterations gained anything. It was
+  not ordered and not played; it costs three to four hours.
+- **The policy alone improves slowly.** Against the baseline, by the network: 6.2 % (stage A),
+  8.7, 4.8, 5.5, 4.3, 8.3, then 7.7, 10.7, 9.0, 12.0, 11.0, 8.3, and 7.5 % at the checkpoint.
+  The first six average 6.3 % and the last seven 9.5 %; one match has a standard error of 1.8
+  points.
+- **A game between two searches is long**: 4,000 plies on average, against 1,470 against the
+  baseline, and one in eight has no winner. That is the same fact as in section 9, in a match.
+
+### 8.3 The twelve iterations
+
+| Iteration | E episodes with a real result | T4: E from starts within 512 plies of the royal's fall | Value loss on unseen rows, the constant guess | AUC of the value up to 64 plies before the end, material | A royal left when all could be kept, in 100,000 plies | Winning capture taken | Mean regret, Pawns | Free royals the search decided, taken | Prior on the capture at the open fixed starts |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 60.5 % | 62.2 % | 0.348, 0.810 | 0.994, 0.992 | 25.8 | 93.1 % | 0.41 | 94 of 98 | 92.6 % |
+| 2 | 60.8 % | 64.5 % | 0.372, 0.834 | 0.995, 0.988 | 32.7 | 94.1 % | 0.50 | 106 of 134 | 91.1 % |
+| 3 | 59.0 % | 61.4 % | 0.375, 0.809 | 0.994, 0.985 | 21.0 | 93.4 % | 0.41 | 92 of 104 | 91.2 % |
+| 4 | 62.1 % | 64.6 % | 0.368, 0.810 | 0.995, 0.993 | 18.4 | 93.8 % | 0.43 | 106 of 131 | 87.2 % |
+| 5 | 66.2 % | 69.4 % | 0.380, 0.825 | 0.995, 0.991 | 29.8 | 93.3 % | 0.49 | 84 of 112 | 87.4 % |
+| 6 | 62.1 % | 65.5 % | 0.363, 0.815 | 0.998, 0.996 | 15.5 | 93.5 % | 0.37 | 85 of 104 | 84.7 % |
+| 7 | 61.8 % | 65.3 % | 0.376, 0.798 | 0.995, 0.992 | 12.1 | 93.4 % | 0.40 | 88 of 95 | 85.8 % |
+| 8 | 60.5 % | 65.9 % | 0.361, 0.796 | 0.997, 0.996 | 15.1 | 94.0 % | 0.39 | 94 of 104 | 86.3 % |
+| 9 | 61.5 % | 65.0 % | 0.375, 0.817 | 0.999, 0.996 | 8.5 | 94.1 % | 0.30 | 80 of 83 | 85.4 % |
+| 10 | 62.3 % | 66.4 % | 0.382, 0.812 | 0.996, 0.993 | 17.1 | 94.2 % | 0.47 | 74 of 122 | 86.5 % |
+| 11 | 62.8 % | 66.2 % | 0.357, 0.813 | 0.998, 0.995 | 12.8 | 94.5 % | 0.35 | 97 of 112 | 82.2 % |
+| 12 | 58.1 % | 63.1 % | 0.376, 0.826 | 0.993, 0.994 | 8.5 | 94.2 % | 0.33 | 82 of 86 | 84.4 % |
+| Baseline | 75.3 % | 78.7 % | | | 0.5 | 100 % | 0 | | |
+
+Each iteration is about a million plies. The prior is the network's after the iteration's
+training.
+
+- **Tripwires.** T4, the one to watch, is between 61 and 69 % in every iteration, against a limit
+  of 39 % (half the baseline's 78.7 %), and does not move. T3: the value loss is at 0.36 to 0.38
+  against 0.80 to 0.83, flat. T5: the median of the plies since the last capture or promotion is 5
+  or 6 (baseline 6). T6: the policy alone, pooled over two iterations, is at 9.6 % in iteration 12
+  against a best of 10.5 % before; it fires 10 points below. T7: 0.0 to 0.4 % of M episodes
+  without a capture. T8: in iteration 12 the value's AUC is below the material's for the first
+  time (0.993 against 0.994; it fires after five in a row).
+- **What improves in self-play:** royals left to be taken fall from 26 to 33 per 100,000 plies
+  to 9 to 17; the regret is 0.41 to 0.50 Pawns in iterations 1 to 5 and 0.30 to 0.47 after, 0.33 at
+  the end; winning captures rise by a point. The baseline's 0.5 royals left is far away.
+- **What does not move:** the share of episodes that end, in any class (section 9).
+- The window has all twelve iterations now, 3.05 million rows of self-play, and 25 % rows of
+  stage A.
+
+### 8.4 The free royals, reported
+
+Where the search decides it took 1,082 of 1,285 free royals in the twelve iterations, 84.2 %,
+between 61 % (iteration 10) and 96 % (iteration 9). In the searches made in full the target at
+weight 1/4 is within 0 to 4.5 points of the prior. The prior on the capture at the open fixed
+starts fell from 92.6 % to 84.4 %.
+
+The play-outs of section 4 with the network after iteration 12, three a position, cut after 1,536
+plies:
+
+| Played out by the search with | Play-outs a position | After the capture: won, lost, cut | After the other move | Won less lost, capture less other | With fewer than 30 pieces |
+| --- | --- | --- | --- | --- | --- |
+| The network of stage A | 8 | 35.4 %, 9.5 %, 54.9 % | 29.3 %, 8.2 %, 62.6 % | +0.048 ± 0.022 | +0.051 ± 0.030 |
+| After iteration 2 | 8 | 31.4 %, 8.8 %, 58.6 % | 37.5 %, 8.2 %, 53.9 % | −0.066 ± 0.028 | −0.101 ± 0.028 |
+| After iteration 12 | 3 | 32.6 %, 11.8 %, 55.1 % | 31.6 %, 8.9 %, 58.9 % | −0.019 ± 0.040 | −0.091 ± 0.044 |
+| The baseline | 200 | 41.5 %, 16.6 %, – | 54.1 %, 14.7 %, – | −0.145 ± 0.021 | −0.244 ± 0.024 |
+
+The picture of section 4 holds: in the agent's own games the capture is not shown to be better
+or worse. On thin boards the two later networks both lean towards the other move, which is the
+lead noted there; three play-outs a position do not settle it. The network after iteration 12
+values the capture 0.073 ± 0.020 below the other move (stage A: 0.117).
+
+In the matches of the checkpoint the search took every free royal it decided: 45 of 45 against
+the baseline and 26 of 26 against the network of stage A.
+
+### 8.5 The weight of the target: 1/2 by the rule, and I would not apply it
+
+| Network | Cross-entropy lost at weight 1/4 | 1/2 | 1 | The prior alone | Target below the prior at the fixed starts: 1/4, 1/2, 1 |
+| --- | --- | --- | --- | --- | --- |
+| Stage A | 0.319 | 0.326 | 0.644 | 0.378 | 2.2, 13.0, 31.8 points |
+| After iteration 2 | 0.350 | 0.382 | 0.761 | 0.394 | |
+| After iteration 12 | 0.179 | 0.173 | 0.303 | 0.217 | 4.0, 12.3, 28.0 points |
+
+By the rule as you set it, the least cross-entropy lost, the weight of the following iterations
+is 1/2, and the checkpoint wrote that to `iter2/target_weight.json`. The difference it rests on
+is 0.0065 ± 0.0129 over the 330 positions, and 1/2 is the better weight in 32 % of them. That is
+half a standard error. **I recommend keeping 1/4** and adding to the rule that the weight changes
+only when another loses less by more than two standard errors. Nothing has run under 1/2; to
+keep 1/4, the file is deleted.
+
+Worth noting in the same table: every loss is a little more than half of what it was at stage A. The noise of a value after
+one visit fell from 0.149 to 0.098 and after fifteen from 0.071 to 0.062, on positions of the
+network's own play.
+
+## 9. Games that do not end: three measurements
+
+No repair was made. The three measurements you ordered, and one I added (9.4) because it was
+cheap and answers the first question a repair would ask.
+
+### 9.1 From the records: rows, episodes and the archive by the number of pieces
+
+Pieces of both sides together. The baseline's column is its reference run: baseline episodes
+from the first archive with the mix and horizons of self-play. E episodes of iterations 1 to 12
+together, by the pieces at their start (horizon 1,024 plies):
+
+| Pieces on the board at the start | Share of the E episodes: baseline, self-play | Cut: baseline | Cut: self-play, and its range over the iterations | Iterations 1 to 4, 9 to 12 | Ended without a winner, self-play | Of all cut E episodes: baseline, self-play |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fewer than 30 | 4 %, 4 % | 71 % | 62 % (50 to 71) | 66 %, 59 % | 8.5 % | 12 %, 7 % |
+| 30 to 59 | 4 %, 4 % | 21 % | 35 % (16 to 53) | 41 %, 31 % | 0 % | 3 %, 3 % |
+| 60 to 99 | 8 %, 8 % | 13 % | 19 % (12 to 24) | 19 %, 19 % | 0 % | 4 %, 4 % |
+| 100 to 149 | 13 %, 14 % | 7 % | 15 % (10 to 18) | 14 %, 16 % | 0 % | 3 %, 5 % |
+| 150 to 249 | 24 %, 24 % | 11 % | 21 % (17 to 26) | 22 %, 21 % | 0 % | 11 %, 13 % |
+| 250 to 399 | 25 %, 25 % | 31 % | 47 % (39 to 53) | 46 %, 51 % | 0 % | 31 %, 30 % |
+| 400 or more | 22 %, 22 % | 39 % | 66 % (60 to 71) | 66 %, 67 % | 0 % | 35 %, 38 % |
+| All | | 24.7 % | 38.5 % | | | |
+
+The rows of the endgame, by the pieces on the board at the row:
+
+| Pieces on the board | Share of the rows: baseline, self-play | Of them in cut episodes: baseline, self-play |
+| --- | --- | --- |
+| Fewer than 30 | 10 %, 6 % | 82 %, 84 % |
+| 30 to 59 | 5 %, 5 % | 52 %, 66 % |
+| 60 to 99 | 7 %, 9 % | 36 %, 48 % |
+| 100 to 149 | 10 %, 14 % | 32 %, 46 % |
+| 150 to 249 | 21 %, 24 % | 41 %, 59 % |
+| 250 to 399 | 31 %, 27 % | 61 %, 76 % |
+| 400 or more | 15 %, 15 % | 62 %, 84 % |
+
+The archive's E starts, as offered to iteration 2 and to iteration 12:
+
+| Pieces on the board | Share of the draws: iteration 2, 12 | Mean depth of the chain: 2, 12 | From games of the baseline: 2, 12 | Median plies since the royal fell: 2, 12 |
+| --- | --- | --- | --- | --- |
+| Fewer than 30 | 4.2 %, 3.9 % | 0.44, 0.96 | 51 %, 10 % | 2,598, 2,468 |
+| 30 to 59 | 3.6 %, 3.8 % | 0.40, 0.91 | 48 %, 10 % | 959, 1,119 |
+| 60 to 99 | 7.5 %, 8.2 % | 0.42, 0.94 | 50 %, 11 % | 556, 985 |
+| 100 to 149 | 13.4 %, 14.5 % | 0.41, 0.94 | 55 %, 12 % | 475, 911 |
+| 150 to 249 | 24.1 %, 24.4 % | 0.39, 0.93 | 57 %, 13 % | 530, 847 |
+| 250 to 399 | 25.6 %, 23.7 % | 0.39, 0.85 | 56 %, 13 % | 543, 671 |
+| 400 or more | 21.6 %, 21.5 % | 0.21, 0.53 | 69 %, 19 % | 172, 249 |
+
+- **The archive does not drift towards thin boards.** The share of the draws by pieces is the
+  same at iteration 12 as at iteration 2, to a point or two. The classes by the plies since the
+  royal fell, with their fixed shares, hold it. What changes is where the entries come from (nine
+  in ten from self-play now) and that they sit later in their games. Almost no entry is at the depth limit of 4 (0.1 % in one class); the mean depth is below 1.
+- **Most cut episodes are not on thin boards.** Two thirds of the cut E episodes start with 250
+  pieces or more, soon after the first royal fell; 7 % start with fewer than 30. On rows it is
+  the same: the thin boards are 6 % of the rows of the endgame.
+- **Self-play is cut more often than the baseline from the same starts**: 38.5 % against 24.7 %,
+  and in every class but the thinnest. Its games are longer.
+- **Nothing moves over the twelve iterations**, in any class.
+- An end without a winner inside the horizon (the bare-royal table, a repetition) happens only
+  below 30 pieces.
+
+### 9.2 The baseline against itself from endgame starts, by pieces
+
+E entries of the archive, 200 of each class from games of the baseline and 200 from self-play
+(iterations 1 and 2), each played once to the end of the game by the rules: nothing is cut, the
+move limit of 10,000 plies ends a game without a winner. A second run splits the thin boards, 300
+starts a class and source (`endings.py starts`). On the CPU, three minutes.
+
+| Pieces on the board | No winner at the move limit: starts from baseline games, from self-play | Median plies | Ended within 1,024 plies |
+| --- | --- | --- | --- |
+| 3 to 7 | 78 %, 85 % | 2,886, 2,212 | 20 %, 20 % |
+| 8 to 11 | 43 %, 73 % | 1,681, 4,950 | 38 %, 13 % |
+| 12 to 15 | 31 %, 54 % | 1,587, 2,930 | 40 %, 28 % |
+| 16 to 19 | 27 %, 38 % | 1,236, 3,020 | 48 %, 22 % |
+| 20 to 24 | 19 %, 18 % | 1,003, 1,244 | 51 %, 46 % |
+| 25 to 29 | 19 %, 10 % | 757, 707 | 56 %, 59 % |
+| 30 to 39 | 14 %, 15 % | 516, 967 | 65 %, 52 % |
+| 40 to 59 | 6 %, 8 % | 302, 594 | 77 %, 61 % |
+| 60 to 99 | 4 %, 6 % | 240, 332 | 81 %, 78 % |
+| 100 to 149 | 2 %, 2 % | 202, 329 | 93 %, 84 % |
+| 150 to 249 | 2 %, 2 % | 222, 484 | 90 %, 77 % |
+| 250 to 399 | 1 %, 2 % | 706, 1,006 | 66 %, 51 % |
+| 400 or more | 2 %, 0 % | 666, 1,100 | 59 %, 48 % |
+
+No game ended without a winner in another way than the move limit. By the royals, on boards with
+fewer than 60 pieces: one royal each, 42 % without a winner; two against one, 26 to 27 %.
+
+- **Below about 20 pieces most games have no winner, and there is no edge**: the share rises
+  from 6 % at 40 to 59 pieces to 80 % at 3 to 7.
+- **These boards are lopsided.** With fewer than 30 pieces the smaller side has 1 to 5 of them
+  on average, its royal included. The game is one side failing to catch a nearly bare royal on
+  a board of 36 by 36.
+- **Self-play's thin positions are harder than the baseline's own** between 8 and 19 pieces (73
+  against 43 % without a winner at 8 to 11). They come later after the royal's fall (a median of
+  1,800 to 2,600 plies against 1,100 to 2,000).
+- **Above 250 pieces every game has a winner, but late**: a median of 700 to 1,100 plies, and
+  only half to two thirds inside the horizon of 1,024.
+
+### 9.3 Positions near the end of the baseline's games, played out by the search
+
+120 games of the baseline that a side won (chunk c00, which no network trained on); the positions
+8 to 256 plies before the end; each played out once by the search of self-play against itself,
+cut after 1,536 plies, and by the baseline. The positions have a median of 168 to 224 pieces, and
+in 93 to 72 % of them a royal has fallen.
+
+| Plies before the end of the game | Ended within 512 plies: baseline, search stage A, search after iteration 12 | Within 1,024 | Within 1,536 | The side that won the game wins | The other side wins |
+| --- | --- | --- | --- | --- | --- |
+| 8 | 84 %, 65 %, 66 % | 90 %, 76 %, 80 % | 94 %, 84 %, 87 % | 90 %, 82 %, 81 % | 4 %, 2 %, 5 % |
+| 16 | 78 %, 59 %, 68 % | 86 %, 72 %, 82 % | 92 %, 83 %, 88 % | 87 %, 77 %, 83 % | 5 %, 7 %, 4 % |
+| 32 | 72 %, 60 %, 48 % | 89 %, 75 %, 68 % | 92 %, 82 %, 78 % | 87 %, 77 %, 74 % | 5 %, 5 %, 3 % |
+| 64 | 64 %, 50 %, 48 % | 85 %, 70 %, 68 % | 94 %, 80 %, 75 % | 83 %, 77 %, 68 % | 10 %, 2 %, 6 % |
+| 128 | 63 %, 39 %, 47 % | 87 %, 64 %, 66 % | 88 %, 75 %, 77 % | 81 %, 64 %, 73 % | 7 %, 10 %, 3 % |
+| 256 | 52 %, 29 %, 42 % | 71 %, 53 %, 58 % | 82 %, 71 %, 69 % | 77 %, 63 %, 63 % | 5 %, 7 %, 5 % |
+
+120 positions a row, so a share has a standard error of about 4 points.
+
+- **Nearness to the baseline's end does not make a position that ends.** Eight plies before the
+  end of a won game, the baseline itself ends the play-out within 64 plies in 38 % of the cases
+  and the search in 22 to 27 %; 6 to 16 % are still open after 1,536 plies. The
+  baseline's games end by a slip, not by force, so the plies before their end are a weak handle.
+- **The side that won wins again in 63 to 83 %**, falling with the distance, and the other side
+  in 2 to 10 %. The rest is not decided in 1,536 plies.
+- **The search ends fewer games than the baseline from the same positions**, and later.
+- **The two networks do not differ** beyond the error. Twelve iterations have not changed how
+  the agent's games end.
+- For the mix: the number of pieces separates what ends inside a horizon far better than the
+  plies before the end or since the royal's fall. From E starts with 60 to 249 pieces four in five
+  episodes end inside 1,024 plies (9.1), as many as from positions eight plies before the end
+  of a baseline game.
+
+### 9.4 Does the value know where games have no winner? (added)
+
+The value head gives a win, no winner and a loss. At the starts of 9.2, the mean of the network's
+three probabilities next to the baseline's results from them, for the side to move:
+
+| Pieces on the board | Baseline: win, no winner, loss | The network of stage A | After iteration 12 |
+| --- | --- | --- | --- |
+| 3 to 7 | 10 %, 81 %, 9 % | 13 %, 78 %, 9 % | 9 %, 83 %, 8 % |
+| 8 to 11 | 16 %, 58 %, 26 % | 22 %, 46 %, 32 % | 17 %, 50 %, 33 % |
+| 12 to 15 | 33 %, 42 %, 24 % | 36 %, 32 %, 31 % | 32 %, 36 %, 32 % |
+| 16 to 19 | 33 %, 33 %, 34 % | 38 %, 20 %, 42 % | 34 %, 23 %, 42 % |
+| 20 to 24 | 46 %, 18 %, 36 % | 49 %, 12 %, 39 % | 46 %, 14 %, 40 % |
+| 25 to 29 | 41 %, 15 %, 44 % | 46 %, 9 %, 45 % | 44 %, 10 %, 46 % |
+| 30 to 59 | 50 %, 9 %, 41 % | 52 %, 4 %, 44 % | 51 %, 5 %, 44 % |
+| 60 to 249 | 48 %, 2 to 6 %, 49 % | 49 %, 1 to 2 %, 50 % | 49 %, 1 to 2 %, 50 % |
+| 250 or more | 49 %, 1 %, 50 % | 51 %, 0 %, 49 % | 51 %, 0 to 1 %, 49 % |
+
+- **The value knows the thin boards.** Both networks give them nearly the baseline's share of
+  games without a winner, a little less between 8 and 29 pieces.
+- **Self-play has not eroded it.** After twelve iterations in which six in ten thin episodes
+  were cut and their targets bootstrapped, the no-winner probability is where it was, or 1 to 5 points nearer the baseline's results.
+- This is knowledge of the baseline's play, as in section 4. Whether better players would win
+  these positions is not measured, and nothing here can measure it.
+
+## 10. What I read from this, for your decision
+
+1. **The loop works, as far as one day can show.** The agent gets stronger against its
+   predecessor, the audits improve, no tripwire is near, and the value stays calibrated on
+   real results. That was not known two days ago.
+2. **"Games that do not end" is two things.**
+   - On boards with 250 pieces or more the game has a winner, but after the horizon. That is a
+     question of the horizon and the mix, and two thirds of the cut episodes are there. A cut is
+     a truncation with a bootstrapped value, by design; it costs anchoring, not correctness.
+   - On boards with fewer than about 20 pieces the game mostly has no winner at all, by any
+     player we have, and the value says so. They are 4 % of the E episodes and 6 % of the rows
+     of the endgame. I do not see a fault of training there. It may be a fact about the game on
+     this board, or about players that cannot hunt a royal down; the bare-royal table covers
+     only the last step of it.
+3. **The agent's games are longer than the baseline's** from the same positions, and one game in
+   eight between two searches reaches the move limit. Whether that is two better defenders or a
+   failure to finish, the matches cannot say. It is the open question I would put next.
+
+What I would do, in the order of what it costs:
+
+1. **Keep the weight of the target at 1/4** (8.5), and amend the rule by two standard errors.
+2. **A match of the network after iteration 12 against the one after iteration 4**, 200 games
+   (about four hours), before days 2 and 3: it says whether iterations 5 to 12 gained anything.
+   If not, more days of the same are not the best use of the machine, and the mix or the dose
+   of an iteration is the thing to look at.
+3. **Classes of E starts by pieces as well as by plies** is the change that the measurements
+   point to for the mix: starts with 60 to 249 pieces end inside the horizon four times in five,
+   those with 250 or more half the time. I would not make it before point 2, and it is your
+   decision. A longer horizon for the full boards is the alternative; it costs plies.
+4. **Leave the thin boards as they are.** They are few, the value is right about them under
+   baseline play, and no measurement here shows a fault to repair.
+5. **To tell finishing from defending**: positions that the agent's value calls clearly won
+   (above 0.9, say), from its own games, played out by the search against the baseline and
+   against itself. If it wins them against the baseline quickly and against itself slowly, the
+   long games are defence. An hour or two at a checkpoint. Not run.
+
+Not measured, and you may want it: the match of point 2; the play-outs of 9.3 with more than one
+play-out a position; the baseline from thin starts with the search as the attacker, which would
+say whether a better player converts what the baseline cannot.
+
+State: series `iter2` has twelve iterations, its checkpoint is in `iter2/0012/checkpoint`, the
+early match in `iter2/0004/strength`, the measurements of section 9 in `probe/endings`, the tables
+by pieces in `iter2/pieces_1-12.out`. `iter2/target_weight.json` says 1/2 until you decide. The
+engine is untouched. Tests pass. Nothing is running.
