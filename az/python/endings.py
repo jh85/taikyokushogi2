@@ -2,12 +2,14 @@
 """Games that do not end: two measurements on thin endgames (docs/az_training_v0.3.md, 6.1 and 6.2).
 
     .venv/bin/python az/python/endings.py starts --run RUN --series iter2 [--per-class 200] [--threads 20]
+    .venv/bin/python az/python/endings.py value --run RUN --name starts --nets "label=NET,..."
     .venv/bin/python az/python/endings.py positions --run RUN [--games 120]
     .venv/bin/python az/python/endings.py near --run RUN --name NAME (--net NET | --baseline) [--cut 1536]
     .venv/bin/python az/python/endings.py table --run RUN [--players "label=name,..."]
 
 `starts`: the baseline against itself from endgame starts of the archive, by the number of pieces on the
-board: how many games have no winner at the move limit, and how long they are. CPU.
+board: how many games have no winner at the move limit, and how long they are. CPU. `value` sets the
+networks' win, no-winner and loss probabilities of the same starts next to those results (GPU 0).
 
 `positions`, `near`: positions of the baseline's games 8, 16, 32, 64, 128 and 256 plies before their end,
 played out by the search of self-play against itself (or by the baseline): the share that ends, within
@@ -113,7 +115,8 @@ def starts_main(a):
             f.write(enc.job_line(samples[job], job, 0, A.START_E, 0, a.limit).rstrip("\n") + "\n")
     json.dump({"edges": edges, "names": names}, open(os.path.join(d, "classes.json"), "w"))
     index = [{"class": int(cls[p]), "pieces": int(en["pieces"][p]), "pieces_by_side": [int(own_pieces[j]), int(other_pieces[j])], "since_royal": int(en["since_royal"][p]), "source": s, "mover": int(samples[j]["stm"]),
-              "royals": [int(own[j]), int(other[j])], "e_depth": int(en["e_depth"][p])} for j, (p, s) in enumerate(zip(picks, source))]
+              "royals": [int(own[j]), int(other[j])], "e_depth": int(en["e_depth"][p]), "sample": samples[j].tobytes().hex()}
+             for j, (p, s) in enumerate(zip(picks, source))]
     json.dump(index, open(os.path.join(d, "index.json"), "w"))
     for f in glob.glob(os.path.join(d, "*.tkg")):
         os.remove(f)
@@ -162,6 +165,58 @@ def starts_table(run, name="starts"):
             result["%s, royals %s" % (label, royals)] = line(label, "%d, %d" % tuple(royals),
                                                               [j for j, x in enumerate(index) if sel(x) and x["royals"] == royals])
     json.dump(result, open(os.path.join(d, "result.json"), "w"), indent=1)
+
+
+def outcome_of(net_path, samples, batch=256):
+    """A network's probabilities of a win, no winner and a loss for the side to move, for sample records."""
+    import torch
+    import loop
+    from tkaz import gpu, train
+    device = gpu.require_one_gpu()
+    net, _ck = loop.load_net(net_path, device)
+    net.eval()
+    enc = lib.Encoder(threads=8)
+    out = []
+    with torch.no_grad():
+        for a in range(0, len(samples), batch):
+            b, _ = train.to_torch(enc.encode(samples[a:a + batch]), None, device)
+            with torch.autocast(device.type, dtype=torch.float16, enabled=device.type == "cuda"):
+                out.append(torch.softmax(net(b)["value"].float(), 1).cpu().numpy())
+    return np.concatenate(out)
+
+
+def value_main(a):
+    """The networks' value at the starts of `starts` next to the baseline's results from them, by pieces:
+    whether a network knows where games have no winner. GPU 0."""
+    d = out_dir(a.run, a.name)
+    names = json.load(open(os.path.join(d, "classes.json")))["names"]
+    index = json.load(open(os.path.join(d, "index.json")))
+    games = {int(r["job"]): r for r in sp.read_csv(os.path.join(d, "games.csv"))}
+    samples = np.frombuffer(b"".join(bytes.fromhex(x["sample"]) for x in index), lib.SAMPLE)
+    res = np.array([result_for(games[j], x["mover"]) for j, x in enumerate(index)])
+    cls = np.array([x["class"] for x in index])
+    nets = [x.split("=", 1) for x in a.nets.split(",")]
+    probs = {label: outcome_of(path, samples) for label, path in nets}
+    result = {}
+    print("The baseline's results from endgame starts, for the side to move, and the networks' value of the start.\n")
+    print("| Pieces on the board | Starts | Baseline: the side to move wins, no winner, loses | %s |" % " | ".join(
+        "%s: win, no winner, loss | its W - L less the baseline's, mean absolute" % label for label, _ in nets))
+    print("| --- | --- | --- |%s" % (" --- | --- |" * len(nets)))
+    for c, name in enumerate(names):
+        m = cls == c
+        if not m.any():
+            continue
+        r = res[m]
+        row = {"starts": int(m.sum()), "baseline": [float((r == 1).mean()), float((r == 0).mean()), float((r == -1).mean())]}
+        cells = []
+        for label, _ in nets:
+            p = probs[label][m]
+            row[label] = {"mean": [float(x) for x in p.mean(0)], "abs_error": float(np.abs((p[:, 0] - p[:, 2]) - r).mean()),
+                          "correlation": float(np.corrcoef(p[:, 0] - p[:, 2], r)[0, 1])}
+            cells.append("%.0f %%, %.0f %%, %.0f %% | %.2f" % (100 * p[:, 0].mean(), 100 * p[:, 1].mean(), 100 * p[:, 2].mean(), row[label]["abs_error"]))
+        result[name] = row
+        print("| %s | %d | %.0f %%, %.0f %%, %.0f %% | %s |" % (name, m.sum(), 100 * row["baseline"][0], 100 * row["baseline"][1], 100 * row["baseline"][2], " | ".join(cells)))
+    json.dump(result, open(os.path.join(d, "value.json"), "w"), indent=1)
 
 
 # ---------------------------------------------------------------- positions near the end of the baseline's games
@@ -308,6 +363,10 @@ def main():
     n.add_argument("--cut", type=int, default=1536)
     n.add_argument("--threads", type=int, default=20)
     n.add_argument("--seed", type=int, default=20261211)
+    v = sub.add_parser("value")
+    v.add_argument("--run", required=True)
+    v.add_argument("--name", default="starts")
+    v.add_argument("--nets", required=True, help="label=path of the networks, comma separated")
     t = sub.add_parser("table")
     t.add_argument("--run", required=True)
     t.add_argument("--players", default=None, help="label=folder of the play-outs to show, comma separated (default: every folder)")
@@ -317,7 +376,7 @@ def main():
         return starts_table(a.run, a.name)
     if a.cmd == "near" and not a.baseline and not a.net:
         ap.error("near needs --net or --baseline")
-    return {"starts": starts_main, "positions": positions_main, "near": near_main, "table": table_main}[a.cmd](a)
+    return {"starts": starts_main, "positions": positions_main, "near": near_main, "table": table_main, "value": value_main}[a.cmd](a)
 
 
 if __name__ == "__main__":
