@@ -20,6 +20,8 @@ from tkaz import episodes as E  # noqa: E402
 from tkaz import lib, model, pieces, records, report, rows, royals, selfplay, server, train  # noqa: E402
 import loop  # noqa: E402
 import probe  # noqa: E402
+import size  # noqa: E402
+import where  # noqa: E402
 
 failures = checks = 0
 TK = os.path.join(lib.BUILD, "tk-az")
@@ -616,6 +618,28 @@ def test_report():
     check(t["plies"] == 12155 and t["evaluations"] == 283356 and t["root_fired"] == 163, "the totals of a run")
 
 
+def test_where_and_size(block):
+    # where the games of a match are won: the first royal's fall
+    game = lambda won_by, falls, plies=1000: {"plies": plies, "start_ply": 24, "end": "royals", "won_by": won_by, "falls": falls,
+                                              "lead_at": {k: 1.0 for k in where.AT}, "pieces_at_fall": 300 if falls else None,
+                                              "lead_at_fall": 2.0 if falls else None, "royals_at_end": [1, 0]}
+    games = [game(0, [(100, 0), (900, 0)])] * 6 + [game(1, [(200, 0), (300, 1)])] * 2 + [game(1, [(400, 1)])] * 3 + [game(0, [(500, 1)])] + [game(-1, [])] * 4
+    s = where.summary(games)
+    check(s["games"] == 16 and s["games_with_a_fall"] == 12 and abs(s["a_takes_first"] - 8 / 12) < 1e-9, "where: who takes the first royal")
+    ta, tb = s["after_a_takes_first"], s["after_b_takes_first"]
+    check(ta["games"] == 8 and abs(ta["taker_wins"] - 0.75) < 1e-9 and tb["games"] == 4 and abs(tb["taker_wins"] - 0.75) < 1e-9, "where: how often the taker wins")
+    check(abs(s["score_with_falls"] - (8 / 12 * 0.75 + 4 / 12 * 0.25)) < 1e-9 and abs(s["score_if_equal_first_royal"] - 0.5) < 1e-9, "where: the score from the two tables")
+    check(s["first_fall_ply"][1] == 174.0 and ta["plies_after"][1] == 900.0, "where: the ply of the fall counts from the start of the game, the plies after it to the end")
+    # the rows of several blocks as one
+    n = len(block)
+    j = size.Joined([(block, np.arange(0, n // 2)), (block, np.arange(n // 2, n))], 5, seed=1)
+    got, policy = j.take(np.arange(len(j))[::-1])
+    direct = np.concatenate([idx for _b, idx in j.parts])[::-1]
+    want, want_policy = block.take(direct)
+    check(len(j) == 10 and got.tobytes() == want.tobytes() and all(np.array_equal(x, y) for x, y in zip(policy, want_policy)), "size: rows of two blocks as one")
+    check(size.calibration_error([[10, 0.5, 0.25], [0, 0.0, 0.0], [30, -0.5, -0.5]]) == 2.5 / 40, "size: the calibration error")
+
+
 def main():
     enc = lib.Encoder()
     records.check_sizes(enc)
@@ -627,6 +651,7 @@ def main():
         test_losses(enc, base_block, self_block)
         test_digest_and_archive(tmp, enc, base_files)
         test_probe(tmp, enc)
+        test_where_and_size(self_block)
     print("%d checks, %d failures" % (checks, failures))
     return 1 if failures else 0
 
