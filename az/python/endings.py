@@ -6,6 +6,8 @@
     .venv/bin/python az/python/endings.py positions --run RUN [--games 120]
     .venv/bin/python az/python/endings.py near --run RUN --name NAME (--net NET | --baseline) [--cut 1536]
     .venv/bin/python az/python/endings.py table --run RUN [--players "label=name,..."]
+    .venv/bin/python az/python/endings.py leads --run RUN --series iter2 --iteration 12 [--positions 400] [--value 0.9]
+    .venv/bin/python az/python/endings.py finish --run RUN --net NET [--cut 2048]
 
 `starts`: the baseline against itself from endgame starts of the archive, by the number of pieces on the
 board: how many games have no winner at the move limit, and how long they are. CPU. `value` sets the
@@ -15,6 +17,13 @@ networks' win, no-winner and loss probabilities of the same starts next to those
 played out by the search of self-play against itself (or by the baseline): the share that ends, within
 which horizon, and whether the side wins that won the game. It says how near the end a start must be
 for the agent's own games to end. `near --net` uses GPU 0.
+
+`leads`, `finish`: finishing or defending. Positions of the agent's own episodes that its search calls
+clearly won for a side (the first one of an episode), played out four ways: the search for both sides,
+the search for the side ahead against the baseline, the baseline for the side ahead against the search,
+and the baseline for both. If the search wins them against the baseline as often and as fast as the
+baseline does, and the games are long where the search defends, the agent's games are long because it
+defends, not because it cannot finish. `finish` uses GPU 0.
 
 Changes nothing of a run; writes to RUN/probe/endings.
 """
@@ -335,6 +344,142 @@ def table_main(a):
     json.dump(result, open(os.path.join(base, "result.json"), "w"), indent=1)
 
 
+# ---------------------------------------------------------------- finishing or defending
+
+ARMS = [("search_search", "search", "search"), ("search_baseline", "search", "baseline"), ("baseline_search", "baseline", "search"),
+        ("baseline_baseline", "baseline", "baseline")]          # folder, who plays the side ahead, who defends
+LEAD_EDGES, LEAD_NAMES = [0, 60, 250, 1 << 30], ["fewer than 60", "60 to 249", "250 or more"]
+
+
+def leads_main(a):
+    """The first searched position of an episode whose search value is at least --value for a side, of
+    --positions episodes drawn at random among those that have one."""
+    from tkaz import rows
+    import loop
+    enc = lib.Encoder()
+    block = rows.Block(os.path.join(loop.iteration_dir(a.run, a.series, a.iteration), "rows"))
+    found = []
+    for p, part in enumerate(block.rows):
+        v = np.asarray(part["mix"][:, 0]) - np.asarray(part["mix"][:, 2])
+        ok = (np.asarray(part["kind"]) == records.KIND_SEARCHED) & (np.abs(v) >= a.value)
+        game, ply = np.asarray(part["game"]), np.asarray(part["ply"])
+        for g in np.unique(game[ok]):
+            sel = np.nonzero(ok & (game == g))[0]
+            found.append((p, int(sel[np.argmin(ply[sel])])))
+    rng = np.random.default_rng(a.seed)
+    episodes = len(set((p, int(g)) for p, part in enumerate(block.rows) for g in np.unique(np.asarray(part["game"]))))
+    picks = [found[k] for k in sorted(rng.choice(len(found), min(a.positions, len(found)), replace=False))]
+    out = []
+    for p, k in picks:
+        r = block.rows[p][k]
+        v = float(r["mix"][0] - r["mix"][2])
+        stm = int(r["sample"]["stm"])
+        leader = stm if v > 0 else 1 - stm
+        result = int(r["sample"]["result"]) * (1 if leader == stm else -1)          # of the episode, for the side ahead
+        _own, _other, n_own, n_other = royals_of(enc, np.array([r["sample"]]), with_pieces=True)
+        own, other = royals_of(enc, np.array([r["sample"]]))
+        out.append({"part": p, "game": int(r["game"]), "ply": int(r["ply"]), "start_kind": A.START_NAMES.get(int(r["start_kind"]), "?"),
+                    "value": abs(v), "leader": leader, "leader_moves": leader == stm, "pieces": int(n_own[0] + n_other[0]),
+                    "royals_leader": int(own[0] if leader == stm else other[0]), "royals_other": int(other[0] if leader == stm else own[0]),
+                    "episode_end": records.END_NAMES[int(r["end"])], "episode_result": result, "episode_plies_to_end": int(r["plies_to_end"]),
+                    "sample": r["sample"].tobytes().hex()})
+    d = out_dir(a.run, "finish")
+    json.dump({"series": a.series, "iteration": a.iteration, "value": a.value, "episodes": episodes, "episodes_with_a_lead": len(found), "positions": out},
+              open(os.path.join(d, "positions.json"), "w"))
+    print("%s: %d positions; %d of the %d episodes of iteration %d have a searched position with a value of %.2f or more for a side" % (
+        os.path.join(d, "positions.json"), len(out), len(found), episodes, a.iteration, a.value))
+
+
+def finish_main(a):
+    import loop
+    cfg = loop.config(a.run)
+    d = out_dir(a.run, "finish")
+    positions = json.load(open(os.path.join(d, "positions.json")))["positions"]
+    enc = lib.Encoder()
+    samples = [np.frombuffer(bytes.fromhex(p["sample"]), lib.SAMPLE) for p in positions]
+
+    def jobs_of(name, agent_of_leader):
+        """One job a position; agent_of_leader: the agent (0: a, 1: b) that plays the side ahead."""
+        path = os.path.join(d, name + ".jobs.txt")
+        with open(path, "w") as f:
+            for job, p in enumerate(positions):
+                sente_agent = agent_of_leader if p["leader"] == 0 else 1 - agent_of_leader
+                f.write(enc.job_line(samples[job], job, 0, A.START_E, sente_agent, a.cut).rstrip("\n") + "\n")
+        return path
+
+    extra = loop.selfplay_options(cfg)
+    done = lambda name: os.path.exists(os.path.join(d, name + ".csv"))
+    if not done("baseline_baseline"):
+        sp.play(os.path.join(d, "play.log"), jobs=jobs_of("baseline_baseline", 0), a="baseline", b="baseline", csv_path=os.path.join(d, "baseline_baseline.csv.tmp"),
+                threads=a.threads, slots=4, seed=a.seed, extra=["--bare-royals-end"])
+        os.replace(os.path.join(d, "baseline_baseline.csv.tmp"), os.path.join(d, "baseline_baseline.csv"))
+    if not all(done(n) for n, _l, _d in ARMS):
+        with sp.Server({0: a.net}, os.path.join(d, "server.log")) as server:
+            for name, kw in (("search_search", dict(a="net:0", b="net:0", jobs=jobs_of("search_search", 0))),
+                             ("search_baseline", dict(a="net:0", b="baseline", jobs=jobs_of("search_baseline", 0))),
+                             ("baseline_search", dict(a="net:0", b="baseline", jobs=jobs_of("baseline_search", 1)))):
+                if done(name):
+                    continue
+                out = sp.play(os.path.join(d, "play.log"), server=server.address, csv_path=os.path.join(d, name + ".csv.tmp"), threads=cfg["threads"],
+                              slots=cfg["slots"], seed=a.seed, extra=extra, **kw)
+                os.replace(os.path.join(d, name + ".csv.tmp"), os.path.join(d, name + ".csv"))
+                print(name + ": " + out.strip().splitlines()[0], flush=True)
+    json.dump({"net": a.net, "options": extra, "cut": a.cut}, open(os.path.join(d, "what.json"), "w"))
+    finish_table(a.run)
+
+
+def finish_summary(run):
+    d = out_dir(run, "finish")
+    head = json.load(open(os.path.join(d, "positions.json")))
+    positions = head["positions"]
+    cut = json.load(open(os.path.join(d, "what.json")))["cut"]
+    pieces_of = np.array([p["pieces"] for p in positions])
+    groups = [("all", np.ones(len(positions), bool))] + [(n, (pieces_of >= lo) & (pieces_of < hi)) for n, lo, hi in zip(LEAD_NAMES, LEAD_EDGES[:-1], LEAD_EDGES[1:])]
+    out = {"cut": cut, "positions": len(positions), "value": head["value"], "episodes": head["episodes"], "episodes_with_a_lead": head["episodes_with_a_lead"], "arms": {}}
+    for name, lead, defend in ARMS:
+        games = {int(r["job"]): r for r in sp.read_csv(os.path.join(d, name + ".csv"))}
+        res = np.array([{None: 2, 1: 1, 0: 0, -1: -1}[result_for(games[j], p["leader"])] for j, p in enumerate(positions)])
+        plies = np.array([int(games[j]["plies"]) for j in range(len(positions))])
+        arm = {}
+        for group, sel in groups:
+            n = int(sel.sum())
+            won = sel & (res == 1)
+            arm[group] = {"positions": n, "ahead_wins": float(won.sum() / n), "no_winner": float((sel & (res == 0)).sum() / n),
+                          "ahead_loses": float((sel & (res == -1)).sum() / n), "cut": float((sel & (res == 2)).sum() / n),
+                          "ahead_wins_within": {w: float((won & (plies <= w)).sum() / n) for w in (128, 512, 1024) if w <= cut},
+                          "plies_of_wins": [float(x) for x in np.percentile(plies[won], [25, 50, 75])] if won.any() else None,
+                          "mean_plies": float(plies[sel].mean())}
+        out["arms"][name] = dict(arm, ahead=lead, defends=defend)
+    # the episodes themselves, for the side ahead
+    res = np.array([2 if p["episode_end"] == "truncated" else p["episode_result"] for p in positions])
+    out["episodes_themselves"] = {group: {"positions": int(sel.sum()), "ahead_wins": float((sel & (res == 1)).mean() / sel.mean()), "no_winner": float((sel & (res == 0)).mean() / sel.mean()),
+                                          "ahead_loses": float((sel & (res == -1)).mean() / sel.mean()), "cut": float((sel & (res == 2)).mean() / sel.mean())} for group, sel in groups}
+    # position by position: the two players as the side ahead against the same defender, and as defender against the same side ahead
+    return out
+
+
+def finish_table(run):
+    s = finish_summary(run)
+    json.dump(s, open(os.path.join(out_dir(run, "finish"), "result.json"), "w"), indent=1)
+    f = lambda x: "%.0f %%" % (100 * x)
+    q = lambda x: "-" if x is None else "%.0f (%.0f to %.0f)" % (x[1], x[0], x[2])
+    print("%d positions with a search value of %.2f or more for a side (%d of %d episodes have one); play-outs cut after %d plies" % (
+        s["positions"], s["value"], s["episodes_with_a_lead"], s["episodes"], s["cut"]))
+    for group in ["all"] + LEAD_NAMES:
+        n = s["arms"]["search_search"][group]["positions"]
+        if not n:
+            continue
+        print("\npieces on the board: %s (%d positions)\n" % (group, n))
+        print("| The side ahead | The defender | The side ahead wins | within 128 plies | within 512 | within 1,024 | No winner | The defender wins | Cut | Plies of the wins, median (quartiles) |")
+        print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        for name, lead, defend in ARMS:
+            r = s["arms"][name][group]
+            print("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (lead, defend, f(r["ahead_wins"]), f(r["ahead_wins_within"][128]), f(r["ahead_wins_within"][512]),
+                                                                   f(r["ahead_wins_within"][1024]), f(r["no_winner"]), f(r["ahead_loses"]), f(r["cut"]), q(r["plies_of_wins"])))
+        e = s["episodes_themselves"][group]
+        print("| the episode itself | | %s | | | | %s | %s | %s | |" % (f(e["ahead_wins"]), f(e["no_winner"]), f(e["ahead_loses"]), f(e["cut"])))
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -367,6 +512,20 @@ def main():
     v.add_argument("--run", required=True)
     v.add_argument("--name", default="starts")
     v.add_argument("--nets", required=True, help="label=path of the networks, comma separated")
+    le = sub.add_parser("leads")
+    le.add_argument("--run", required=True)
+    le.add_argument("--series", default="iter2")
+    le.add_argument("--iteration", type=int, default=12)
+    le.add_argument("--positions", type=int, default=400)
+    le.add_argument("--value", type=float, default=0.9, help="the search value (win less loss) for a side, at least")
+    le.add_argument("--seed", type=int, default=20261212)
+    fi = sub.add_parser("finish")
+    fi.add_argument("--run", required=True)
+    fi.add_argument("--net", default=None)
+    fi.add_argument("--cut", type=int, default=2048)
+    fi.add_argument("--threads", type=int, default=20)
+    fi.add_argument("--seed", type=int, default=20261212)
+    fi.add_argument("--table", action="store_true", help="print the table of an earlier run only")
     t = sub.add_parser("table")
     t.add_argument("--run", required=True)
     t.add_argument("--players", default=None, help="label=folder of the play-outs to show, comma separated (default: every folder)")
@@ -376,7 +535,10 @@ def main():
         return starts_table(a.run, a.name)
     if a.cmd == "near" and not a.baseline and not a.net:
         ap.error("near needs --net or --baseline")
-    return {"starts": starts_main, "positions": positions_main, "near": near_main, "table": table_main, "value": value_main}[a.cmd](a)
+    if a.cmd == "finish" and a.table:
+        return finish_table(a.run)
+    return {"starts": starts_main, "positions": positions_main, "near": near_main, "table": table_main, "value": value_main,
+            "leads": leads_main, "finish": finish_main}[a.cmd](a)
 
 
 if __name__ == "__main__":
