@@ -775,9 +775,9 @@ half a standard error. **I recommend keeping 1/4** and adding to the rule that t
 only when another loses less by more than two standard errors. Nothing has run under 1/2; to
 keep 1/4, the file is deleted.
 
-Worth noting in the same table: every loss is a little more than half of what it was at stage A. The noise of a value after
-one visit fell from 0.149 to 0.098 and after fifteen from 0.071 to 0.062, on positions of the
-network's own play.
+Worth noting in the same table: every loss is a little more than half of what it was at stage A.
+The noise of a value after one visit fell from 0.149 to 0.098 and after fifteen from 0.071 to
+0.062, on positions of the network's own play.
 
 ## 9. Games that do not end: three measurements
 
@@ -825,10 +825,11 @@ The archive's E starts, as offered to iteration 2 and to iteration 12:
 | 250 to 399 | 25.6 %, 23.7 % | 0.39, 0.85 | 56 %, 13 % | 543, 671 |
 | 400 or more | 21.6 %, 21.5 % | 0.21, 0.53 | 69 %, 19 % | 172, 249 |
 
-- **The archive does not drift towards thin boards.** The share of the draws by pieces is the
-  same at iteration 12 as at iteration 2, to a point or two. The classes by the plies since the
-  royal fell, with their fixed shares, hold it. What changes is where the entries come from (nine
-  in ten from self-play now) and that they sit later in their games. Almost no entry is at the depth limit of 4 (0.1 % in one class); the mean depth is below 1.
+- **The archive does not drift towards thin boards.** The share of the draws by pieces is the same
+  at iteration 12 as at iteration 2, to a point or two. The classes by the plies since the royal
+  fell, with their fixed shares, hold it. What changes is where the entries come from (nine in ten
+  from self-play now) and that they sit later in their games. Almost no entry is at the depth
+  limit of 4 (0.1 % in one class); the mean depth is below 1.
 - **Most cut episodes are not on thin boards.** Two thirds of the cut E episodes start with 250
   pieces or more, soon after the first royal fell; 7 % start with fewer than 30. On rows it is
   the same: the thin boards are 6 % of the rows of the endgame.
@@ -926,8 +927,9 @@ three probabilities next to the baseline's results from them, for the side to mo
 
 - **The value knows the thin boards.** Both networks give them nearly the baseline's share of
   games without a winner, a little less between 8 and 29 pieces.
-- **Self-play has not eroded it.** After twelve iterations in which six in ten thin episodes
-  were cut and their targets bootstrapped, the no-winner probability is where it was, or 1 to 5 points nearer the baseline's results.
+- **Self-play has not eroded it.** After twelve iterations in which six in ten thin episodes were
+  cut and their targets bootstrapped, the no-winner probability is where it was, or 1 to 5 points
+  nearer the baseline's results.
 - This is knowledge of the baseline's play, as in section 4. Whether better players would win
   these positions is not measured, and nothing here can measure it.
 
