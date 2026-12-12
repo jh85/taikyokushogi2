@@ -29,9 +29,12 @@ its second iteration. `az/REPORT_restart.md` has the test of the network's mater
 (they stay as they are) and what the capture of such a royal is worth by real results: in the
 baseline's games it is the worse move, and in the agent's own games no better than the move the
 search prefers. On 2026-12-11 the tripwire on free royals was therefore withdrawn (the numbers are
-still reported) and the series goes on from its third iteration, with an early match against the
-network of stage A after the fourth. What real results do show as weak is the end of games on
-thin boards; that is being measured before anything is repaired.
+still reported) and the series went on to its twelfth iteration without a stop. The search with
+the network after iteration 12 scores 70 % against the search with the network of stage A (200
+games) and wins all 200 games against the baseline. Games that do not end were measured and
+nothing was repaired: endgames on full boards end after the horizon of an episode, and on boards
+with fewer than about 20 pieces most games have no winner under any player we have, which the
+value head knows (`az/REPORT_restart.md`, sections 8 to 10). Days 2 and 3 wait for a decision.
 
 [jh85/taikyokushogi](https://github.com/jh85/taikyokushogi) (also published as a Rust crate)
 is an earlier, unrelated implementation based on English Wikipedia. This repository follows a
