@@ -977,3 +977,434 @@ State: series `iter2` has twelve iterations, its checkpoint is in `iter2/0012/ch
 early match in `iter2/0004/strength`, the measurements of section 9 in `probe/endings`, the tables
 by pieces in `iter2/pieces_1-12.out`. `iter2/target_weight.json` says 1/2 until you decide. The
 engine is untouched. Tests pass. Nothing is running.
+
+## 11. Before days 2 and 3: the decisions of 2026-12-12 and the match of iteration 12 against iteration 4
+
+Your answer to sections 8 to 10 took five decisions and added two measurements. This section and
+the next four report them in your order: the weight (11.1), the match (11.2), where the games are
+won (12), the size of the network (13), finishing or defending (14), and then what I recommend
+for days 2 and 3 (15). Nothing of a run was changed but the weight file; days 2 and 3 have not
+been started.
+
+### 11.1 The weight of the target stays at 1/4
+
+- `iter2/target_weight.json` is deleted; the series reads 1/4 from its configuration again.
+  Nothing ever ran under 1/2.
+- The rule (`probe.choose_weight`, method document 4.2): the weight changes to the one that loses
+  the least cross-entropy only if that weight loses less than the weight in use by more than two
+  standard errors of the difference, taken position by position. On the traces of the checkpoint
+  the new rule gives 1/4: 1/2 loses 0.0065 ± 0.0129 less.
+- Your three confirmations need no change of code: the exit test's stop on free royals is
+  reported only, the early stop is "S", and the play-outs near the end keep the network of
+  stage A as a comparison.
+
+### 11.2 The network after iteration 12 against the network after iteration 4
+
+200 games, the search on both sides, the 100 openings with both colours, as the matches of the
+checkpoint (`loop.py strength --iteration 12 --against 4`; 4 hours 14 minutes).
+
+| | Won | No winner | Lost | Score |
+| --- | --- | --- | --- | --- |
+| After iteration 12 against after iteration 4 | 104 | 25 | 71 | 58.2 % ± 3.3 |
+
+- **Iterations 5 to 12 did gain.** 58.2 % is two and a half standard errors above an even score.
+  Section 8.2 said that the match against the network of stage A could not see a gain after
+  iteration 4 (71.5 % ± 4.2, then 69.8 % ± 3.0). That was a statement about that match, and this
+  one corrects the impression it left: a match against a fixed, weaker opponent stops telling
+  two stronger networks apart. It is an argument for your checkpoint against the network of the
+  previous checkpoint (15.3).
+- The gain of eight iterations is smaller than that of the first four: the network after
+  iteration 4 scored 71.5 % against the network it started from, the network after iteration 12
+  scores 58.2 % against the one of eight iterations before. Two readings fit, and this match
+  cannot tell them apart: the first iterations repair what the baseline's games could not
+  teach, which is the cheap part; or the dose of an iteration is too small for the later ones.
+- As Sente 56 won, 15 no winner, 29 lost; as Gote 48, 10, 42. The games have 3,908 plies on
+  average, and 25 of the 200 reach the move limit: one game in eight has no winner, as before.
+
+## 12. Where the games are won (A)
+
+From the records of the three matches between two searches (`where.py`, no GPU;
+`probe/where.json`). In the tables "a" is the newer network. A game here starts with two royals
+a side (king and prince), so the first royal's fall does not end it.
+
+| Match (a against b) | Games | A royal falls | The first royal falls at ply, median (quartiles) | Pieces on the board then, of 804 | a takes the first royal | a is ahead in material at ply 250, 500, 1,000 |
+| --- | --- | --- | --- | --- | --- | --- |
+| After 4 against stage A | 100 | 95 % | 646 (398 to 1,294) | 458 (254 to 566) | 71.6 % ± 4.6 | 66 %, 66 %, 68 % |
+| After 12 against stage A | 200 | 96 % | 666 (339 to 1,770) | 452 (238 to 570) | 75.5 % ± 3.1 | 64 %, 70 %, 73 % |
+| After 12 against after 4 | 200 | 94 % | 646 (372 to 1,334) | 466 (270 to 550) | 61.9 % ± 3.5 | 52 %, 55 %, 59 % |
+
+| Match | After a takes the first royal: a wins, no winner, b wins (games) | After b takes it: b wins, no winner, a wins (games) | Score of the taker: a | b | Difference | Plies from the fall to the end, median (quartiles): a took it | b took it |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| After 4 against stage A | 82 %, 6 %, 12 % (68) | 56 %, 7 %, 37 % (27) | 85.3 % ± 4.0 | 59.3 % ± 9.1 | 26.0 ± 9.9 | 935 (142 to 3,296) | 1,342 (268 to 3,356) |
+| After 12 against stage A | 78 %, 9 %, 13 % (145) | 62 %, 9 %, 30 % (47) | 82.4 % ± 2.9 | 66.0 % ± 6.6 | 16.5 ± 7.2 | 1,367 (363 to 4,421) | 704 (261 to 3,479) |
+| After 12 against after 4 | 68 %, 9 %, 23 % (117) | 61 %, 6 %, 33 % (72) | 72.6 % ± 3.9 | 63.9 % ± 5.5 | 8.8 ± 6.7 | 1,199 (449 to 2,716) | 1,871 (701 to 3,322) |
+
+The score of a match splits into the two parts. With the share of first royals that a takes and
+the two tables of what follows, a's score is rebuilt to within two points (73 %, 71 %, 59 %).
+Setting one part even shows what the other is worth:
+
+| Match | a's score | If both converted the first royal alike | If both took the first royal equally often |
+| --- | --- | --- | --- |
+| After 4 against stage A | 71.5 % | 60 % | 63 % |
+| After 12 against stage A | 69.8 % | 62 % | 58 % |
+| After 12 against after 4 | 58.2 % | 54 % | 54 % |
+
+- **The gain is in both parts, about half each.** Against the network of stage A the networks of
+  self-play take the first royal in three games of four, and they also make more of it: 82 to
+  85 % of the points after taking it, against 59 to 66 % for the network of stage A after it
+  takes it. Either part alone would give about 60 %.
+- **From iteration 4 to iteration 12 the part that is measured is the first royal.** The newer
+  network takes it in 61.9 % ± 3.5 of the games, which is beyond three standard errors; what it
+  makes of it is 8.8 points ± 6.7 more than the older one, which is not beyond two. Half the gain
+  of eight points comes from each part by the arithmetic, but only the first is shown.
+- **The lead comes early against stage A, and slowly between the two networks of self-play.**
+  Against the network of stage A the newer network is ahead in material at ply 250 in two games
+  of three (the openings end at ply 24). The network after 12 is ahead of the one after 4 in
+  52 % of the games at ply 250, 55 % at ply 500 and 59 % at ply 1,000.
+- **Most of a game is played after the first royal has fallen.** It falls at about ply 650, on a
+  board that still holds 450 to 470 of the 804 pieces, and the game then goes on for a median of
+  700 to 1,900 plies; a quarter of the games go on for more than 2,700 to 4,400 plies after it.
+  A game between two searches has a median of 2,500 to 3,000 plies and a mean near 4,000.
+
+What this says to the mix: the positions from which E episodes start (a royal has fallen) are
+the phase in which three quarters of the plies of real games are played, and where half the gain
+against stage A was made; the phase before it, which O and M episodes cover, decides who takes
+the first royal, and it is the part in which the later iterations are shown to gain. Neither
+part can be dropped. Section 15.2 comes back to it.
+
+## 13. The size of the network (B)
+
+### 13.1 What was trained
+
+The trunk R at size S (width 128, 8 blocks, 1.1 million parameters) and at size M (width 192,
+12 blocks, 3.0 million), each from fresh weights, on the same rows (`size.py`; `RUN/size`):
+
+- the rows of iterations 1 to 12 without the last 4 of the 32 record files of every iteration
+  (2.66 million rows), and rows of stage A at 27 % of the window, which is how the window of
+  iteration 13 would mix them;
+- held out: 60,000 rows of those last record files, 5,000 an iteration (19,746 of them in
+  episodes with a real result), and 60,000 rows of chunk c00 of the baseline's games, which no
+  network trained on;
+- everything else as the network of stage A and the loop: the same inputs and heads, the losses
+  of the loop, batches of 256, 300 steps of warm-up and a cosine from 1e-3 to a twentieth of it.
+
+Four runs: S and M with 24,000 steps, S again with another seed, and M with 11,500 steps, which
+is the number it makes in the 57 minutes that S needs for 24,000.
+
+### 13.2 Held-out rows
+
+| Network | Steps | Minutes | Self-play, held out: value loss | policy loss | first move | AUC of the value against real results | Baseline, held out: value loss | policy loss | first move | AUC of the value against real results |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S | 24,000 | 57 | 0.3868 | 5.0710 | 28.4 % | 0.976 | 0.4705 | 5.0191 | 75.4 % | 0.877 |
+| S, second seed | 24,000 | 57 | 0.3873 | 5.0715 | 28.2 % | 0.975 | 0.4705 | 5.0188 | 76.2 % | 0.877 |
+| M | 24,000 | 119 | 0.3858 | 5.0651 | 28.3 % | 0.976 | 0.4679 | 5.0071 | 77.5 % | 0.879 |
+| M, the time of S | 11,500 | 57 | 0.3871 | 5.0791 | 26.3 % | 0.975 | 0.4698 | 5.0322 | 73.3 % | 0.878 |
+
+A constant guess has a value loss of 0.795 and 0.790; material has an AUC of 0.910 and 0.812.
+By the distance to the end the four networks do not differ in the third decimal (0.997, 0.996,
+0.993 and 0.875 to 0.878 more than 1,024 plies before the end, on the rows of self-play); the
+calibration error is 0.023 to 0.025 for all four.
+
+- **At equal steps M is ahead by very little.** 0.001 to 0.003 in the value loss and 0.006 to
+  0.012 in the policy loss. The two seeds of S differ by 0.0005, so the difference is real, and
+  it is about what S gains from its last 4,000 to 8,000 steps.
+- **At equal time M is behind**: its policy loss is 0.008 to 0.013 above that of S, and its
+  first choice is a target move 2 points less often.
+- On these numbers alone I would have said that M is not worth its cost. The matches say
+  otherwise.
+
+### 13.3 The matches
+
+The search on both sides, 64 simulations a move, the openings with both colours, the rules alone
+(`size.py match`).
+
+| Match | Won | No winner | Lost | Score | Mean plies |
+| --- | --- | --- | --- | --- | --- |
+| M against S, both 24,000 steps | 39 | 41 | 19 | 60.1 % ± 3.7 | 6,213 |
+| M against the second seed of S, both 24,000 steps | 51 | 28 | 21 | 65.0 % ± 4.0 | 5,659 |
+| The two together | 90 | 69 | 40 | 62.6 % ± 2.7 | 5,934 |
+| M with 11,500 steps against S with 24,000 (equal time) | | | | running | |
+| M with 24,000 steps against the network of the series after iteration 12 | | | | running | |
+
+- The first match has 99 games: my script took the comment line of the openings file for an
+  opening, so the last opening was played with one colour only. Corrected before the others.
+- **M is clearly ahead of S at equal steps and equal rows**: 62.6 % ± 2.7 over 199 games,
+  against two networks of size S that differ only in their seed. I played the second match
+  because the first could have been the luck of one seed; it is not.
+- Where M wins (`where.py`): it takes the first royal in 57 % of 81 games and 56 % of 87, which
+  is within the error of an even share, and after taking it M wins 57 % and 71 % of the games,
+  where S after taking it wins 37 % and 42 %. The audits of the records show no single cause:
+  royals left to be taken do not separate the two (6.5 against 12.7 per 100,000 plies in the
+  first match, 19.4 against 11.3 in the second); the mean loss of a capture is a little lower
+  for M in both (0.22 against 0.25 pawns, 0.26 against 0.32).
+- Networks trained for an hour or two from scratch play less decisive games than those of the
+  loop: 35 % of these games have no winner, against 12 % between the networks of the series.
+- **The held-out losses did not predict this.** Two networks whose losses differ in the third
+  decimal are 60 to 65 % apart in play. I take from it that for a question of size or of the
+  trunk the losses are not enough and a match is needed, and that the statement "behind at equal
+  time" above is weaker than it looks.
+
+### 13.4 What M costs
+
+| | S | M | M to S | L, fresh weights | Attention (trunk H) at size M, fresh weights |
+| --- | --- | --- | --- | --- | --- |
+| Parameters | 1.1 M | 3.0 M | | 6.7 M | 3.3 M |
+| Training, rows a second | 1,787 | 857 | 2.08 times the time | not trained | not trained |
+| Training, peak memory | 6.2 GiB | 12.5 GiB | | | |
+| The server under the load of an iteration, evaluations a second | 5,882 | 2,791 | 2.11 times the time | 1,695 | 1,851 |
+| Plies a second at the 23.0 evaluations a ply of iteration 12 | 256 | 121 | | 74 | 80 |
+| Plies a day, self-play alone | 22.1 million | 10.5 million | | 6.4 million | 6.9 million |
+
+- The speed through the server is measured under the load of a whole iteration (`size.py
+  loaded`): the plan of iteration 12 with the threads and options of the loop, the server's
+  count over 5 minutes. The server is then busy all the time with 500 positions a batch. The
+  network after iteration 12 gives 5,875, the same as the fresh S, as it should. (A first
+  measurement played 160 episodes to their end and showed 88 and 67 plies a second: its last
+  games ran alone and the server waited. It is not used.)
+- An iteration of the series took 86 minutes: 77 of self-play at 222 plies a second over the
+  whole of it, and 10 for the network. At size M that is about 162 and 20 minutes: **16.7
+  iterations a day at S, about 7.9 at M.**
+- L and the attention trunk were not trained. Their cost is in the table, from networks with
+  fresh weights.
+
+## 14. Finishing or defending
+
+The question of section 10: the agent's games are longer than the baseline's from the same
+positions, and one game in eight between two searches has no winner. Is that because the search
+cannot finish a won game, or because it defends a lost one for longer?
+
+**The test** (`endings.py leads`, `finish`; `probe/endings/finish`). Of the 1,562 episodes of
+iteration 12, 969 have a searched position that the search values at 0.90 or more for one side
+(win less loss). From 400 of these episodes, drawn at random, the first such position is taken:
+305 from E episodes, 78 from M, 17 from the others; a median of 230 pieces on the board. Each
+position is played out four ways, cut after 2,048 plies: the side ahead and the defender are each
+played by the search of self-play with the network after iteration 12, or by the baseline. One
+play-out a position and pairing.
+
+| The side ahead | The defender | The side ahead wins | within 256 plies | within 512 | within 1,024 | The defender wins | Cut at 2,048 | Plies of the wins, median (quartiles) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| search | search | 82 % | 23 % | 34 % | 57 % | 2 % | 16 % | 620 (231 to 1,178) |
+| search | baseline | 94 % | 43 % | 59 % | 78 % | 0 % | 6 % | 317 (107 to 828) |
+| baseline | search | 66 % | 20 % | 31 % | 46 % | 15 % | 19 % | 537 (207 to 1,109) |
+| baseline | baseline | 93 % | 37 % | 52 % | 78 % | 2 % | 5 % | 420 (126 to 860) |
+
+No play-out ended without a winner. Position by position, on the share that the side ahead wins:
+
+| Changed | The other side | Difference |
+| --- | --- | --- |
+| The side ahead: the search in place of the baseline | the baseline defends | +1.0 ± 1.7 points |
+| | the search defends | +16.8 ± 2.7 points |
+| The defender: the search in place of the baseline | the search is ahead | −12.0 ± 2.0 points |
+| | the baseline is ahead | −27.8 ± 2.6 points |
+
+- **It is defending.** Against the same defender the search finishes at least as well as the
+  baseline: as often against the baseline (94 % and 93 %) and sooner (a median of 317 plies
+  against 420), and far more often against the search (82 % against 66 %, and it loses 2 % of
+  these positions where the baseline loses 15 %). Against the same side ahead, the search as
+  defender takes 12 to 28 points off the wins within 2,048 plies and doubles the length of the
+  games that are still won (620 plies against 317).
+- **So the long games are no failure to finish.** The 16 % of the search's own games that are
+  cut here are games in which a better defender has not yet lost; whether they are lost later
+  this test does not say. Of the positions valued at 0.99 or more (136), the search wins 96 %
+  against itself; of those between 0.90 and 0.95 (192), 69 % with 4 % lost and 27 % cut.
+- **The horizon, not the play, is what cuts the episodes.** The episodes these positions come
+  from ended with a win of the side ahead in 48 % and were cut in 52 %; the same search, given
+  2,048 plies from the same positions, wins 82 %.
+
+By the number of pieces on the board (the side ahead wins, within 1,024 plies and within 2,048):
+
+| Pieces | Positions | search against search | search against baseline | baseline against search | baseline against baseline | Plies of the wins of search against search, median (quartiles) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fewer than 60 | 30 | 60 %, 80 % | 80 %, 90 % | 27 %, 40 % | 73 %, 93 % | 339 (191 to 950) |
+| 60 to 249 | 187 | 68 %, 90 % | 93 %, 99 % | 62 %, 79 % | 89 %, 96 % | 438 (146 to 1,010) |
+| 250 or more | 183 | 45 %, 75 % | 62 %, 90 % | 33 %, 56 % | 67 %, 91 % | 854 (516 to 1,350) |
+
+- On boards with 250 pieces or more, a position that the search already calls won takes the
+  search a median of 854 plies to win against itself, and fewer than half are won within 1,024.
+  An E episode from such a board, with its horizon of 1,024, is cut more often than not even
+  when it starts from a won position; that is section 9.1 again, seen from the other side.
+- By royals: where the side ahead has two royals and the other one (218 positions), the search
+  wins 89 % against itself, in a median of 485 plies. Where both still have two (68), 62 %, in a
+  median of 1,118.
+
+Limits: one play-out a position; the positions are the first of their episode with a value of
+0.90, so most are just above it (median 0.957); the search here is the search of self-play, with
+its noise and its fast moves, not the search of a match.
+
+## 15. What I recommend for days 2 and 3
+
+### 15.1 The size
+
+What is measured (section 13): from fresh weights on the same rows and with the same number of
+steps, M beats S by 62.6 % ± 2.7 in play, though the held-out losses differ in the third decimal
+only; and M costs 2.1 times the time, in self-play and in training alike, so a day has about 8
+iterations at M where it has 17 at S.
+
+What that does not yet say is which is stronger after the same days of the machine. Two things
+bear on it:
+
+- **The gain of an iteration is falling.** The first four iterations were worth 71.5 % against
+  their start, the next eight 58.2 %. If that goes on, the eight more iterations a day that S
+  can run are worth less than what M is ahead at equal rows, and M is the better use of days 2
+  and 3. If the gain of an iteration held at the level of iterations 5 to 12, S would be level
+  again after about a day and a half. Nothing here measures which it is.
+- **A series at size M needs a network of size M to start from**, and it has to be at least as
+  strong as the network after iteration 12, or the change gives up what day 1 gained. The M of
+  section 13 had two hours of training from fresh weights; the network of the series has the
+  four hours of stage A and twelve iterations behind it. A match between the two says what a
+  change would cost. It is running (13.3), with the match at equal time; both were to run this
+  afternoon, and the jobs ended before they started, so they were started again at 16:15.
+
+**My recommendation depends on that match and I will add it here when it is in.** As it stands:
+if the M trained from the rows alone is about level with the network after iteration 12, change
+to M for days 2 and 3, from an M trained on all the rows without a hold-out; if it is far
+behind, stay at S for day 2 and take the question up again at the next checkpoint. I would not
+train L or the attention trunk now: they cost 3.5 and 3.2 times S a ply (13.4), and M has to be
+settled first.
+
+### 15.2 The mix
+
+**A condition to replace the second one.** The method moves from B1 to B2 when (1) the value
+predicts the real result of unseen episodes clearly better than material does, and (2) endgame
+episodes end with an exact result at least as often as the baseline's from the same starts. You
+are right that (2) cannot be what we want: section 14 shows that the agent's episodes end less
+often because its defender is better, so (2) moves away as the agent improves. What (2) meant
+to ask is whether the agent can bring a won endgame home. I propose to ask that against a
+defender that does not get stronger with the agent:
+
+> (2′) From positions of the latest iteration that the search values at 0.90 or more for a
+> side, the search as the side ahead, against the baseline as the defender, wins within 1,024
+> plies at least as often as the baseline does from the same positions; "at least as often" is
+> not lower by more than two standard errors of the difference, position by position.
+
+It is two of the four pairings of section 14, from 400 positions: 9 minutes on the GPU and half a
+minute on the CPU. Today it reads 77.8 % against 77.5 %, a difference of +0.2 ± 2.4 points (and
++6.5 ± 2.7 within 512 plies, +1.0 ± 1.7 within 2,048): met.
+
+Condition (1) on the unseen rows of iteration 12, by the distance to the end of the episode:
+
+| Plies before the end | Up to 64 | 65 to 256 | 257 to 1,024 | More than 1,024 | All |
+| --- | --- | --- | --- | --- | --- |
+| AUC of the value against the real result | 0.989 | 0.992 | 0.989 | 0.907 | 0.979 |
+| AUC of material | 0.989 | 0.983 | 0.948 | 0.722 | 0.935 |
+
+Met everywhere but in the last 64 plies, where material is as good as anything (the class that
+T8 watches). So with (2′) in place of (2), both conditions hold at this
+checkpoint, and by the method's own rule the move to B2 is due.
+
+**What I recommend: B2 from day 2.** The reasons, and what speaks against it:
+
+- For: section 12. The part of the gain that is shown for iterations 5 to 12 is in who takes the
+  first royal, and that is decided in the phase that O and M episodes cover, which has 30 % of
+  the plies in B1 and 60 % in B2. Section 14: the endgame is not failing; the agent finishes as
+  well as the baseline and defends much better. The reason for an endgame-first mix was that
+  nothing could be learnt before the endgame was sound.
+- For: O and M episodes are where endgame starts are born (17 % and 38 % of them saw the first
+  royal fall in iteration 12). More of them keeps the archive fed from the agent's own play.
+- Against: real results come from E episodes and full games only (58 % of the E episodes of
+  iteration 12 ended with one, 5 % of the M episodes, none of the O episodes). B2 halves the E
+  share, so the rows that are anchored in a real result fall by about half. The value has been
+  calibrated on real results all through day 1; that is what could slip.
+- Against: no measurement here ranks B1 against B2. A fork of eight iterations each and a match
+  between the two would cost a day and most likely end inside its own error (the gain of eight
+  iterations was 8 points, and a match of 200 games has a standard error of 3.3). I would not
+  spend the day on it.
+
+What I would watch under B2, all of it already in the report of every iteration: the value
+against real results on unseen rows by the distance to the end (the table above), T3 and T8 as
+they are, the births of endgame starts, and the number of episodes that end with a real result.
+If the value against real results more than 256 plies before the end falls below its range of
+day 1 for three iterations in a row, go back to B1; I would write that as a reported number and
+a rule for the checkpoint, not as a tripwire. If you prefer a smaller step, a mix half-way
+(O 10 %, M 35 %, E 45 %, full games 10 %) is the cautious version; the method has no such stage
+today.
+
+**Classes of E starts by pieces: my view is not now.**
+
+- The archive does not drift by pieces (9.1), so there is no trend to correct.
+- The E starts on full boards are not a fault of the draw. The first royal falls on a board with
+  450 to 470 pieces (section 12), so an endgame start on a full board is where the endgames of
+  real games begin. Those episodes are cut because a game from there takes long even when it is
+  won: a median of 854 plies for the search against itself from a position it already calls won
+  (section 14). Over the twelve iterations the starts with 250 pieces or more are 47 % of the E
+  episodes and 60 % of the E plies, and 47 % to 66 % of them are cut.
+- What a cut costs is anchoring, not correctness, and the anchor reaches less far than the
+  horizon: the value target is a lambda-return with a horizon of 128 plies, so a real result at
+  the end of an episode shapes the targets of its last few hundred plies only. The continuation
+  of a cut episode is covered by the starts of the later classes, which the archive takes from
+  the episodes themselves.
+- Under B2 the question shrinks with the E share: full-board endgames would take about 18 % of
+  all plies in place of 36 %.
+
+If you want more real results from full boards all the same, the change the measurements support
+is a horizon by pieces and not a different draw: 2,048 plies for E starts with 250 pieces or
+more. From won positions on such boards the search wins 45 % within 1,024 plies and 75 % within
+2,048. It costs plies: those episodes get longer, so at the same number of plies there are fewer
+of them. I would take that up after a day of B2, with its numbers. The tables by pieces stay in
+the report of every iteration.
+
+### 15.3 The checkpoint
+
+What the checkpoint after iteration 12 cost, 6 hours 57 minutes in all:
+
+| Part | Time | What it used |
+| --- | --- | --- |
+| 200 games against the network of stage A | 4 h 38 min | 52 million evaluations |
+| 200 games against the baseline, alongside | 1 h 36 min of those | 9.5 million |
+| 200 games of the policy alone against the baseline, alongside | 16 min of those | |
+| The weight of the target | 15 min | |
+| Play-outs from the starts with a free royal | 57 min | |
+| Play-outs near the end, two networks | 66 min | |
+
+Two facts decide what is cheap:
+
+- **The time of a match is the time of its longest games, not the number of its games.** All
+  games run at once; a game that reaches the move limit plays 10,000 plies of 64 simulations
+  one after another, and that takes 3 hours with 100 games running and more than 4 with 200:
+  100 games took 3 h 02 min, 200 games 4 h 14 min and 4 h 38 min. Halving the games saves a
+  third of the time and widens the standard error by 40 %.
+- **A shorter limit is not a neutral saving.** Counting every game longer than 6,000 plies as
+  without a winner, the match against stage A reads 67.8 % in place of 69.8 %, and the match of
+  iteration 12 against iteration 4 reads 56.0 % in place of 58.2 %: the stronger side wins late.
+  A limit of 8,000 gives 69.8 % and 56.8 % and saves a fifth of the time. I would keep the
+  rules alone at 10,000.
+
+**What I propose for every day**, close to your example:
+
+1. 200 games against the network of the previous checkpoint, the rules alone. This is the
+   measure of progress; section 11.2 shows why the opponent must move with the agent. With a
+   standard error of 3.3 points it shows a gain of the size of iterations 5 to 12 at two and a
+   half standard errors; 100 games would not.
+2. 50 games against the baseline alongside it (25 openings, both colours), as the check against
+   collapse. It adds no time: the first 50 games of the match of iteration 12 were over long
+   before the other match.
+3. The weight of the target, by the rule: 15 minutes.
+4. The two pairings of 15.2 (search and baseline as the side ahead, the baseline defending):
+   10 minutes. It is the number condition (2′) reads, and after the move to B2 it says whether
+   finishing holds.
+5. From the records of match 1, where the games are won (`where.py`), no GPU.
+
+Dropped from the daily checkpoint: the match against the network of stage A (it no longer tells
+two networks apart; once more at the end of day 3, as the fixed yardstick), the 200 games of
+the policy alone (every iteration already plays them), and the two sets of play-outs of
+2026-12-11 (their questions are answered in sections 4, 9 and 14; on request). That is about
+4 h 40 min in place of 6 h 57 min, and nearly all of it is match 1.
+
+### 15.4 In short, and the state
+
+| Question | What I recommend | What it rests on |
+| --- | --- | --- |
+| Size | Depends on the match that is running (15.1): M if a change costs nothing, else S for day 2 | 13, 11.2 |
+| Mix | B2 from day 2, with condition (2′) in place of (2); no classes by pieces, no other horizon | 12, 14, 9.1 |
+| Checkpoint | 200 games against the previous checkpoint, 50 against the baseline alongside, the weight, two pairings of the finishing test; about 4 h 40 min | 11.2, 15.3 |
+| Thin boards | Left as they are (your decision) | 9.2, 9.4 |
+
+Not measured: any ranking of B1 against B2; the networks of the loop at size M (the comparison
+is from fresh weights, with one to two hours of training); L and the attention trunk in play.
+
+State: nothing of the series has changed since its checkpoint but the weight file, which is
+gone. The method document has the new rule for the weight; the mix, the condition and the
+checkpoint are proposals and are not in it. The match of iteration 12 against iteration 4 is in
+`iter2/0012/strength_0004`, the numbers of section 12 in `probe/where.json`, the networks and
+matches of section 13 in `size`, the play-outs of section 14 in `probe/endings/finish`. The
+engine is untouched. Tests pass (595 checks). Days 2 and 3 have not been started.
