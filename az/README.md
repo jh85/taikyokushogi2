@@ -258,6 +258,7 @@ az/scripts/stage_a_curve.sh RUN                                             # ro
 .venv/bin/python az/python/loop.py exit --run RUN                           # the exit test: four matches and a sample of self-play
 .venv/bin/python az/python/loop.py iterate --run RUN --first 1 --last 12    # stage B: self-play, report, training, tripwires
 .venv/bin/python az/python/loop.py strength --run RUN --iteration 4         # an early reading: 100 games against the network of stage A; stops below 35 %
+.venv/bin/python az/python/loop.py strength --run RUN --iteration 12 --against 4 --games 200 --stop-below 0   # against the network of an earlier iteration
 .venv/bin/python az/python/loop.py checkpoint --run RUN --iteration 12      # against the baseline and the network of stage A; the weight of the policy target; two sets of play-outs
 .venv/bin/python az/python/loop.py pieces --run RUN --iterations 1-12       # rows, endgame episodes and the archive by the number of pieces (CPU)
 ```
@@ -317,6 +318,20 @@ archive, by the number of pieces: the share without a winner at the move limit, 
 plays them out by the search of self-play or by the baseline: the share that ends, within which
 horizon, and whether the side wins that won the game. The checkpoint calls `near` for its
 network and for the network of stage A, and `truth.py search` for the capture of a free royal.
+`leads` takes, from the rows of an iteration, the first position of an episode that the search
+values at 0.90 or more for a side, and `finish` plays these out four ways (the search or the
+baseline as the side ahead, the search or the baseline as the defender): it tells a search that
+cannot finish from one that defends longer.
+
+**Where the games of a match are won** (`python/where.py`, CPU): from the records of a match, the
+ply at which the first royal falls, which side takes it, how often its taker wins and how long
+the game goes on after it.
+
+**The size of the network** (`python/size.py`; writes to `RUN/size`). `train` trains a trunk of
+a given size from fresh weights on the rows of a series, as the window mixes them with the rows
+of stage A, with the last record files of every iteration held out; `table` sets the held-out
+scores side by side; `loaded` measures the server's evaluations a second under the load of a
+whole iteration; `match` plays two of the networks against each other.
 
 **Probes** (`python/probe.py`), for the questions of [`REPORT_day1.md`](REPORT_day1.md). They
 change nothing of a run and write to `RUN/probe`. `free` lists the positions of a set of records
@@ -377,7 +392,9 @@ They run on the CPU.
 | `python/tkaz/episodes.py`, `python/tkaz/archive.py` | the digest of an iteration's records; the archive of start positions |
 | `python/tkaz/selfplay.py`, `python/tkaz/report.py`, `python/tkaz/royals.py`, `python/tkaz/pieces.py`, `python/loop.py` | server and matches from Python, the plan of an iteration; its report and the tripwires; free royals where the search decides (reported); rows, episodes and archive by the number of pieces; the loop of stage B |
 | `python/probe.py`, `python/compare.py` | probes of the search (free royals, the noise of its values, settings, matches of the self-play search, the policy target under another weight); the comparison of value targets on the first records |
-| `python/endings.py` | games that do not end: the baseline from endgame starts by the number of pieces; positions near the end of the baseline's games played out by the search of self-play |
+| `python/endings.py` | games that do not end: the baseline from endgame starts by the number of pieces; positions near the end of the baseline's games played out by the search of self-play; positions the search calls won, played out by the search and the baseline as the side ahead and as the defender |
+| `python/where.py` | where the games of a match are won: the fall of the first royal, who takes it and what follows |
+| `python/size.py` | the trunk at two sizes from fresh weights on the same rows: held-out scores, the speed through the server, a match |
 | `python/truth.py` | what the capture of a free royal is worth by real results: play-outs of the position after the capture and after the best other move, by the baseline and by the search of self-play; the value against real results by class of royals and number of pieces |
 | `scripts/make_baseline_games.sh`, `scripts/stage_a_curve.sh` | the baseline games of stage A; their rows and the learning curve |
 | `python/train_probe.py`, `scripts/run_probes.sh`, `scripts/summarize_probes.py` | the probe runs and their table |
