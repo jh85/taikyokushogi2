@@ -222,7 +222,7 @@ def match_main(a):
     if not os.path.exists(result_path):
         openings = sp.make_openings(os.path.join(run, "openings.txt"), seed=cfg["seed"])
         part = os.path.join(out, "openings.txt")
-        open(part, "w").write("".join(open(openings).readlines()[:a.games]))
+        open(part, "w").write("".join([line for line in open(openings) if not line.startswith("#")][:a.games]))
         t0 = time.time()
         with sp.Server({0: net_of(run, a.a), 1: net_of(run, a.b)}, os.path.join(out, "server.log")) as server:
             score = sp.match(server, "net:0", "net:1", part, out, "match", threads=10, slots=20, seed=cfg["seed"], limit=cfg["match_limit"])
