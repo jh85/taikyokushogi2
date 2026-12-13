@@ -34,7 +34,12 @@ the network after iteration 12 scores 70 % against the search with the network o
 games) and wins all 200 games against the baseline. Games that do not end were measured and
 nothing was repaired: endgames on full boards end after the horizon of an episode, and on boards
 with fewer than about 20 pieces most games have no winner under any player we have, which the
-value head knows (`az/REPORT_restart.md`, sections 8 to 10). Days 2 and 3 wait for a decision.
+value head knows (`az/REPORT_restart.md`, sections 8 to 10). Before days 2 and 3 (sections 11 to
+15): the network after iteration 12 scores 58 % against the one after iteration 4; the gain is
+half in who takes the first royal and half in what follows; the agent's games are long because
+its search defends better, not because it cannot finish; and a trunk of size M, trained from
+fresh weights on the same rows, beats size S by 63 % at 2.1 times the cost a ply. Days 2 and 3
+wait for a decision on the size, the mix and the daily checkpoint.
 
 [jh85/taikyokushogi](https://github.com/jh85/taikyokushogi) (also published as a Rust crate)
 is an earlier, unrelated implementation based on English Wikipedia. This repository follows a
