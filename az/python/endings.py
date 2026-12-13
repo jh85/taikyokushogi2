@@ -413,6 +413,8 @@ def finish_main(a):
         sp.play(os.path.join(d, "play.log"), jobs=jobs_of("baseline_baseline", 0), a="baseline", b="baseline", csv_path=os.path.join(d, "baseline_baseline.csv.tmp"),
                 threads=a.threads, slots=4, seed=a.seed, extra=["--bare-royals-end"])
         os.replace(os.path.join(d, "baseline_baseline.csv.tmp"), os.path.join(d, "baseline_baseline.csv"))
+    if a.baseline_only:
+        return
     if not all(done(n) for n, _l, _d in ARMS):
         with sp.Server({0: a.net}, os.path.join(d, "server.log")) as server:
             for name, kw in (("search_search", dict(a="net:0", b="net:0", jobs=jobs_of("search_search", 0))),
@@ -526,6 +528,7 @@ def main():
     fi.add_argument("--threads", type=int, default=20)
     fi.add_argument("--seed", type=int, default=20261212)
     fi.add_argument("--table", action="store_true", help="print the table of an earlier run only")
+    fi.add_argument("--baseline-only", action="store_true", help="the play-outs of the baseline against itself only (no GPU)")
     t = sub.add_parser("table")
     t.add_argument("--run", required=True)
     t.add_argument("--players", default=None, help="label=folder of the play-outs to show, comma separated (default: every folder)")

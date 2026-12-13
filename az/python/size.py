@@ -6,6 +6,7 @@ trained from scratch on the same rows, and then played against each other.
     $P train --run RUN --series iter2 --iterations 1-12 --name S --size S --steps 24000
     $P train --run RUN --series iter2 --iterations 1-12 --name M --size M --steps 24000
     $P speed --run RUN --series iter2 --iteration 12 --nets "S=S,M=M"
+    $P loaded --run RUN --series iter2 --iteration 12 --nets "S=S,M=M"
     $P match --run RUN --a M --b S --games 100
     .venv/bin/python az/python/size.py table --run RUN --names S,S_seed2,M,M_time
 
@@ -184,6 +185,43 @@ def net_of(run, name):
     return name if os.path.isabs(name) else os.path.join(os.path.abspath(run), "size", name, "net.pt")
 
 
+def loaded_main(a):
+    """Evaluations a second of the server under the load of an iteration: the whole plan of an iteration is
+    started with the options and the threads of the loop, the server's count is read after --warm seconds
+    and again --seconds later, and the play is stopped. (`speed` plays a part of the plan to its end; its
+    last games run alone, so it does not load the server as an iteration does.)"""
+    run, cfg = os.path.abspath(a.run), loop.config(a.run)
+    out = os.path.join(run, "size", "speed")
+    os.makedirs(out, exist_ok=True)
+    d_iter = loop.iteration_dir(run, a.series, a.iteration)
+    per_ply = json.load(open(os.path.join(d_iter, "report.json")))["selfplay"]["play"]
+    per_ply = per_ply["evaluations"] / per_ply["plies"]
+    path = os.path.join(run, "size", "loaded.json")
+    result = json.load(open(path)) if os.path.exists(path) else {}
+    for item in a.nets.split(","):
+        label, name = item.split("=", 1)
+        if label in result:
+            continue
+        with sp.Server({0: net_of(run, name)}, os.path.join(out, "server_loaded_%s.log" % label)) as server:
+            proc = sp.start_play(os.path.join(out, "play_loaded_%s.log" % label), jobs=os.path.join(d_iter, "jobs.txt"), a="net:0", b="net:0",
+                                 server=server.address, threads=cfg["threads"], slots=cfg["slots"], seed=a.seed, extra=loop.selfplay_options(cfg))
+            time.sleep(a.warm)
+            t0, s0 = time.time(), json.loads(server.stats())
+            time.sleep(a.seconds)
+            t1, s1 = time.time(), json.loads(server.stats())
+            proc.kill()
+            proc.wait()
+        rate = (s1["positions"] - s0["positions"]) / (t1 - t0)
+        result[label] = {"network": net_of(run, name), "seconds": t1 - t0, "evaluations_per_second": rate,
+                         "positions_per_batch": (s1["positions"] - s0["positions"]) / max(1, s1["batches"] - s0["batches"]),
+                         "share_of_time_in_the_network": (s1["seconds"] - s0["seconds"]) / (t1 - t0),
+                         "evaluations_per_ply_of_the_iteration": per_ply, "plies_per_second": rate / per_ply}
+        loop.write_json(path, result)
+        r = result[label]
+        print("%s: %.0f evaluations/s over %.0f s (%.0f positions a batch, %.0f %% of the time in the network); at the %.1f evaluations a ply of iteration %d: %.0f plies/s, %.1f million a day" % (
+            label, rate, r["seconds"], r["positions_per_batch"], 100 * r["share_of_time_in_the_network"], per_ply, a.iteration, r["plies_per_second"], r["plies_per_second"] * 86400 / 1e6), flush=True)
+
+
 def speed_main(a):
     """Self-play through the server with each network: the same episodes (a part of the plan of an iteration,
     drawn at random), the options and the threads of the loop. Plies and evaluations a second."""
@@ -272,6 +310,14 @@ def main():
     p.add_argument("--nets", required=True, help="label=name of a network of RUN/size (or a path), comma separated")
     p.add_argument("--jobs", type=int, default=160, help="episodes of the plan of the iteration")
     p.add_argument("--seed", type=int, default=20261212)
+    p = sub.add_parser("loaded")
+    p.add_argument("--run", required=True)
+    p.add_argument("--series", default="iter2")
+    p.add_argument("--iteration", type=int, default=12)
+    p.add_argument("--nets", required=True, help="label=name of a network of RUN/size (or a path), comma separated")
+    p.add_argument("--warm", type=float, default=90)
+    p.add_argument("--seconds", type=float, default=300)
+    p.add_argument("--seed", type=int, default=20261212)
     p = sub.add_parser("match")
     p.add_argument("--run", required=True)
     p.add_argument("--a", required=True)
@@ -282,7 +328,7 @@ def main():
     p.add_argument("--names", required=True)
     p.add_argument("--curve", action="store_true", help="every score on the way, not the last one alone")
     a = ap.parse_args()
-    {"train": train_main, "speed": speed_main, "match": match_main, "table": table_main}[a.command](a)
+    {"train": train_main, "speed": speed_main, "loaded": loaded_main, "match": match_main, "table": table_main}[a.command](a)
 
 
 if __name__ == "__main__":
