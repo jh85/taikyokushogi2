@@ -1124,7 +1124,8 @@ The search on both sides, 64 simulations a move, the openings with both colours,
 | M against the second seed of S, both 24,000 steps | 51 | 28 | 21 | 65.0 % ± 4.0 | 5,659 |
 | The two together | 90 | 69 | 40 | 62.6 % ± 2.7 | 5,934 |
 | M with 11,500 steps against S with 24,000 (equal time) | | | | running | |
-| M with 24,000 steps against the network of the series after iteration 12 | | | | running | |
+| M with 24,000 steps against the network of the series after iteration 12, first run | 27 | 22 | 51 | 38.0 % ± 4.2 | 4,806 |
+| The same match, second run | 21 | 33 | 46 | 37.5 % ± 3.9 | 5,373 |
 
 - The first match has 99 games: my script took the comment line of the openings file for an
   opening, so the last opening was played with one colour only. Corrected before the others.
@@ -1137,6 +1138,18 @@ The search on both sides, 64 simulations a move, the openings with both colours,
   royals left to be taken do not separate the two (6.5 against 12.7 per 100,000 plies in the
   first match, 19.4 against 11.3 in the second); the mean loss of a capture is a little lower
   for M in both (0.22 against 0.25 pawns, 0.26 against 0.32).
+- **The M trained from fresh weights is behind the network of the series**: 38.0 % and 37.5 %.
+  It is about as far behind the network after iteration 12 as the network after iteration 4 is
+  (41.8 %, section 11.2). Since M beats the S of the same training by 62.6 %, an S trained this
+  way would be further behind still: the series' network owes much to its longer training,
+  the four hours of stage A and twelve iterations, and M makes up about half of it by its size.
+- This match was played twice, and not by intent. A waiting job that I believed dead (the report
+  of 16:15 said that both jobs had ended; they had not, one was caught in a wait that matched its
+  own command line) started the match at the same moment as the job that replaced it, into the
+  same folder. Each process counted its own games, so both scores stand; they are two plays of
+  the same 100 openings and not 200 independent games. The record files were written by both at
+  once and are not usable, so this match has no line in the tables of `where.py`. The other
+  matches were each played by one process.
 - Networks trained for an hour or two from scratch play less decisive games than those of the
   loop: 35 % of these games have no winner, against 12 % between the networks of the series.
 - **The held-out losses did not predict this.** Two networks whose losses differ in the third
@@ -1250,17 +1263,28 @@ bear on it:
   again after about a day and a half. Nothing here measures which it is.
 - **A series at size M needs a network of size M to start from**, and it has to be at least as
   strong as the network after iteration 12, or the change gives up what day 1 gained. The M of
-  section 13 had two hours of training from fresh weights; the network of the series has the
-  four hours of stage A and twelve iterations behind it. A match between the two says what a
-  change would cost. It is running (13.3), with the match at equal time; both were to run this
-  afternoon, and the jobs ended before they started, so they were started again at 16:15.
+  section 13, with two hours of training from fresh weights, is not: it scores 38 % against the
+  network of the series (13.3). A change today would put the series back to about where it was
+  after iteration 4. An M that is level would need a training of the length the series' network
+  has had, 150,000 steps and about 12 hours at size M, and then a match to show it; that is
+  half a day and more before the first iteration at M.
 
-**My recommendation depends on that match and I will add it here when it is in.** As it stands:
-if the M trained from the rows alone is about level with the network after iteration 12, change
-to M for days 2 and 3, from an M trained on all the rows without a hold-out; if it is far
-behind, stay at S for day 2 and take the question up again at the next checkpoint. I would not
-train L or the attention trunk now: they cost 3.5 and 3.2 times S a ply (13.4), and M has to be
-settled first.
+**I recommend size S for day 2, and a rule for day 3.** Over the two days that are in view the
+two sizes come out about even on the numbers we have, and the change has a risk that staying
+has not: nothing of size M has run in the loop yet. But the case for M grows with every day in
+which S gains less, and the checkpoint of day 2 measures exactly that:
+
+- If the network after day 2 scores less against the checkpoint of day 1 than M's lead at equal
+  rows (62.6 %), a day of S is by then worth less than the size, and day 3 begins with an M
+  trained from fresh weights on the window of that moment, for as many steps as the series'
+  network has had. The series changes to it only if it wins a match of 200 games against the
+  network of size S.
+- If the day gains more than that, S goes on, and the question comes back at the next
+  checkpoint.
+
+The rule assumes that M's lead at 24,000 steps holds at 150,000; the match before the change is
+there to catch it if it does not. I would not train L or the attention trunk now: they cost 3.5
+and 3.2 times S a ply (13.4), and M has to be settled first.
 
 ### 15.2 The mix
 
@@ -1384,6 +1408,13 @@ Two facts decide what is cheap:
    finishing holds.
 5. From the records of match 1, where the games are won (`where.py`), no GPU.
 
+The threads of the worker do not make a match shorter (measured on 2026-12-13, the match of
+iteration 12 against iteration 4 for five minutes each): with all 200 games running, 10 threads
+of 20 games give 3,693 evaluations a second, 20 threads of 10 give 3,363 and 40 of 5 give 3,265.
+With 24 games left, one game a thread is faster than the same games on 10 threads (1.55 against
+1.08 plies a second for a game), so a worker that spread its last games over idle threads would
+shorten the end of a match; that is a change of the worker and I have not made it.
+
 Dropped from the daily checkpoint: the match against the network of stage A (it no longer tells
 two networks apart; once more at the end of day 3, as the fixed yardstick), the 200 games of
 the policy alone (every iteration already plays them), and the two sets of play-outs of
@@ -1394,7 +1425,7 @@ the policy alone (every iteration already plays them), and the two sets of play-
 
 | Question | What I recommend | What it rests on |
 | --- | --- | --- |
-| Size | Depends on the match that is running (15.1): M if a change costs nothing, else S for day 2 | 13, 11.2 |
+| Size | S for day 2. M from day 3 if day 2 gains less than 62.6 % against the checkpoint of day 1, and only after an M of equal training has won a match against the S network | 13, 11.2 |
 | Mix | B2 from day 2, with condition (2′) in place of (2); no classes by pieces, no other horizon | 12, 14, 9.1 |
 | Checkpoint | 200 games against the previous checkpoint, 50 against the baseline alongside, the weight, two pairings of the finishing test; about 4 h 40 min | 11.2, 15.3 |
 | Thin boards | Left as they are (your decision) | 9.2, 9.4 |
