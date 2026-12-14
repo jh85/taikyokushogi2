@@ -729,6 +729,31 @@ def test_schedule_and_days(tmp):
     check(days.next_step(run, st_m) is None, "days: the plan ends after day 3")
 
 
+def test_checkpoint_report(tmp):
+    """The record of a daily checkpoint as a page: the match that the run's decision reads, a match in which
+    every game ends alike (no standard error), and the parts that a checkpoint cut short does not have yet."""
+    import json
+    import checkpoint
+    run = os.path.join(tmp, "run_checkpoint")
+    out = os.path.join(run, "iter2", "0024", "checkpoint2")
+    os.makedirs(out)
+    score = lambda w, n, l: selfplay.score_of([{"winner": str(x), "sente_agent": "0", "plies": "900", "end": "royals" if x >= 0 else "move-limit"} for x in [0] * w + [-1] * n + [1] * l])
+    won = score(110, 20, 70)
+    result = {"series": "iter2", "iteration": 24, "previous": {"score": won, "games": 200, "iteration": 12}, "baseline": {"score": score(50, 0, 0), "games": 50}}
+    json.dump(result, open(os.path.join(out, "result.json"), "w"))
+    text = open(checkpoint.write_report(run, "iter2", 24, folder=tmp)).read()
+    check(abs(won["score"] - 0.6) < 1e-9 and "| the network of iteration 12 | 200 | 110 | 20 | 70 | 60.0 %" in text, "checkpoint: the match against the network of the previous checkpoint is in the page")
+    check("standard errors above an even score" in text and "| the baseline | 50 | 50 | 0 | 0 | 100.0 % ± 0.0 |" in text, "checkpoint: the distance from an even score, and a match without a standard error")
+    check("## Finishing" not in text and "## The weight" not in text and "## Where" not in text, "checkpoint: parts that were not measured are left out")
+    result["previous"]["score"] = score(0, 4, 0)
+    json.dump(result, open(os.path.join(out, "result.json"), "w"))
+    text = open(checkpoint.write_report(run, "iter2", 24, folder=tmp)).read()
+    check("50.0 % ± 0.0" in text and "standard errors" not in text, "checkpoint: a match of games without a winner does not divide by zero")
+    # what days.py reads of it
+    c = days.checkpoint_result(os.path.join(tmp, "run_checkpoint"), 24)
+    check(c["previous"]["score"]["score"] == 0.5 and "standard_error" in c["previous"]["score"], "checkpoint: the run of the days reads the score and its standard error from the record")
+
+
 def main():
     enc = lib.Encoder()
     records.check_sizes(enc)
@@ -742,6 +767,7 @@ def main():
         test_probe(tmp, enc)
         test_where_and_size(self_block)
         test_schedule_and_days(tmp)
+        test_checkpoint_report(tmp)
     print("%d checks, %d failures" % (checks, failures))
     return 1 if failures else 0
 
