@@ -39,7 +39,12 @@ value head knows (`az/REPORT_restart.md`, sections 8 to 10). Before days 2 and 3
 half in who takes the first royal and half in what follows; the agent's games are long because
 its search defends better, not because it cannot finish; and a trunk of size M, trained from
 fresh weights on the same rows, beats size S by 63 % at 2.1 times the cost a ply. Days 2 and 3
-wait for a decision on the size, the mix and the daily checkpoint.
+were started on 2026-12-14 as one detached run: day 2 at size S under a mix half-way to B2, a
+checkpoint against the network of the day before, and a rule that decides the size of day 3. The
+record of each checkpoint is put into `az/checkpoints` when it is done. How to see the state of
+that run and how to take it up again: [`az/README.md`](az/README.md), "A run of more than a day"
+(in short: `.venv/bin/python az/python/days.py status --run az/data/run1`, and
+`az/scripts/start_days.sh az/data/run1` to start it again).
 
 [jh85/taikyokushogi](https://github.com/jh85/taikyokushogi) (also published as a Rust crate)
 is an earlier, unrelated implementation based on English Wikipedia. This repository follows a

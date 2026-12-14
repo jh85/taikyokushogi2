@@ -259,9 +259,44 @@ az/scripts/stage_a_curve.sh RUN                                             # ro
 .venv/bin/python az/python/loop.py iterate --run RUN --first 1 --last 12    # stage B: self-play, report, training, tripwires
 .venv/bin/python az/python/loop.py strength --run RUN --iteration 4         # an early reading: 100 games against the network of stage A; stops below 35 %
 .venv/bin/python az/python/loop.py strength --run RUN --iteration 12 --against 4 --games 200 --stop-below 0   # against the network of an earlier iteration
-.venv/bin/python az/python/loop.py checkpoint --run RUN --iteration 12      # against the baseline and the network of stage A; the weight of the policy target; two sets of play-outs
+.venv/bin/python az/python/loop.py checkpoint --run RUN --iteration 12      # the checkpoint as it was until 2026-12-13: against the baseline and the network of stage A; the weight of the policy target; two sets of play-outs
+.venv/bin/python az/python/checkpoint.py run --run RUN --iteration 24 --previous 12   # the daily checkpoint: 200 games against the network of the previous checkpoint, 50 against the baseline, where the games are won, the weight, finishing; writes az/checkpoints/iter2_0024.md
+az/scripts/start_days.sh RUN                                                # days 2 and 3 as one run, detached from the terminal (see below)
 .venv/bin/python az/python/loop.py pieces --run RUN --iterations 1-12       # rows, endgame episodes and the archive by the number of pieces (CPU)
 ```
+
+**A run of more than a day** (`python/days.py`, method 6.4). Days 2 and 3 of the series are one
+process that is started detached and does not need a terminal or a session:
+
+```
+az/scripts/start_days.sh RUN                              # start it, or take it up again after an interruption
+.venv/bin/python az/python/days.py status --run RUN       # is it working, on which step and since when, the steps done, its last lines
+.venv/bin/python az/python/days.py stop --run RUN         # stop after the step that is running
+az/scripts/start_days.sh RUN --again                      # go on after a stop (by a rule, by a failed step or by `stop`), once its cause is dealt with
+```
+
+- **To see the state**: `days.py status`. What the run did and decided, line by line with the
+  time: `RUN/days/log.txt`. The output of the step that is running: the newest file in
+  `RUN/days/steps` (`tail -f` it); the lines of the loop itself are in `RUN/log.txt`, as for any
+  iteration. `RUN/days/state.json` holds the decisions (the size of day 3, a stop and its
+  reason). Whether the process lives: `status` says "the run is working" only while the lock
+  `RUN/days/lock` is held.
+- **To take it up again** after a reboot, a kill or a power cut: `az/scripts/start_days.sh RUN`.
+  The next step is found from the files on disk: an iteration that has its report and its
+  network is not repeated, one that was cut short starts again from its self-play, and a
+  checkpoint or a long training goes on from the parts it has. Starting it twice does no harm:
+  the second start finds the lock held and ends.
+- **When it stops by itself**: a tripwire of an iteration, a checkpoint's match below 45 %, the
+  early reading at size M below 35 %, a step that failed, or the end of day 3. The reason is the
+  last line of `RUN/days/log.txt` and in `status`. After a stop it does not start again without
+  `--again`.
+- The report of a checkpoint is written to `az/checkpoints`, committed and pushed by the run
+  itself when the checkpoint is done.
+- GPU 0 only: the run sets `CUDA_DEVICE_ORDER` and `CUDA_VISIBLE_DEVICES` for every step.
+
+The plan it follows (decided on 2026-12-14) is in the head of `python/days.py` and in the method,
+6.2, 6.4 and 6.5. A series keeps the mix of its iterations and a change of its network in
+`RUN/SERIES/schedule.json`.
 
 **Rows** (`python/tkaz/rows.py`). A row is a position with its targets, cut out of a game
 record. Of a baseline game: 32 positions, the baseline's best moves as the policy target, the
@@ -331,7 +366,9 @@ the game goes on after it.
 a given size from fresh weights on the rows of a series, as the window mixes them with the rows
 of stage A, with the last record files of every iteration held out; `table` sets the held-out
 scores side by side; `loaded` measures the server's evaluations a second under the load of a
-whole iteration; `match` plays two of the networks against each other.
+whole iteration; `match` plays two of the networks against each other. A training that was
+interrupted goes on from its last score when the same command is given again, and with
+`--keep-best` the network kept is the one with the lowest held-out loss on the way.
 
 **Probes** (`python/probe.py`), for the questions of [`REPORT_day1.md`](REPORT_day1.md). They
 change nothing of a run and write to `RUN/probe`. `free` lists the positions of a set of records
@@ -394,6 +431,8 @@ They run on the CPU.
 | `python/probe.py`, `python/compare.py` | probes of the search (free royals, the noise of its values, settings, matches of the self-play search, the policy target under another weight); the comparison of value targets on the first records |
 | `python/endings.py` | games that do not end: the baseline from endgame starts by the number of pieces; positions near the end of the baseline's games played out by the search of self-play; positions the search calls won, played out by the search and the baseline as the side ahead and as the defender |
 | `python/where.py` | where the games of a match are won: the fall of the first royal, who takes it and what follows |
+| `python/checkpoint.py` | the daily checkpoint of a series and its report in `checkpoints/` |
+| `python/days.py`, `scripts/start_days.sh` | days 2 and 3 of a series as one detached run: its steps, its rules for going on and stopping, its state |
 | `python/size.py` | the trunk at two sizes from fresh weights on the same rows: held-out scores, the speed through the server, a match |
 | `python/truth.py` | what the capture of a free royal is worth by real results: play-outs of the position after the capture and after the best other move, by the baseline and by the search of self-play; the value against real results by class of royals and number of pieces |
 | `scripts/make_baseline_games.sh`, `scripts/stage_a_curve.sh` | the baseline games of stage A; their rows and the learning curve |
