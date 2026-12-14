@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""The daily checkpoint of a series (docs/az_training_v0.3.md, 6.2, as of 2026-12-14).
+
+    P="CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 .venv/bin/python az/python/checkpoint.py"
+    $P run --run RUN --series iter2 --iteration 24 --previous 12 [--games 200] [--stage-a] [--publish]
+    .venv/bin/python az/python/checkpoint.py report --run RUN --series iter2 --iteration 24
+
+1. `--games` games of the search with the network of the iteration against the search with the network
+   of the previous checkpoint: the measure of progress. Alongside, on the same server: 50 games against
+   the baseline as the check against collapse, and with --stage-a the match against the network of
+   stage A, the fixed yardstick.
+2. From the records of the first match: where the games are won (where.py) and the royal audit of the
+   two networks.
+3. The weight of the policy target for the iterations that follow, by the rule of 4.2.
+4. Finishing: from positions of the iteration that the search values at 0.90 or more for a side, the
+   search and the baseline as the side ahead against the baseline as the defender. Condition (2') of
+   3.3 reads this.
+5. The iterations since the previous checkpoint, side by side, from their reports.
+
+Writes ITER/checkpoint2/result.json and az/checkpoints/SERIES_ITER.md; with --publish the latter is
+committed and pushed. Every part is kept as it is done, so a checkpoint that was interrupted goes on
+where it stopped.
+"""
+import argparse
+import glob
+import json
+import math
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import loop  # noqa: E402
+from tkaz import episodes as E  # noqa: E402
+from tkaz import selfplay as sp  # noqa: E402
+
+BASELINE_GAMES = 50
+
+
+def paths(run, series, iteration):
+    d_iter = loop.iteration_dir(run, series, iteration)
+    out = os.path.join(d_iter, "checkpoint2")
+    os.makedirs(out, exist_ok=True)
+    return d_iter, out, os.path.join(out, "result.json")
+
+
+def openings_part(run, cfg, out, name, games):
+    openings = sp.make_openings(os.path.join(run, "openings.txt"), seed=cfg["seed"])
+    part = os.path.join(out, "openings_%s.txt" % name)
+    with open(part, "w") as f:
+        f.write("".join([line for line in open(openings) if not line.startswith("#")][:games]))
+    return part
+
+
+def run_main(a):
+    run, cfg = os.path.abspath(a.run), loop.config(a.run)
+    d_iter, out, result_path = paths(run, a.series, a.iteration)
+    net = os.path.join(d_iter, "net.pt")
+    previous = os.path.join(loop.iteration_dir(run, a.series, a.previous), "net.pt")
+    result = json.load(open(result_path)) if os.path.exists(result_path) else {"series": a.series, "iteration": a.iteration, "network": net}
+    save = lambda: loop.write_json(result_path, result)
+
+    # ---- 1. the matches, on one server
+    matches = {"previous": ("net:0", "net:1", a.games), "baseline": ("net:0", "baseline", a.baseline_games)}
+    if a.stage_a:
+        matches["stage_a"] = ("net:0", "net:2", a.stage_a_games or a.games)
+    todo = [n for n in matches if n not in result]
+    if todo:
+        networks = {0: net, 1: previous}
+        if a.stage_a:
+            networks[2] = loop.stage_a_net(run)
+        import time
+        t0 = time.time()
+        with sp.Server(networks, os.path.join(out, "server.log")) as server:
+            procs = {n: sp.match(server, matches[n][0], matches[n][1], openings_part(run, cfg, out, n, matches[n][2]), out, n, threads=10, slots=20,
+                                 seed=cfg["seed"], limit=cfg["match_limit"], wait=False) for n in todo}
+            for n, p in procs.items():
+                if p.wait() != 0:
+                    raise RuntimeError("the match %s failed (see %s)" % (n, os.path.join(out, n + ".log")))
+                result[n] = {"score": sp.finish_match(out, n), "games": matches[n][2]}
+                if n == "previous":
+                    result[n].update(iteration=a.previous, network=previous)
+                save()
+        result["minutes_of_matches"] = (time.time() - t0) / 60
+        save()
+    for n in matches:
+        s = result[n]["score"]
+        loop.say(run, "checkpoint %s %d: against %s %d won, %d without a winner, %d lost of %d: %.1f %% ± %.1f" % (
+            a.series, a.iteration, {"previous": "the network of iteration %d" % a.previous, "baseline": "the baseline", "stage_a": "the network of stage A"}[n],
+            s["wins"], s["none"], s["losses"], s["games"], 100 * s["score"], 100 * s["standard_error"]))
+
+    # ---- 2. where the games are won, and the audit of the two networks
+    if "where" not in result:
+        import where
+        result["where"] = {n: where.summary(where.games_of(os.path.join(out, n))) for n in matches if n != "baseline"}
+        save()
+    if "audit" not in result:
+        d = E.digest(sorted(glob.glob(os.path.join(out, "previous-*.tkg"))), os.path.join(out, "digest_previous"), every=0, capture_every=4, processes=cfg["processes"])
+        result["audit"] = {"network": E.audit_summary(d["audit"], d["regret"], agent=0), "previous": E.audit_summary(d["audit"], d["regret"], agent=1)}
+        save()
+
+    # ---- 3. the weight of the policy target
+    if not a.no_weight and "target_weight" not in result:
+        w_out = os.path.join(out, "weight")
+        loop.run_probe("probe.py", ["weight", "--run", run, "--net", net, "--records", os.path.join(d_iter, "games", "g-*.tkg"), "--out", w_out,
+                                    "--current", str(loop.target_weight(run, a.series, cfg))], os.path.join(out, "weight.log"))
+        w = json.load(open(os.path.join(w_out, "weight.json")))
+        result["target_weight"] = w
+        save()
+        if w["weight"] != w.get("weight_in_use", w["weight"]):
+            loop.write_json(os.path.join(run, a.series, "target_weight.json"), {"weight": w["weight"], "measured_at_iteration": a.iteration, "network": net})
+        loop.say(run, "checkpoint %s %d: the weight of the policy target from here on: %s (in use %s; the best weight loses %.4f ± %.4f less)" % (
+            a.series, a.iteration, w["weight"], w.get("weight_in_use"), w.get("best_less_in_use", 0.0), w.get("best_less_in_use_se", 0.0)))
+
+    # ---- 4. finishing against the baseline as the defender
+    if not a.no_finish and "finishing" not in result:
+        import endings
+        name = "finish_%s_%04d" % (a.series, a.iteration)
+        log = os.path.join(out, "finish.log")
+        if not os.path.exists(os.path.join(run, "probe", "endings", name, "positions.json")):
+            loop.run_probe("endings.py", ["leads", "--run", run, "--series", a.series, "--iteration", str(a.iteration), "--name", name,
+                                          "--positions", str(a.finish_positions)], log)
+        loop.run_probe("endings.py", ["finish", "--run", run, "--name", name, "--net", net, "--arms", "search_baseline,baseline_baseline"], log)
+        result["finishing"] = endings.finish_summary(run, name)
+        save()
+        c = result["finishing"]["search_less_baseline_against_the_baseline"][1024]
+        loop.say(run, "checkpoint %s %d: from positions the search calls won, against the baseline as the defender the search wins %.1f %% within 1,024 plies, the baseline %.1f %%: "
+                      "%+.1f ± %.1f points; condition (2') %s" % (a.series, a.iteration, 100 * c["search"], 100 * c["baseline"], 100 * c["difference"], 100 * c["standard_error"],
+                                                                 "holds" if result["finishing"]["condition_2"] else "does not hold"))
+
+    # ---- 5. the report
+    path = write_report(run, a.series, a.iteration)
+    loop.say(run, "checkpoint %s %d: report in %s" % (a.series, a.iteration, path))
+    if a.publish:
+        publish(run, path, "az: checkpoint of series %s after iteration %d" % (a.series, a.iteration))
+    return 0
+
+
+def publish(run, path, message):
+    """Commits the report and pushes it. A failure is logged and does not stop the run."""
+    try:
+        for command in (["git", "add", path], ["git", "commit", "-q", "-m", message, "--", path], ["git", "push", "-q", "origin", "HEAD"]):
+            r = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+            if r.returncode != 0:
+                raise RuntimeError("%s: %s" % (" ".join(command[:2]), (r.stderr or r.stdout).strip()))
+        loop.say(run, "the report is committed and pushed")
+    except Exception as e:      # the checkpoint itself is done; the report stays in the working tree
+        loop.say(run, "the report could not be published (%s); it is in %s" % (e, path))
+
+
+# ---------------------------------------------------------------- the report
+
+def f(x, d=3):
+    return "-" if x is None or (isinstance(x, float) and x != x) else ("%." + str(d) + "f") % x
+
+
+def pct(x, d=0):
+    return "-" if x is None else ("%." + str(d) + "f %%") % (100 * x)
+
+
+def quartiles(x, d=0):
+    return "-" if not x else ("%s (%s to %s)" % tuple(("{:,.%df}" % d).format(v) for v in (x[1], x[0], x[2])))
+
+
+def write_report(run, series, iteration, folder=None):
+    run = os.path.abspath(run)
+    d_iter, out, result_path = paths(run, series, iteration)
+    r = json.load(open(result_path))
+    prev = r["previous"]["iteration"]
+    L = []
+    add = L.append
+    add("# Checkpoint of series %s after iteration %d" % (series, iteration))
+    add("")
+    add("Written by `az/python/checkpoint.py` when the checkpoint was done; the numbers are in")
+    add("`RUN/%s/%04d/checkpoint2/result.json`. Nothing here is a reading: it is the record." % (series, iteration))
+    add("")
+    add("## Matches")
+    add("")
+    add("The search on both sides, 64 simulations a move, the openings with both colours, the rules alone.")
+    add("")
+    add("| Against | Games | Won | No winner | Lost | Score | Mean plies | Ends |")
+    add("| --- | --- | --- | --- | --- | --- | --- | --- |")
+    names = {"previous": "the network of iteration %d" % prev, "baseline": "the baseline", "stage_a": "the network of stage A"}
+    for n in ("previous", "baseline", "stage_a"):
+        if n in r:
+            s = r[n]["score"]
+            add("| %s | %d | %d | %d | %d | %.1f %% ± %.1f | %s | %s |" % (names[n], s["games"], s["wins"], s["none"], s["losses"], 100 * s["score"], 100 * s["standard_error"],
+                                                                 "{:,.0f}".format(s["mean_plies"]), ", ".join("%s %d" % kv for kv in sorted(s["ends"].items()))))
+    if "minutes_of_matches" in r:
+        add("")
+        add("The matches ran side by side on one server and took %.0f minutes." % r["minutes_of_matches"])
+    s = r["previous"]["score"]
+    add("")
+    if s["standard_error"] > 0:
+        add("Against the network of iteration %d the score is %.1f %% ± %.1f: %.1f standard errors %s an even score." % (
+            prev, 100 * s["score"], 100 * s["standard_error"], abs(s["score"] - 0.5) / s["standard_error"], "above" if s["score"] >= 0.5 else "below"))
+    if "where" in r:
+        add("")
+        add("## Where the games are won")
+        add("")
+        add("From the records of the matches (`where.py`); a is the network of iteration %d." % iteration)
+        add("")
+        add("| Match | A royal falls | First royal falls at ply, median (quartiles) | Pieces on the board then | a takes the first royal | After a takes it: a wins, no winner, b wins (games) | After b takes it: b wins, no winner, a wins (games) | Plies from the fall to the end: a took it | b took it | a's score if both converted alike | if both took it equally often |")
+        add("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        for n, w in r["where"].items():
+            ta, tb = w["after_a_takes_first"], w["after_b_takes_first"]
+            share, games = w["a_takes_first"], w["games_with_a_fall"]
+            se = math.sqrt(share * (1 - share) / games) if games and share is not None else None
+            add("| against %s | %s | %s | %s | %s ± %s of %d | %s, %s, %s (%d) | %s, %s, %s (%d) | %s | %s | %s | %s |" % (
+                names[n], pct(w["a_royal_falls"]), quartiles(w["first_fall_ply"]), quartiles(w["pieces_at_fall"]), pct(share, 1), f(100 * se, 1) if se is not None else "-", games,
+                pct(ta["taker_wins"]), pct(ta["no_winner"]), pct(ta["taker_loses"]), ta["games"], pct(tb["taker_wins"]), pct(tb["no_winner"]), pct(tb["taker_loses"]), tb["games"],
+                quartiles(ta["plies_after"]), quartiles(tb["plies_after"]), pct(w.get("score_if_equal_conversion")), pct(w.get("score_if_equal_first_royal"))))
+    if "audit" in r:
+        add("")
+        add("## The two networks in the match, from the records")
+        add("")
+        add("| Network | Royals left when all could be kept, per 100,000 plies | Free royals taken where the search decides | Winning captures taken | Mean loss of a capture, pawns |")
+        add("| --- | --- | --- | --- | --- |")
+        for n, label in (("network", "iteration %d" % iteration), ("previous", "iteration %d" % prev)):
+            x = r["audit"][n]
+            add("| %s | %.1f | %s of %d | %s of %s | %s |" % (label, 1e5 * x["left_royal_avoidable"], pct(x.get("free_royal_search_taken")), x.get("free_royal_search_positions", 0),
+                                                       pct(x["winning_capture_taken"], 1), "{:,}".format(x["winning_capture_positions"]), f(x["mean_regret"])))
+    if "finishing" in r:
+        fi = r["finishing"]
+        add("")
+        add("## Finishing, and condition (2′)")
+        add("")
+        add("%d positions of iteration %d that the search values at %.2f or more for a side (%d of its %s episodes have one), played out with the baseline as the defender, cut after %s plies." % (
+            fi["positions"], iteration, fi["value"], fi["episodes_with_a_lead"], "{:,}".format(fi["episodes"]), "{:,}".format(fi["cut"])))
+        add("")
+        add("| The side ahead | Wins | within 512 plies | within 1,024 | Loses | Cut | Plies of the wins, median (quartiles) |")
+        add("| --- | --- | --- | --- | --- | --- | --- |")
+        for n in ("search_baseline", "baseline_baseline"):
+            x = fi["arms"][n]["all"]
+            w = {int(k): v for k, v in x["ahead_wins_within"].items()}
+            add("| %s | %s | %s | %s | %s | %s | %s |" % (fi["arms"][n]["ahead"], pct(x["ahead_wins"]), pct(w[512]), pct(w[1024]), pct(x["ahead_loses"]), pct(x["cut"]), quartiles(x["plies_of_wins"])))
+        c = {int(k): v for k, v in fi["search_less_baseline_against_the_baseline"].items()}
+        add("")
+        add("The search less the baseline, position by position: " + "; ".join("within %s plies %+.1f ± %.1f points" % ("{:,}".format(w), 100 * c[w]["difference"], 100 * c[w]["standard_error"]) for w in sorted(c)) + ".")
+        add("**Condition (2′)** (within 1,024 plies, not lower by more than two standard errors) **%s.**" % ("holds" if fi["condition_2"] else "does not hold"))
+    if "target_weight" in r:
+        w = r["target_weight"]
+        add("")
+        add("## The weight of the policy target")
+        add("")
+        add("Cross-entropy lost by the target under each weight: " + ", ".join("%s: %s" % (k, f(v, 4)) for k, v in sorted(w["cross_entropy_lost"].items(), key=lambda kv: float(kv[0]))) + ".")
+        if w.get("weight_in_use") is not None:
+            add("In use %s; the best weight loses %s ± %s less. By the rule (a change only above two standard errors) the weight from here on is **%s**." % (
+                w["weight_in_use"], f(w.get("best_less_in_use"), 4), f(w.get("best_less_in_use_se"), 4), w["weight"]))
+    # the iterations since the previous checkpoint
+    reports = []
+    for i in range(prev + 1, iteration + 1):
+        p = os.path.join(loop.iteration_dir(run, series, i), "report.json")
+        if os.path.exists(p):
+            reports.append(json.load(open(p)))
+    if reports:
+        add("")
+        add("## The iterations since the previous checkpoint")
+        add("")
+        add("| Iteration | Mix | Minutes | Episodes with a real result | E episodes with a real result | T4 | Endgame starts born | Value loss on unseen rows (constant) | AUC of the value against real results, 257 to 1,024 plies before the end | more than 1,024 | Under the floor of day 1, in a row | Policy alone against the baseline | Royals left when all could be kept, per 100,000 plies | Tripwires fired |")
+        add("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        for rep in reports:
+            ep = rep["episodes"]
+            real = sum(int(round(v["episodes"] * v.get("real_result", 0))) for v in ep.values() if isinstance(v, dict) and "episodes" in v)
+            births = rep.get("archive", {}).get("added", {}).get("births")
+            far = rep.get("far_from_the_end", {})
+            fired = [k for k, v in rep["tripwires"].items() if v["fired"]]
+            add("| %d | %s | %.0f | %d | %s | %s | %s | %s (%s) | %s | %s | %s | %s | %.1f | %s |" % (
+                rep["iteration"], rep.get("mix", "B1"), rep["seconds"] / 60, real, pct(ep.get("E", {}).get("real_result")), pct(rep["t4"]["share"]),
+                "-" if births is None else births, f(rep["unseen"]["loss_value"], 4), f(rep["unseen"]["value_constant"], 4),
+                f(rep["unseen"].get("real_auc_value_1024")), f(rep["unseen"].get("real_auc_value_more")), far.get("in_a_row", "-"),
+                pct(rep["policy_match"]["score"], 1), 1e5 * rep["audit"]["all"]["left_royal_avoidable"], ", ".join(fired) or "none"))
+        floor = next((rep["far_from_the_end"]["floor"] for rep in reports if rep.get("far_from_the_end", {}).get("floor")), None)
+        if floor:
+            add("")
+            add("The floor of day 1 for the value far from the end: %s (257 to 1,024 plies before the end), %s (more than 1,024). Three iterations in a row under it send the mix back to B1." % (
+                f(floor["1024"]), f(floor["more"])))
+    path = os.path.join(folder or os.path.join(ROOT, "az", "checkpoints"), "%s_%04d.md" % (series, iteration))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as out_file:
+        out_file.write("\n".join(L) + "\n")
+    return path
+
+
+def report_main(a):
+    print(write_report(a.run, a.series, a.iteration))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("run")
+    p.add_argument("--run", required=True)
+    p.add_argument("--series", default="iter2")
+    p.add_argument("--iteration", type=int, required=True)
+    p.add_argument("--previous", type=int, required=True, help="the iteration of the previous checkpoint")
+    p.add_argument("--games", type=int, default=200, help="against the network of the previous checkpoint")
+    p.add_argument("--stage-a", action="store_true", help="also a match against the network of stage A")
+    p.add_argument("--stage-a-games", type=int, default=0, help="its games (default: as --games)")
+    p.add_argument("--baseline-games", type=int, default=BASELINE_GAMES)
+    p.add_argument("--finish-positions", type=int, default=400)
+    p.add_argument("--no-weight", action="store_true")
+    p.add_argument("--no-finish", action="store_true")
+    p.add_argument("--publish", action="store_true", help="commit the report and push it")
+    p = sub.add_parser("report")
+    p.add_argument("--run", required=True)
+    p.add_argument("--series", default="iter2")
+    p.add_argument("--iteration", type=int, required=True)
+    a = ap.parse_args()
+    return {"run": run_main, "report": report_main}[a.command](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
