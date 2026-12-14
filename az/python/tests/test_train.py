@@ -20,6 +20,7 @@ from tkaz import episodes as E  # noqa: E402
 from tkaz import lib, model, pieces, records, report, rows, royals, selfplay, server, train  # noqa: E402
 import loop  # noqa: E402
 import probe  # noqa: E402
+import days  # noqa: E402
 import size  # noqa: E402
 import where  # noqa: E402
 
@@ -640,6 +641,94 @@ def test_where_and_size(block):
     check(size.calibration_error([[10, 0.5, 0.25], [0, 0.0, 0.0], [30, -0.5, -0.5]]) == 2.5 / 40, "size: the calibration error")
 
 
+def test_schedule_and_days(tmp):
+    import json
+    # the schedule of a series: the mix and a network put in at an iteration
+    run = os.path.join(tmp, "run_days")
+    os.makedirs(os.path.join(run, "iter2"))
+    cfg = dict(loop.DEFAULTS)
+    check(loop.mix_name(cfg, run, "iter2", 13) == "B1" and loop.mix_of(cfg) is selfplay.MIX_B1, "without a schedule the mix is that of the configuration")
+    days.RUN = run
+    json.dump({"steps": 4000}, open(os.path.join(run, "config.json"), "w"))
+    check(days.set_schedule(run, "mix", 13, "B1.5") and not days.set_schedule(run, "mix", 13, "B1.5"), "the schedule is written once")
+    days.set_schedule(run, "mix", 25, "B1")
+    check([loop.mix_name(cfg, run, "iter2", i) for i in (12, 13, 24, 25, 30)] == ["B1", "B1.5", "B1.5", "B1", "B1"], "the mix holds from its iteration on")
+    check(abs(sum(selfplay.MIXES["B1.5"].values()) - 1) < 1e-9 and selfplay.MIXES["B1.5"][A.START_E] == 0.45, "the half-way mix")
+    days.set_schedule(run, "network", 25, "/somewhere/m.pt")
+    check(loop.network_before(run, "iter2", 25) == "/somewhere/m.pt" and loop.network_before(run, "iter2", 26).endswith("iter2/0025/net.pt")
+          and loop.network_before(run, "iter2", 24).endswith("iter2/0023/net.pt"), "a network is put in at one iteration only")
+    # the value far from the end against the floor of day 1
+    unseen = lambda a, b: {"real_auc_value_1024": a, "real_auc_value_more": b}
+    history = [{"iteration": i, "unseen": unseen(0.98 + 0.001 * i, 0.80 + 0.01 * i)} for i in range(1, 13)]
+    r = report.far_from_the_end({"iteration": 13, "unseen": unseen(0.99, 0.85)}, history)
+    check(not r["below"] and r["in_a_row"] == 0 and abs(r["floor"]["more"] - 0.81) < 1e-9, "far from the end: above the floor of day 1")
+    h13 = {"iteration": 13, "unseen": unseen(0.99, 0.80), "far_from_the_end": report.far_from_the_end({"iteration": 13, "unseen": unseen(0.99, 0.80)}, history)}
+    h14 = {"iteration": 14, "unseen": unseen(0.97, 0.90)}
+    h14["far_from_the_end"] = report.far_from_the_end(h14, history + [h13])
+    r = report.far_from_the_end({"iteration": 15, "unseen": unseen(0.99, 0.70)}, history + [h13, h14])
+    check(h13["far_from_the_end"]["in_a_row"] == 1 and h14["far_from_the_end"]["in_a_row"] == 2 and r["in_a_row"] == 3, "far from the end: three iterations in a row")
+    check(report.far_from_the_end({"iteration": 16, "unseen": unseen(0.99, 0.90)}, history + [h13, h14])["in_a_row"] == 0, "far from the end: the count ends")
+    # the plan of days 2 and 3, from the files on disk
+    def done(i, fired=False, in_a_row=0):
+        d = os.path.join(run, "iter2", "%04d" % i)
+        os.makedirs(d, exist_ok=True)
+        json.dump({"tripwires": {"T4": {"fired": fired, "text": ""}}, "far_from_the_end": {"in_a_row": in_a_row}}, open(os.path.join(d, "report.json"), "w"))
+        open(os.path.join(d, "net.pt"), "w").write("x")
+    def checkpoint(i, score):
+        d = os.path.join(run, "iter2", "%04d" % i, "checkpoint2")
+        os.makedirs(d, exist_ok=True)
+        json.dump({"previous": {"score": {"score": score, "standard_error": 0.03, "games": 200}}}, open(os.path.join(d, "result.json"), "w"))
+    st = {"steps": [], "stopped": None}
+    check(days.next_step(run, st)[0] == "iteration 13", "days: the first step")
+    done(13, fired=True)
+    check(days.after(run, st, "iteration 13") == "tripwire T4 fired in iteration 13", "days: a tripwire stops the run")
+    for i in range(13, 25):
+        done(i, in_a_row=3 if i == 20 else 0)
+    name, command = days.next_step(run, st)
+    check(name == "checkpoint 24" and command[command.index("--previous") + 1] == "12" and command[command.index("--games") + 1] == "200" and "--stage-a" not in command, "days: the checkpoint of day 2")
+    checkpoint(24, 0.44)
+    check(days.next_step(run, st) == ("decision", None) and "below 45" in days.decide(run, dict(st)), "days: below 45 % the run stops")
+    checkpoint(24, 0.70)
+    st_s = dict(st)
+    check(days.decide(run, st_s) is None and st_s["day3"] == "S" and loop.mix_name(cfg, run, "iter2", 25) == "B1", "days: at 70 % day 3 is at size S; the mix goes back to B1 after three iterations under the floor")
+    check(days.next_step(run, st_s)[0] == "iteration 25", "days: day 3 at size S begins")
+    checkpoint(24, 0.55)
+    st_m = dict(st)
+    days.decide(run, st_m)
+    name, command = days.next_step(run, st_m)
+    check(st_m["day3"] == "M?" and name == "training of size M" and command[command.index("--steps") + 1] == str(101270 + 24 * 4000)
+          and command[command.index("--iterations") + 1] == "9-24", "days: below 62.6 % a network of size M is trained for the steps of the series")
+    os.makedirs(os.path.join(run, "size", "M_day3"))
+    open(os.path.join(run, "size", "M_day3", "net.pt"), "w").write("x")
+    name, command = days.next_step(run, st_m)
+    check(name.startswith("match of size M") and command[command.index("--b") + 1] == "iter2_0024" and os.path.islink(os.path.join(run, "size", "iter2_0024", "net.pt")), "days: the match of size M")
+    d = os.path.join(run, "size", "match_M_day3_iter2_0024")
+    os.makedirs(d)
+    json.dump({"score": {"score": 0.50, "standard_error": 0.04, "games": 100}}, open(os.path.join(d, "result.json"), "w"))
+    st_lost = dict(st_m)
+    days.decide_size(run, st_lost)
+    check(days.next_step(run, st_m) == ("decision on the size", None) and st_lost["day3"] == "S" and loop.network_before(run, "iter2", 25) == "/somewhere/m.pt", "days: at 50 % the series stays at size S")
+    json.dump({"score": {"score": 0.56, "standard_error": 0.04, "games": 100}}, open(os.path.join(d, "result.json"), "w"))
+    days.decide_size(run, st_m)
+    check(st_m["day3"] == "M" and loop.network_before(run, "iter2", 25) == os.path.join(run, "size", "M_day3", "net.pt"), "days: above 50 % the series goes on with the network of size M")
+    for i in range(25, 29):
+        done(i)
+    name, command = days.next_step(run, st_m)
+    check(name == "reading after iteration 28" and command[command.index("--against") + 1] == "24", "days: the early reading at size M")
+    d = os.path.join(run, "iter2", "0028", "strength_0024")
+    os.makedirs(d)
+    json.dump({"search_stage_a": {"score": 0.30}}, open(os.path.join(d, "result.json"), "w"))
+    check("below 35" in days.after(run, st_m, "reading after iteration 28"), "days: a reading below 35 % stops the run")
+    json.dump({"search_stage_a": {"score": 0.60}}, open(os.path.join(d, "result.json"), "w"))
+    check(days.after(run, st_m, "reading after iteration 28") is None and days.next_step(run, st_m)[0] == "iteration 29", "days: the second half of a day at size M")
+    for i in range(29, 33):
+        done(i)
+    name, command = days.next_step(run, st_m)
+    check(name == "checkpoint 32" and command[command.index("--games") + 1] == "100" and "--stage-a" in command and command[command.index("--previous") + 1] == "24", "days: the checkpoint of a day at size M")
+    checkpoint(32, 0.6)
+    check(days.next_step(run, st_m) is None, "days: the plan ends after day 3")
+
+
 def main():
     enc = lib.Encoder()
     records.check_sizes(enc)
@@ -652,6 +741,7 @@ def main():
         test_digest_and_archive(tmp, enc, base_files)
         test_probe(tmp, enc)
         test_where_and_size(self_block)
+        test_schedule_and_days(tmp)
     print("%d checks, %d failures" % (checks, failures))
     return 1 if failures else 0
 
