@@ -383,7 +383,7 @@ def leads_main(a):
                     "royals_leader": int(own[0] if leader == stm else other[0]), "royals_other": int(other[0] if leader == stm else own[0]),
                     "episode_end": records.END_NAMES[int(r["end"])], "episode_result": result, "episode_plies_to_end": int(r["plies_to_end"]),
                     "sample": r["sample"].tobytes().hex()})
-    d = out_dir(a.run, "finish")
+    d = out_dir(a.run, a.name)
     json.dump({"series": a.series, "iteration": a.iteration, "value": a.value, "episodes": episodes, "episodes_with_a_lead": len(found), "positions": out},
               open(os.path.join(d, "positions.json"), "w"))
     print("%s: %d positions; %d of the %d episodes of iteration %d have a searched position with a value of %.2f or more for a side" % (
@@ -393,7 +393,8 @@ def leads_main(a):
 def finish_main(a):
     import loop
     cfg = loop.config(a.run)
-    d = out_dir(a.run, "finish")
+    d = out_dir(a.run, a.name)
+    arms = a.arms.split(",") if a.arms else [n for n, _l, _d in ARMS]
     positions = json.load(open(os.path.join(d, "positions.json")))["positions"]
     enc = lib.Encoder()
     samples = [np.frombuffer(bytes.fromhex(p["sample"]), lib.SAMPLE) for p in positions]
@@ -409,36 +410,40 @@ def finish_main(a):
 
     extra = loop.selfplay_options(cfg)
     done = lambda name: os.path.exists(os.path.join(d, name + ".csv"))
-    if not done("baseline_baseline"):
+    if "baseline_baseline" in arms and not done("baseline_baseline"):
         sp.play(os.path.join(d, "play.log"), jobs=jobs_of("baseline_baseline", 0), a="baseline", b="baseline", csv_path=os.path.join(d, "baseline_baseline.csv.tmp"),
                 threads=a.threads, slots=4, seed=a.seed, extra=["--bare-royals-end"])
         os.replace(os.path.join(d, "baseline_baseline.csv.tmp"), os.path.join(d, "baseline_baseline.csv"))
     if a.baseline_only:
         return
-    if not all(done(n) for n, _l, _d in ARMS):
+    if not all(done(n) for n in arms):
         with sp.Server({0: a.net}, os.path.join(d, "server.log")) as server:
             for name, kw in (("search_search", dict(a="net:0", b="net:0", jobs=jobs_of("search_search", 0))),
                              ("search_baseline", dict(a="net:0", b="baseline", jobs=jobs_of("search_baseline", 0))),
                              ("baseline_search", dict(a="net:0", b="baseline", jobs=jobs_of("baseline_search", 1)))):
-                if done(name):
+                if done(name) or name not in arms:
                     continue
                 out = sp.play(os.path.join(d, "play.log"), server=server.address, csv_path=os.path.join(d, name + ".csv.tmp"), threads=cfg["threads"],
                               slots=cfg["slots"], seed=a.seed, extra=extra, **kw)
                 os.replace(os.path.join(d, name + ".csv.tmp"), os.path.join(d, name + ".csv"))
                 print(name + ": " + out.strip().splitlines()[0], flush=True)
-    json.dump({"net": a.net, "options": extra, "cut": a.cut}, open(os.path.join(d, "what.json"), "w"))
-    finish_table(a.run)
+    json.dump({"net": a.net, "options": extra, "cut": a.cut, "arms": arms}, open(os.path.join(d, "what.json"), "w"))
+    finish_table(a.run, a.name)
 
 
-def finish_summary(run):
-    d = out_dir(run, "finish")
+def finish_summary(run, name="finish"):
+    d = out_dir(run, name)
     head = json.load(open(os.path.join(d, "positions.json")))
     positions = head["positions"]
-    cut = json.load(open(os.path.join(d, "what.json")))["cut"]
+    what = json.load(open(os.path.join(d, "what.json")))
+    cut, arms = what["cut"], what.get("arms", [n for n, _l, _d in ARMS])
     pieces_of = np.array([p["pieces"] for p in positions])
     groups = [("all", np.ones(len(positions), bool))] + [(n, (pieces_of >= lo) & (pieces_of < hi)) for n, lo, hi in zip(LEAD_NAMES, LEAD_EDGES[:-1], LEAD_EDGES[1:])]
     out = {"cut": cut, "positions": len(positions), "value": head["value"], "episodes": head["episodes"], "episodes_with_a_lead": head["episodes_with_a_lead"], "arms": {}}
+    won_within = {}
     for name, lead, defend in ARMS:
+        if name not in arms:
+            continue
         games = {int(r["job"]): r for r in sp.read_csv(os.path.join(d, name + ".csv"))}
         res = np.array([{None: 2, 1: 1, 0: 0, -1: -1}[result_for(games[j], p["leader"])] for j, p in enumerate(positions)])
         plies = np.array([int(games[j]["plies"]) for j in range(len(positions))])
@@ -452,6 +457,17 @@ def finish_summary(run):
                           "plies_of_wins": [float(x) for x in np.percentile(plies[won], [25, 50, 75])] if won.any() else None,
                           "mean_plies": float(plies[sel].mean())}
         out["arms"][name] = dict(arm, ahead=lead, defends=defend)
+        won_within[name] = {w: (res == 1) & (plies <= w) for w in (512, 1024, cut)}
+    # condition (2') of the method (training v0.3, 3.3): the search as the side ahead against the baseline as the
+    # defender wins within 1,024 plies at least as often as the baseline does, position by position
+    if "search_baseline" in won_within and "baseline_baseline" in won_within:
+        out["search_less_baseline_against_the_baseline"] = {}
+        for w in (512, 1024, cut):
+            dd = won_within["search_baseline"][w].astype(float) - won_within["baseline_baseline"][w].astype(float)
+            out["search_less_baseline_against_the_baseline"][w] = {"search": float(won_within["search_baseline"][w].mean()), "baseline": float(won_within["baseline_baseline"][w].mean()),
+                                                                   "difference": float(dd.mean()), "standard_error": float(dd.std(ddof=1) / np.sqrt(len(dd)))}
+        c = out["search_less_baseline_against_the_baseline"][1024]
+        out["condition_2"] = bool(c["difference"] >= -2 * c["standard_error"])
     # the episodes themselves, for the side ahead
     res = np.array([2 if p["episode_end"] == "truncated" else p["episode_result"] for p in positions])
     out["episodes_themselves"] = {group: {"positions": int(sel.sum()), "ahead_wins": float((sel & (res == 1)).mean() / sel.mean()), "no_winner": float((sel & (res == 0)).mean() / sel.mean()),
@@ -460,26 +476,33 @@ def finish_summary(run):
     return out
 
 
-def finish_table(run):
-    s = finish_summary(run)
-    json.dump(s, open(os.path.join(out_dir(run, "finish"), "result.json"), "w"), indent=1)
+def finish_table(run, name="finish"):
+    s = finish_summary(run, name)
+    json.dump(s, open(os.path.join(out_dir(run, name), "result.json"), "w"), indent=1)
     f = lambda x: "%.0f %%" % (100 * x)
     q = lambda x: "-" if x is None else "%.0f (%.0f to %.0f)" % (x[1], x[0], x[2])
     print("%d positions with a search value of %.2f or more for a side (%d of %d episodes have one); play-outs cut after %d plies" % (
         s["positions"], s["value"], s["episodes_with_a_lead"], s["episodes"], s["cut"]))
     for group in ["all"] + LEAD_NAMES:
-        n = s["arms"]["search_search"][group]["positions"]
+        n = next(iter(s["arms"].values()))[group]["positions"]
         if not n:
             continue
         print("\npieces on the board: %s (%d positions)\n" % (group, n))
         print("| The side ahead | The defender | The side ahead wins | within 128 plies | within 512 | within 1,024 | No winner | The defender wins | Cut | Plies of the wins, median (quartiles) |")
         print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
         for name, lead, defend in ARMS:
+            if name not in s["arms"]:
+                continue
             r = s["arms"][name][group]
             print("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (lead, defend, f(r["ahead_wins"]), f(r["ahead_wins_within"][128]), f(r["ahead_wins_within"][512]),
                                                                    f(r["ahead_wins_within"][1024]), f(r["no_winner"]), f(r["ahead_loses"]), f(r["cut"]), q(r["plies_of_wins"])))
         e = s["episodes_themselves"][group]
         print("| the episode itself | | %s | | | | %s | %s | %s | |" % (f(e["ahead_wins"]), f(e["no_winner"]), f(e["ahead_loses"]), f(e["cut"])))
+    if "condition_2" in s:
+        c = s["search_less_baseline_against_the_baseline"]
+        print("\nagainst the baseline as the defender, the search less the baseline as the side ahead: " + "; ".join(
+            "within %s plies %+.1f ± %.1f points" % (w, 100 * c[w]["difference"], 100 * c[w]["standard_error"]) for w in c) +
+            ". Condition (2') %s." % ("holds" if s["condition_2"] else "does not hold"))
 
 
 def main():
@@ -521,8 +544,11 @@ def main():
     le.add_argument("--positions", type=int, default=400)
     le.add_argument("--value", type=float, default=0.9, help="the search value (win less loss) for a side, at least")
     le.add_argument("--seed", type=int, default=20261212)
+    le.add_argument("--name", default="finish", help="the folder of the test in RUN/probe/endings")
     fi = sub.add_parser("finish")
     fi.add_argument("--run", required=True)
+    fi.add_argument("--name", default="finish")
+    fi.add_argument("--arms", default=None, help="the pairings to play, comma separated (default: all four): " + ", ".join(n for n, _l, _d in ARMS))
     fi.add_argument("--net", default=None)
     fi.add_argument("--cut", type=int, default=2048)
     fi.add_argument("--threads", type=int, default=20)
@@ -539,7 +565,7 @@ def main():
     if a.cmd == "near" and not a.baseline and not a.net:
         ap.error("near needs --net or --baseline")
     if a.cmd == "finish" and a.table:
-        return finish_table(a.run)
+        return finish_table(a.run, a.name)
     return {"starts": starts_main, "positions": positions_main, "near": near_main, "table": table_main, "value": value_main,
             "leads": leads_main, "finish": finish_main}[a.cmd](a)
 
