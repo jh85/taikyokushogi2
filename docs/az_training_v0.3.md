@@ -10,6 +10,10 @@ of a free royal was played out to real results ([`az/REPORT_restart.md`](../az/R
 sections 4 to 7). The changes are in the second table below and in the text of the sections
 they name; the series of the restart goes on under them from its third iteration.
 
+**Changed on 2026-12-14**, before days 2 and 3 of that series (sections 11 to 15 of the same
+report): the condition for the move to B2, a mix half-way to it, the daily checkpoint, a rule
+for the size of the network, and runs that do not depend on a session. Third table below.
+
 ## Changes from v0.2
 
 | | v0.2 | v0.3 | Where |
@@ -42,6 +46,26 @@ own games the two moves are not told apart. So a search that passes over the cap
 to be at fault, and nothing is repaired there. What the play-outs show as weak is the end of thin
 games: a royal's lead on a board with few pieces is mostly not converted, and the episodes are
 cut. Rows 4 to 6 measure that. No repair of it is part of the method yet.
+
+## Changes of 2026-12-14
+
+| | Until then | Now | Where |
+| --- | --- | --- | --- |
+| 1 | The move from B1 to B2 needs endgame episodes that end as often as the baseline's from the same starts | It needs the search to win won positions against the baseline as the defender as often as the baseline does: condition (2′) | 3.3 |
+| 2 | Mix B1 until the move to B2 | From iteration 13 the mix B1.5, half-way: O 10 %, M 35 %, E 45 %, full games 10 %. Back to B1 if the value far from the end falls under the floor of day 1 three iterations in a row. The step to B2 is decided after a day of it | 3.3, 6.1 |
+| 3 | The daily checkpoint: 200 games against the baseline, 200 against the network of stage A, the policy alone, the weight, two sets of play-outs | 200 games against the network of the previous checkpoint, 50 against the baseline alongside, where the games are won, the weight, two pairings of the finishing test. Against the network of stage A at the end of day 3 | 6.2 |
+| 4 | Sizes M and L and attention are tested at the first checkpoint, by held-out loss | Tested by matches (2026-12-13): M beats S at equal steps and costs 2.1 times the time. The series stays at S for day 2; a rule decides the change to M after it | 6.5 |
+| 5 | A day's run is started from a session and watched by it | Days run detached, as one run with a state, a lock and a log for every step (`days.py`). It goes on into the next day by rules and stops by rules | 6.4 |
+
+Why: between two searches the first royal falls near ply 650 and three quarters of a game are
+played after it; half the gain of self-play is in who takes that royal and half in what follows;
+the agent's games are long because its search defends better than the baseline, not because it
+cannot finish (it finishes won positions as often as the baseline against the same defender, and
+sooner). So the old condition, which compared how often episodes end, moved away as the agent
+improved, and an endgame-first mix is no longer needed as a repair. B2 was drawn up on the
+baseline's games, where the royal falls in the middle of the game; it would give the phase that is
+most of a real game half its share and halve the rows that are anchored in a real result, so the
+step is taken half-way first.
 
 ## Summary
 
@@ -214,6 +238,7 @@ Shares are of plies, not of episodes.
 | | O | M | E | Full games |
 | --- | --- | --- | --- | --- |
 | Stage B1 | 5 % | 25 % | 60 % | 10 % |
+| Stage B1.5 (from iteration 13 of series `iter2`) | 10 % | 35 % | 45 % | 10 % |
 | Stage B2 | 20 % | 40 % | 30 % | 10 % |
 | Horizon H in plies | 512 | 512 | 1,024 | 6,000 |
 
@@ -222,10 +247,33 @@ Shares are of plies, not of episodes.
   they are the reference for the measures of 6.1 and for the classes of 3.2. A full game cut at
   6,000 plies is truncated like any other episode. Under baseline play that would be 3.6 % of
   them.
-- **The move from B1 to B2** is made when two things hold at a strength checkpoint: the value head
-  predicts the real result of unseen endgame episodes clearly better than material does (6.1),
-  and endgame episodes end with an exact result at least as often as the baseline's from the same
-  starts (T4). It is not tied to a number of plies.
+- **The move from B1 to B2** is made when two things hold at a strength checkpoint. (1) The value
+  head predicts the real result of unseen episodes clearly better than material does (6.1).
+  (2′) From positions of the latest iteration that the search values at 0.90 or more for a side
+  (win less loss; the first such position of an episode, 400 episodes drawn at random), the
+  search of self-play as the side ahead, against the baseline as the defender, wins within 1,024
+  plies at least as often as the baseline does from the same positions: not lower by more than
+  two standard errors of the difference, position by position (`endings.py leads`, `finish`).
+  It is not tied to a number of plies.
+- Until 2026-12-13 the second condition was that endgame episodes end with an exact result at
+  least as often as the baseline's from the same starts. It cannot be what is wanted: the agent's
+  episodes end less often because its defender is better (`az/REPORT_restart.md`, section 14),
+  so the condition moves away as the agent improves. (2′) asks what it meant to ask, whether the
+  agent brings a won endgame home, against a defender that does not get stronger with the agent.
+  T4 stays as a tripwire.
+- **Both conditions held at the checkpoint after iteration 12** (2026-12-13: 77.8 % against
+  77.5 % within 1,024 plies, +0.2 ± 2.4 points). The step is taken half-way first: **B1.5 from
+  iteration 13**. Whether B2 follows is decided after a day of it, from where the games are won
+  (`where.py`) and from the value against real results.
+- **Back to B1.** Every iteration reports the AUC of the value against the real result on unseen
+  rows more than 256 plies before the end of their episode, in two classes (257 to 1,024 plies,
+  and more), each against its lowest value of day 1 (iterations 1 to 12: 0.979 and 0.766). If
+  one of the two is under its floor in three iterations in a row, the mix goes back to B1 at the
+  next checkpoint. It is a reported number and a rule for the checkpoint, not a tripwire. The
+  reason for it: real results come from E episodes and full games only, and the mix B1.5 has a
+  quarter fewer E plies than B1.
+- The mix of a series is in its schedule (`SERIES/schedule.json`), which says from which
+  iteration on a mix holds; the report of an iteration names its mix.
 
 ### 3.4 Search
 
@@ -443,13 +491,46 @@ to it.
 
 ### 6.2 Once a day: the strength checkpoint
 
-200 games against the baseline player, 64 simulations on every move, limit 10,000 plies. All
-games count, a game without a winner as half, and the length of the won games is reported. About
-45 minutes. From the third day on also 100 games against the checkpoint of two days before.
+Since 2026-12-14 (`checkpoint.py`; the record of each is written to `az/checkpoints` and
+published when the checkpoint is done):
 
-Also 200 games against the network of stage A, from the same openings: the first measure of
-progress that does not go through the baseline. And the weight of the policy target for the
-iterations that follow, by the rule of 4.2.
+1. **200 games against the network of the previous checkpoint**, the search on both sides. This
+   is the measure of progress. A match against a fixed, weaker opponent stops telling two
+   stronger networks apart: against the network of stage A the networks after iterations 4 and
+   12 scored 71.5 % and 69.8 %, and against each other 58.2 %. With a standard error of about
+   3.3 points, 200 games show a gain of that size at two and a half standard errors; 100 games
+   would not.
+2. **50 games against the baseline alongside**, on the same server (25 openings, both colours):
+   the check against collapse. It adds no time.
+3. **Where the games are won**, from the records of match 1 (`where.py`): the fall of the first
+   royal, who takes it, and what follows. No GPU.
+4. **The weight of the policy target** for the iterations that follow, by the rule of 4.2.
+5. **Finishing**: the two pairings of condition (2′) of 3.3, the search and the baseline as the
+   side ahead against the baseline as the defender. About 10 minutes.
+6. **Against the network of stage A** once more at the end of day 3, as the fixed yardstick.
+
+All games count, a game without a winner as half. The time of a match is the time of its longest
+games, not the number of its games: all games run at once, and a game that reaches the move limit
+plays 10,000 plies of 64 simulations one after another. 100 games took 3 hours, 200 games 4 hours
+15 to 40 minutes. A shorter limit is not a neutral saving: counting games longer than 6,000 plies
+as without a winner takes two points off the stronger side's score. More worker threads do not
+shorten a match. So the checkpoint is about 4 hours 40 minutes, nearly all of it match 1.
+
+**If the series is at size M** (6.5), the checkpoint is kept to about a fifth of the machine's
+time by fewer games: 100 against the network of the previous checkpoint and 100 against the
+network of stage A, 50 against the baseline. That leaves a standard error of about 4.5 points on
+the measure of progress, in place of 3.3: a gain of 9 points is then at two standard errors.
+The time is an estimate: 99 games with size M on one side took 4 hours 43 minutes, so the three
+matches side by side should take about 6 hours, after 8 iterations of about 3 hours each.
+
+**The run goes on into the next day without an answer** if no tripwire fired and match 1 is at
+45 % or more; otherwise it stops (6.4).
+
+Until 2026-12-13 the checkpoint was 200 games against the baseline, 200 against the network of
+stage A, 200 of the policy alone against the baseline, the weight, and the two sets of play-outs
+below; it took 6 hours 57 minutes after iteration 12. The policy alone is played at every
+iteration anyway. The play-outs answered their questions (`az/REPORT_restart.md`, sections 4, 9
+and 14) and are made on request.
 
 **An early reading** (since 2026-12-11): after iteration 4, 100 games of the search with that
 network against the search with the network of stage A, on the first 50 openings with both
@@ -474,8 +555,9 @@ network (since 2026-12-11):
 survivor. No aids and no bare-royal option: the rules alone. The openings are 100 positions after
 24 plies of baseline play, each played with both colours.
 
-At the first strength checkpoint attention and the sizes M and L are tested again on the self-play
-records, by held-out loss (decision 1 on the Phase 0 report).
+At the first strength checkpoint attention and the sizes M and L were to be tested again on the
+self-play records, by held-out loss (decision 1 on the Phase 0 report). What was done instead,
+and why a held-out loss does not decide it, is in 6.5.
 
 ### 6.3 Tripwires
 
@@ -492,7 +574,8 @@ archive with the same horizons.
 | T6 | Score against the baseline, pooled over two checkpoints | More than 10 points below the best pooled score before. Applied to the daily match and to the policy alone at every iteration |
 | T7 | Episodes without any capture or promotion | More than twice the baseline's share, and at least 5 points more |
 | T8 | AUC of the value against real results, up to 64 plies before the end | Below the material predictor's in 5 iterations in a row |
-| S | The early reading of strength after iteration 4 (6.2) | The score against the network of stage A is below 35 % |
+| S | The early reading of strength: after iteration 4 against the network of stage A (6.2), and after the fourth iteration at a new size against the network it replaced (6.5) | The score is below 35 % |
+| C | The checkpoint's match against the network of the previous checkpoint (6.2) | Below 45 %: the run does not go on into the next day |
 
 For T4 an end at the bare-royal table counts as a real result, for the agent and for the baseline
 alike.
@@ -510,6 +593,58 @@ boards do not end, and T4 is the tripwire on episodes that end.
 
 The milestones are those agreed in the design review: M1 against the random players, M2 more than
 half against the baseline, M3 at least 90 % against the baseline.
+
+### 6.4 Runs of more than a day
+
+Days 2 and 3 of a series are one run that does not depend on a session (`days.py`, started by
+`az/scripts/start_days.sh`). The run does one step after another: an iteration, a checkpoint, a
+training, a match. Each step is a command of its own with its own log file; what the run decided
+is in `RUN/days/state.json` and `RUN/days/log.txt`. The next step is found from the files on
+disk, so a run that was interrupted is taken up by starting it again, and a lock keeps two runs
+from working on one series. The rules it follows:
+
+- After every iteration: stop if a tripwire fired.
+- After the checkpoint of a day: stop if match 1 is below 45 %; the mix goes back to B1 if the
+  rule of 3.3 says so; the size of the next day by the rule of 6.5.
+- Day 2 is iterations 13 to 24. Day 3 is iterations 25 to 36 at size S, or 25 to 32 at size M.
+  After day 3 the run stops.
+- Everything uses GPU 0 only; the run sets that for its steps itself.
+
+### 6.5 The size of the network
+
+Measured on 2026-12-13 (`az/REPORT_restart.md`, section 13; `size.py`): the trunk R at sizes S
+and M from fresh weights on the same rows.
+
+- At equal steps the held-out losses differ in the third decimal, and M wins 62.6 % ± 2.7 of 199
+  games against two networks of size S. A held-out loss does not decide a question of size; a
+  match does.
+- At equal time of training (half the steps) M scores 44.0 % ± 3.8: it is ahead only once it has
+  had the steps.
+- M costs 2.1 times the time, in self-play and in training: about 8 iterations a day in place
+  of 17. L costs 3.5 times S and the attention trunk at size M 3.2 times; neither was trained.
+- An M trained for two hours from fresh weights scores 38 % against the network of the series
+  after iteration 12. A change of size has to start from a network that is as strong.
+
+**The rule** (decided on 2026-12-14). Day 2 runs at size S. If the network after day 2 scores
+less than 62.6 % against the checkpoint of day 1, a day of S is worth less than the size, and:
+
+1. a network of size M is trained from fresh weights on the window of that moment (the last 16
+   iterations, 4 record files of each held out), for as many steps as the series' network has
+   had (the steps of stage A and 4,000 an iteration), the learning rate falling on a cosine from
+   1e-3 to a twentieth of it after a warm-up of 300 steps; the network with the lowest held-out
+   loss on the way is the one kept. It takes about 16 hours, and an interrupted training goes on
+   from its last score;
+2. it plays 100 games against the network of size S, and the series changes to it only if it
+   scores more than 50 %;
+3. a day at size M is 8 iterations of the same plies and steps, with the early reading "S" after
+   the fourth: 100 games against the network it replaced, stop below 35 %;
+4. the change is an entry in the schedule of the series: the network that an iteration starts
+   from. The rows, the window and the archive are those of the series and do not depend on the
+   size.
+
+If the day gains 62.6 % or more, S goes on and the question comes back at the next checkpoint.
+The rule assumes that M's lead at 24,000 steps holds at 200,000; the match of point 2 is there to
+catch it if it does not. L and the attention trunk wait until M is settled.
 
 ## 7. Budget
 
