@@ -19,7 +19,9 @@ loop, and the schedule of the curves of stage A: 300 steps of warm-up, then a co
 twentieth of it over the steps. Scored at the end, and every --every steps on the way (there the
 learning rate is not yet low: these are for the shape of the curve, not for a comparison at equal
 time; for that, train a network with fewer steps). Time is the time of the training steps alone,
-so nothing else may use the GPU meanwhile.
+so nothing else may use the GPU meanwhile. A training that was interrupted goes on from its last
+score when the same command is given again; with --keep-best the network that is kept is the one
+with the lowest held-out loss among those scores.
 
 Results: RUN/size/NAME/{net.pt,result.json,log.txt}, RUN/size/speed.json, RUN/size/match_A_B/.
 """
@@ -150,8 +152,15 @@ def train_main(a):
         b["real_calibration_error"] = calibration_error(b["real_calibration"]) if b.get("real_calibration") else None
         return {"selfplay": r, "baseline": b}
 
-    loader = train.Loader(window, a.batch, w, seed=a.seed)
-    history, running, t_train, seen = [], {}, 0.0, 0
+    history, running, t_train, seen, best = [], {}, 0.0, 0, None
+    last_path, result_path = os.path.join(out, "last.pt"), os.path.join(out, "result.json")
+    if os.path.exists(last_path) and os.path.exists(result_path):      # a training that was interrupted goes on from its last score
+        ck = torch.load(last_path, map_location="cpu", weights_only=False)
+        tr.restore(ck)
+        history = json.load(open(result_path))["history"]
+        t_train, seen, best = ck["minutes"] * 60, ck["rows_seen"], ck.get("best")
+        say("taken up again at step %d (%.1f minutes of training so far)" % (tr.steps, t_train / 60))
+    loader = train.Loader(window, a.batch, w, seed=a.seed + tr.steps)
     while tr.steps < a.steps:
         t1 = time.time()
         warm = min(1.0, (tr.steps + 1) / 300)
@@ -173,11 +182,32 @@ def train_main(a):
             say("held out at step %d, %.1f min: " % (tr.steps, t_train / 60) + "; ".join(
                 "%s: " % name + ", ".join("%s %s" % (label, "-" if r[name].get(k) is None else "%.4f" % r[name][k]) for k, label in KEYS[:6])
                 for name in ("selfplay", "baseline")))
-            loop.write_json(os.path.join(out, "result.json"), {
+            held_loss = r["selfplay"]["loss_value"] + r["selfplay"]["loss_policy"]
+            is_best = best is None or held_loss < best["loss"]
+            if is_best:
+                best = {"loss": held_loss, "steps": tr.steps}
+            loop.write_json(result_path, {
                 "args": vars(a), "parameters": sum(p.numel() for p in net.parameters()), "rows": own, "stage_a_share": share, "held_rows": len(held),
-                "held_real_rows": int(held_real.sum()), "peak_memory_gib": torch.cuda.max_memory_allocated() / 2 ** 30, "history": history})
+                "held_real_rows": int(held_real.sum()), "peak_memory_gib": torch.cuda.max_memory_allocated() / 2 ** 30, "history": history, "best": best})
+            extra = {"size": a.size, "minutes": t_train / 60, "rows_seen": seen, "best": best}
+            if tr.steps < a.steps:
+                torch.save(tr.checkpoint(extra), last_path + ".tmp")
+                os.replace(last_path + ".tmp", last_path)
+            if a.keep_best and is_best and tr.steps < a.steps:
+                torch.save(tr.checkpoint(extra), os.path.join(out, "best.pt"))
     loader.close()
-    torch.save(tr.checkpoint({"size": a.size, "minutes": t_train / 60}), os.path.join(out, "net.pt"))
+    # net.pt is written last: it says that the training is done. With --keep-best it is the network with the lowest
+    # held-out loss (value and policy, on the held-out rows of self-play) among the scores on the way and the end.
+    final = os.path.join(out, "net.pt")
+    if a.keep_best and best and best["steps"] != tr.steps and os.path.exists(os.path.join(out, "best.pt")):
+        os.replace(os.path.join(out, "best.pt"), final + ".tmp")
+        say("the network of step %d has the lowest held-out loss (%.4f); it is the one kept" % (best["steps"], best["loss"]))
+    else:
+        torch.save(tr.checkpoint({"size": a.size, "minutes": t_train / 60}), final + ".tmp")
+    os.replace(final + ".tmp", final)
+    for leftover in (last_path, os.path.join(out, "best.pt")):
+        if os.path.exists(leftover):
+            os.remove(leftover)
     say("done: %d steps, %.1f minutes of training, %.0f rows/s" % (tr.steps, t_train / 60, seen / t_train))
 
 
@@ -302,6 +332,7 @@ def main():
     p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--held", type=int, default=4, help="record files of every iteration that are held out")
+    p.add_argument("--keep-best", action="store_true", help="keep the network with the lowest held-out loss among the scores on the way, not the last one")
     p.add_argument("--eval-rows", type=int, default=60000)
     p = sub.add_parser("speed")
     p.add_argument("--run", required=True)
