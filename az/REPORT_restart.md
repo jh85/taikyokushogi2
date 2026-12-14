@@ -1123,7 +1123,7 @@ The search on both sides, 64 simulations a move, the openings with both colours,
 | M against S, both 24,000 steps | 39 | 41 | 19 | 60.1 % ± 3.7 | 6,213 |
 | M against the second seed of S, both 24,000 steps | 51 | 28 | 21 | 65.0 % ± 4.0 | 5,659 |
 | The two together | 90 | 69 | 40 | 62.6 % ± 2.7 | 5,934 |
-| M with 11,500 steps against S with 24,000 (equal time) | | | | running | |
+| M with 11,500 steps against S with 24,000 (equal time) | 23 | 42 | 35 | 44.0 % ± 3.8 | 6,447 |
 | M with 24,000 steps against the network of the series after iteration 12, first run | 27 | 22 | 51 | 38.0 % ± 4.2 | 4,806 |
 | The same match, second run | 21 | 33 | 46 | 37.5 % ± 3.9 | 5,373 |
 
@@ -1138,6 +1138,11 @@ The search on both sides, 64 simulations a move, the openings with both colours,
   royals left to be taken do not separate the two (6.5 against 12.7 per 100,000 plies in the
   first match, 19.4 against 11.3 in the second); the mean loss of a capture is a little lower
   for M in both (0.22 against 0.25 pawns, 0.26 against 0.32).
+- **At equal time of training M is not ahead**: 44.0 % ± 3.8 with half the steps, which is
+  below an even score by one and a half standard errors. Here the match and the held-out losses
+  agree. M's lead is the lead of a network that has had the same number of steps, at twice the
+  time; in the loop the steps are the smaller part of the cost (20 of about 180 minutes of an
+  iteration at M) and the plies the larger.
 - **The M trained from fresh weights is behind the network of the series**: 38.0 % and 37.5 %.
   It is about as far behind the network after iteration 12 as the network after iteration 4 is
   (41.8 %, section 11.2). Since M beats the S of the same training by 62.6 %, an S trained this
@@ -1152,10 +1157,9 @@ The search on both sides, 64 simulations a move, the openings with both colours,
   matches were each played by one process.
 - Networks trained for an hour or two from scratch play less decisive games than those of the
   loop: 35 % of these games have no winner, against 12 % between the networks of the series.
-- **The held-out losses did not predict this.** Two networks whose losses differ in the third
-  decimal are 60 to 65 % apart in play. I take from it that for a question of size or of the
-  trunk the losses are not enough and a match is needed, and that the statement "behind at equal
-  time" above is weaker than it looks.
+- **At equal steps the held-out losses did not predict the matches.** Two networks whose losses
+  differ in the third decimal are 60 to 65 % apart in play. I take from it that for a question
+  of size or of the trunk the losses are not enough and a match is needed.
 
 ### 13.4 What M costs
 
@@ -1283,7 +1287,9 @@ which S gains less, and the checkpoint of day 2 measures exactly that:
   checkpoint.
 
 The rule assumes that M's lead at 24,000 steps holds at 150,000; the match before the change is
-there to catch it if it does not. I would not train L or the attention trunk now: they cost 3.5
+there to catch it if it does not. The match at equal time (44.0 % ± 3.8 for an M with half the
+steps) says the same from the other side: M is ahead only once it has had the steps, so a
+shorter training of M is no way to make the change cheaper. I would not train L or the attention trunk now: they cost 3.5
 and 3.2 times S a ply (13.4), and M has to be settled first.
 
 ### 15.2 The mix
@@ -1438,4 +1444,5 @@ gone. The method document has the new rule for the weight; the mix, the conditio
 checkpoint are proposals and are not in it. The match of iteration 12 against iteration 4 is in
 `iter2/0012/strength_0004`, the numbers of section 12 in `probe/where.json`, the networks and
 matches of section 13 in `size`, the play-outs of section 14 in `probe/endings/finish`. The
-engine is untouched. Tests pass (595 checks). Days 2 and 3 have not been started.
+engine is untouched. Tests pass (595 checks). Nothing is running. Days 2 and 3 have not been
+started.
