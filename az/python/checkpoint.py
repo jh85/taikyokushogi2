@@ -142,6 +142,8 @@ def publish(run, path, message):
     """Commits the report and pushes it. A failure is logged and does not stop the run."""
     try:
         for command in (["git", "add", path], ["git", "commit", "-q", "-m", message, "--", path], ["git", "push", "-q", "origin", "HEAD"]):
+            if command[1] == "commit" and subprocess.run(["git", "diff", "--cached", "--quiet", "--", path], cwd=ROOT).returncode == 0:
+                continue        # the page is in the repository as it is: a checkpoint that was run again
             r = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
             if r.returncode != 0:
                 raise RuntimeError("%s: %s" % (" ".join(command[:2]), (r.stderr or r.stdout).strip()))
