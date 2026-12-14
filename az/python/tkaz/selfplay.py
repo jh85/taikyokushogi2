@@ -173,6 +173,8 @@ def finish_match(out_dir, name):
 
 MIX_B1 = {A.START_O: 0.05, A.START_M: 0.25, A.START_E: 0.60, A.START_FULL: 0.10}
 MIX_B2 = {A.START_O: 0.20, A.START_M: 0.40, A.START_E: 0.30, A.START_FULL: 0.10}
+MIX_B1_5 = {A.START_O: 0.10, A.START_M: 0.35, A.START_E: 0.45, A.START_FULL: 0.10}       # half-way (training v0.3, 3.3; day 2 of series iter2)
+MIXES = {"B1": MIX_B1, "B1.5": MIX_B1_5, "B2": MIX_B2}
 HORIZONS = {A.START_O: 512, A.START_M: 512, A.START_E: 1024, A.START_FULL: 6000}
 # Mean length of an episode by kind under baseline play, to start with (review 3.4 and 3.5).
 MEAN_PLIES = {A.START_O: 512, A.START_M: 480, A.START_E: 360, A.START_FULL: 2450}

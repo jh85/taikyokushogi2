@@ -166,8 +166,25 @@ def reference_main(a):
     say(run, "reference audit: " + json.dumps(ref["audit"]["all"]))
 
 
-def mix_of(cfg):
-    return sp.MIX_B1 if cfg["mix"] == "B1" else sp.MIX_B2
+def schedule(run, series):
+    """What changes in the course of a series: SERIES/schedule.json, {"mix": {"13": "B1.5"}, "network": {"25": PATH}}.
+    An entry holds from its iteration on."""
+    path = os.path.join(run, series, "schedule.json") if series else None
+    return json.load(open(path)) if path and os.path.exists(path) else {}
+
+
+def scheduled(run, series, what, i, default=None):
+    """The entry of the schedule for `what` that holds at iteration i (the one with the greatest iteration up to i)."""
+    entries = {int(k): v for k, v in schedule(run, series).get(what, {}).items() if int(k) <= i}
+    return entries[max(entries)] if entries else default
+
+
+def mix_name(cfg, run=None, series=None, i=0):
+    return scheduled(run, series, "mix", i, cfg["mix"])
+
+
+def mix_of(cfg, run=None, series=None, i=0):
+    return sp.MIXES[mix_name(cfg, run, series, i)]
 
 
 def horizons_of(cfg):
@@ -431,6 +448,11 @@ def iteration_dir(run, series, i):
 
 
 def network_before(run, series, i):
+    """The network an iteration plays with and trains on from: that of the iteration before, unless the
+    schedule of the series puts another one in at exactly this iteration (a change of size)."""
+    other = schedule(run, series).get("network", {}).get(str(i))
+    if other:
+        return other
     return stage_a_net(run) if i <= 1 else os.path.join(iteration_dir(run, series, i - 1), "net.pt")
 
 
@@ -494,7 +516,7 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
     history = [json.load(open(os.path.join(iteration_dir(run, series, k), "report.json"))) for k in range(1, i)
                if os.path.exists(os.path.join(iteration_dir(run, series, k), "report.json"))]
     reference = json.load(open(os.path.join(run, "reference.json")))
-    rep = {"iteration": i, "series": series, "network": net_path, "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+    rep = {"iteration": i, "series": series, "network": net_path, "started": time.strftime("%Y-%m-%d %H:%M:%S"), "mix": mix_name(cfg, run, series, i)}
 
     # ---- self-play, and next to it the policy alone against the baseline
     jobs = os.path.join(d_iter, "jobs.txt")
@@ -507,7 +529,7 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
             for k, name in A.START_NAMES.items():
                 if name in src["episodes"]:
                     mean_plies[k] = max(1.0, src["episodes"][name]["mean_plies"])
-        count, _drawn = sp.plan(rng, arc, enc, jobs, plies, mix=mix_of(cfg), horizons=horizons_of(cfg), mean_plies=mean_plies,
+        count, _drawn = sp.plan(rng, arc, enc, jobs, plies, mix=mix_of(cfg, run, series, i), horizons=horizons_of(cfg), mean_plies=mean_plies,
                                 class_shares=cfg["class_shares"])
         for f in glob.glob(os.path.join(d_iter, "games", "*.tkg")):
             os.remove(f)
@@ -605,7 +627,9 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
     # ---- tripwires
     trip = report.tripwires(rep, history, reference)
     rep["tripwires"] = {k: {"fired": bool(f), "text": text} for k, (f, text) in trip.items()}
+    rep["far_from_the_end"] = report.far_from_the_end(rep, history)
     rep["reported"] = report.reported(rep, history, reference)
+    rep["reported"]["value far from the end"] = rep["far_from_the_end"]["text"]
     write_json(os.path.join(d_iter, "report.json"), rep)
     say(run, "%s %d: %s" % (series, i, summary_line(rep)))
     fired = [k for k, (f, _t) in trip.items() if f]
