@@ -6,6 +6,7 @@
     $P play --run RUN --match "label=PREFIX:NET_A:NET_B,..." [--sample 30] [--more 10000]  # their last positions played on
     .venv/bin/python az/python/limit.py played --run RUN                                  # the table of that
     .venv/bin/python az/python/limit.py episodes --run RUN --iterations 1-12,25-36        # the cut endgame episodes of self-play (CPU)
+    .venv/bin/python az/python/limit.py captures --run RUN --match "label=PREFIX:NAME_A:NAME_B" --self-play 12,24,36   # a royal that can be taken (CPU)
 
 `games`: for every game of a match (records PREFIX-*.tkg, agent a the first of the two) that ended at
 the move limit: the pieces, the royals and the material of both sides at the end, the value of the
@@ -14,7 +15,11 @@ last capture or promotion, and the captures of the last 1,000 plies. `play` take
 of such games and lets the same two networks play on, in the same colours, under the settings of a
 match, for `--more` plies more: how many end, when and for whom. The history of repetitions is not
 carried over. `episodes`: the endgame episodes of self-play that were cut at their horizon, by the
-pieces on the board and by the value at the cut. Everything is written to RUN/probe/limit.
+pieces on the board and by the value at the cut. `captures`: the positions in which the mover can
+take a royal, in decided games and in the others: the prior on the capture, whether the search
+looks at it, its value against the other moves, whether it is played, and the policy target on it.
+`roots`: how far apart the search's values of the root moves are, in decided positions and in the others.
+Everything is written to RUN/probe/limit.
 """
 import argparse
 import glob
@@ -522,6 +527,245 @@ def episodes_main(a):
         print("| %s | %s |" % (name, " | ".join(" | ".join("%.1f %%" % (100 * x / max(1, result[l]["cut"])) for x in result[l]["table"][k]) for l in labels)))
 
 
+# ---------------------------------------------------------------- a royal that can be taken, in decided positions
+
+CAPTURE = np.dtype([("group", "u1"), ("decided", "?"), ("by_rule", "?"), ("took", "?"), ("detail", "?"), ("looked_at", "?"), ("first_by_prior", "?"),
+                    ("prior", "<f4"), ("rank", "<u2"), ("q_capture", "<f4"), ("q_other", "<f4"), ("q_played", "<f4"), ("target", "<f4"),
+                    ("royals_behind", "u1"), ("free", "?"), ("value", "<f4"), ("pieces", "<u2"), ("game", "<u4"), ("full", "?")])
+
+
+def captures_file(args):
+    """The plies of the record file at which the mover can take a royal. With `self_play` the position counts as
+    decided if the search's value for the mover is 0.9 or more; otherwise if the game has a lead that holds
+    to the end (lead_of), the ply is after its beginning and the mover is the side ahead. group: the agent
+    that moves (a match) or 0 (self-play)."""
+    from tkaz import royals as R
+    path, self_play, target_scale, file_index = args
+    enc = rows.encoder()
+    out = []
+    for game_index, game in enumerate(records.read_games(path), 100000 * file_index):
+        h, n = game.header, game.moves
+        if n == 0:
+            continue
+        s = enc.scan(game.raw, n, True, 0)
+        sente_first = game.start_sfen.split()[1] == "b"
+        sente_agent = int(h["sente_agent"])
+        t = np.arange(n)
+        agent_of = np.where((t % 2 == 0) == sente_first, sente_agent, 1 - sente_agent)
+        plies = game.plies[:n]
+        mover = plies["mix"][:, 0].astype(np.float64) - plies["mix"][:, 2].astype(np.float64)
+        if self_play:
+            decided = mover >= 0.9
+        else:
+            lead_from, lead_side = lead_of(np.where(agent_of == 0, mover, -mover))
+            decided = np.zeros(n, bool) if lead_from is None else ((t >= lead_from) & (agent_of == lead_side))
+        idx = np.nonzero((s["audit"] & lib.AUDIT_ROYAL_CAPTURABLE != 0) & (plies["kind"] != records.KIND_ENGINE))[0].astype(np.uint32)
+        if not len(idx):
+            continue
+        samples, _r, _f = enc.replay(game.raw, idx)
+        e = enc.encode(samples)
+        for k, ply in enumerate(idx):
+            ply = int(ply)
+            p = plies[ply]
+            b, c = e["move_begin"][k], e["move_begin"][k + 1]
+            royal = np.nonzero(e["royals_captured"][b:c] > 0)[0]            # in the order of the search's move list
+            if not len(royal):
+                continue
+            mover_is_sente = (ply % 2 == 0) == sente_first
+            rec = np.zeros(1, CAPTURE)[0]
+            rec["group"], rec["decided"] = (0 if self_play else int(agent_of[ply])), bool(decided[ply])
+            rec["by_rule"] = bool(s["by_rule"][ply]) or p["kind"] != records.KIND_SEARCHED
+            rec["took"], rec["free"] = bool(s["royals_taken"][ply] > 0), bool(s["audit"][ply] & lib.AUDIT_ROYAL_FREE)
+            rec["royals_behind"] = int(s["royals"][ply][1 if mover_is_sente else 0])
+            rec["value"], rec["pieces"], rec["game"], rec["full"] = mover[ply], int(s["pieces"][ply].sum()), game_index, bool(p["flags"] & records.PLY_FULL)
+            rec["prior"] = rec["q_capture"] = rec["q_other"] = rec["q_played"] = rec["target"] = np.nan
+            d = game.detail(ply)
+            if d is not None and not rec["by_rule"]:
+                logits, visits, _head = d
+                prior = R.prior_of(logits)
+                rec["detail"], rec["prior"] = True, float(prior[royal].sum())
+                rec["rank"] = int((prior > prior[royal].max()).sum())
+                rec["first_by_prior"] = rec["rank"] == 0
+                q = {int(v["move"]): float(v["q"][0]) - float(v["q"][2]) for v in visits if int(v["visits"]) > 0}
+                seen = [q[int(m)] for m in royal if int(m) in q]
+                others = [v for m, v in q.items() if m not in set(int(x) for x in royal)]
+                rec["looked_at"] = bool(seen)
+                if seen:
+                    rec["q_capture"] = max(seen)
+                if others:
+                    rec["q_other"] = max(others)
+                if int(p["sorted"]) in q:
+                    rec["q_played"] = q[int(p["sorted"])]
+                which = sente_agent if mover_is_sente else 1 - sente_agent
+                scale = float(h["agent"][which]["c_scale"]) if target_scale is None else float(target_scale)
+                pi, _v = enc.improved_policy(logits, p["raw"].astype(np.float32), visits, float(h["agent"][which]["c_visit"]), scale)
+                rec["target"] = float(pi[royal].sum())
+            out.append(rec)
+    return np.array(out, CAPTURE) if out else np.zeros(0, CAPTURE)
+
+
+def captures_of(files, self_play, target_scale=None, processes=32):
+    with multiprocessing.Pool(min(processes, max(1, len(files)))) as pool:
+        parts = pool.map(captures_file, [(f, self_play, target_scale, k) for k, f in enumerate(files)], chunksize=1)
+    return np.concatenate(parts) if parts else np.zeros(0, CAPTURE)
+
+
+def captures_summary(c):
+    """The numbers of a set of such positions."""
+    n = len(c)
+    out = {"positions": int(n)}
+    if not n:
+        return out
+    rule = c["by_rule"]
+    d = c[c["detail"] & ~rule]
+    mean = lambda x: float(np.mean(x)) if len(x) else None
+    seen = d[d["looked_at"]]
+    both = seen[np.isfinite(seen["q_other"])]
+    out.update(by_rule=int(rule.sum()), by_rule_took=int(c["took"][rule].sum()), games=int(len(np.unique(c["game"]))),
+               searched=int(len(d)), took=mean(d["took"]), free=mean(d["free"]),
+               behind_has_one_royal=mean(d["royals_behind"] == 1),
+               prior=quartiles(d["prior"].tolist()), prior_mean=mean(d["prior"]), prior_under_1_percent=mean(d["prior"] < 0.01),
+               first_by_prior=mean(d["first_by_prior"]), among_the_16_by_prior=mean(d["rank"] < 16), looked_at=mean(d["looked_at"]),
+               took_when_looked_at=mean(seen["took"]), took_when_not=mean(d["took"][~d["looked_at"]]),
+               target=mean(d["target"]), target_less_prior=mean(d["target"] - d["prior"]),
+               target_less_prior_se=float(np.std(d["target"] - d["prior"], ddof=1) / np.sqrt(len(d))) if len(d) > 1 else None,
+               q_capture=quartiles(both["q_capture"].tolist()), q_other=quartiles(both["q_other"].tolist()),
+               q_capture_less_other=quartiles((both["q_capture"] - both["q_other"]).tolist()),
+               capture_is_best=mean(both["q_capture"] >= both["q_other"]), capture_within_002=mean(both["q_capture"] >= both["q_other"] - 0.02),
+               took_when_best=mean(both["took"][both["q_capture"] >= both["q_other"]]), took_when_not_best=mean(both["took"][both["q_capture"] < both["q_other"]]),
+               all_values_high=mean((both["q_capture"] >= 0.9) & (both["q_other"] >= 0.9)),
+               took_when_all_high=mean(both["took"][(both["q_capture"] >= 0.9) & (both["q_other"] >= 0.9)]))
+    return out
+
+
+def captures_main(a):
+    import loop
+    d = out_dir(a.run)
+    result = {}
+    for label, (prefix, name_a, name_b) in (parse_matches(a.match) if a.match else []):
+        c = captures_of(sorted(glob.glob(prefix + "-*.tkg")), False)
+        for agent, name in ((0, name_a), (1, name_b)):
+            sel = c[c["group"] == agent]
+            result["%s, in the match %s" % (name, label)] = {"decided": captures_summary(sel[sel["decided"]]), "not_decided": captures_summary(sel[~sel["decided"]])}
+    for i in ([int(x) for x in a.self_play.split(",")] if a.self_play else []):
+        files = sorted(glob.glob(os.path.join(loop.iteration_dir(os.path.abspath(a.run), a.series, i), "games", "g-*.tkg")))
+        c = captures_of(files, True, a.target_scale)
+        result["self-play of iteration %d" % i] = {"decided": captures_summary(c[c["decided"]]), "not_decided": captures_summary(c[~c["decided"]])}
+    json.dump(result, open(os.path.join(d, "captures%s.json" % a.name), "w"), indent=1)
+    captures_table(result)
+
+
+def captures_table(result):
+    pc = lambda x, dgt=0: "-" if x is None else ("%." + str(dgt) + "f %%") % (100 * x)
+    q3 = lambda x: "-" if not x else "%.2f (%.2f to %.2f)" % (x[1], x[0], x[2])
+    for part, title in (("decided", "Decided positions in which the mover can take a royal"), ("not_decided", "The same in positions that are not decided")):
+        print("| %s | Positions (games) | Decided by the root's rule or not searched (taken) | Searched | The side behind has one royal | The capture is free | Prior on the capture, median (quartiles) | "
+              "Under 1 %% | First by prior | Among the 16 highest | Looked at by the search | Taken | Taken when looked at | The target on the capture less the prior | "
+              "Value of the capture | of the best other move | The capture less the best other | The capture is the best looked at | Taken when it is | when it is not | Both at 0.9 or more | Taken then |" % title)
+        print("| --- |" + " --- |" * 21)
+        for label, r in result.items():
+            x = r[part]
+            if not x.get("searched"):
+                print("| %s | %d |%s" % (label, x["positions"], " - |" * 20))
+                continue
+            print("| %s | %d (%d) | %d (%d) | %d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %+.3f ± %.3f | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+                label, x["positions"], x["games"], x["by_rule"], x["by_rule_took"], x["searched"], pc(x["behind_has_one_royal"]), pc(x["free"]),
+                "%.3f (%.3f to %.3f)" % (x["prior"][1], x["prior"][0], x["prior"][2]), pc(x["prior_under_1_percent"]), pc(x["first_by_prior"]), pc(x["among_the_16_by_prior"]),
+                pc(x["looked_at"]), pc(x["took"]), pc(x["took_when_looked_at"]), x["target_less_prior"], x["target_less_prior_se"] or 0.0,
+                q3(x["q_capture"]), q3(x["q_other"]), q3(x["q_capture_less_other"]), pc(x["capture_is_best"]), pc(x["took_when_best"]), pc(x["took_when_not_best"]),
+                pc(x["all_values_high"]), pc(x["took_when_all_high"])))
+        print()
+
+
+# ---------------------------------------------------------------- the values of the root moves in decided positions
+
+ROOT = np.dtype([("group", "u1"), ("decided", "?"), ("moves", "<u2"), ("best", "<f4"), ("second", "<f4"), ("median", "<f4"), ("worst", "<f4"),
+                 ("high", "<f4"), ("played_first_by_prior", "?"), ("played_best", "?"), ("played_less_best", "<f4")])
+EVERY = 21      # every 21st ply of a game is read: an odd step, so that both sides are read
+
+
+def roots_file(args):
+    """Of every EVERYth searched ply of the games in the record file: the values the search gave the root moves
+    it looked at. decided: the game has a lead that holds to the end, the ply is after its beginning and the
+    mover is the side ahead."""
+    from tkaz import royals as R
+    path, = args
+    enc = rows.encoder()
+    out = []
+    for game in records.read_games(path):
+        h, n = game.header, game.moves
+        if n == 0:
+            continue
+        s = enc.scan(game.raw, n, False, 0)
+        sente_first = game.start_sfen.split()[1] == "b"
+        sente_agent = int(h["sente_agent"])
+        t = np.arange(n)
+        agent_of = np.where((t % 2 == 0) == sente_first, sente_agent, 1 - sente_agent)
+        plies = game.plies[:n]
+        mover = plies["mix"][:, 0].astype(np.float64) - plies["mix"][:, 2].astype(np.float64)
+        lead_from, lead_side = lead_of(np.where(agent_of == 0, mover, -mover))
+        for ply in range(EVERY // 2, n, EVERY):
+            p = plies[ply]
+            d = game.detail(ply)
+            if d is None or p["kind"] != records.KIND_SEARCHED or s["by_rule"][ply]:
+                continue
+            logits, visits, _head = d
+            q = {int(v["move"]): float(v["q"][0]) - float(v["q"][2]) for v in visits if int(v["visits"]) > 0}
+            if len(q) < 2 or int(p["sorted"]) not in q:
+                continue
+            v = np.sort(np.array(list(q.values())))[::-1]
+            prior = R.prior_of(logits)
+            rec = np.zeros(1, ROOT)[0]
+            rec["group"] = int(agent_of[ply])
+            rec["decided"] = lead_from is not None and ply >= lead_from and int(agent_of[ply]) == lead_side
+            rec["moves"], rec["best"], rec["second"], rec["median"], rec["worst"] = len(v), v[0], v[1], np.median(v), v[-1]
+            rec["high"] = float((v >= 0.9).mean())
+            rec["played_first_by_prior"] = int(p["sorted"]) == int(np.argmax(prior))
+            rec["played_best"] = q[int(p["sorted"])] >= v[0]
+            rec["played_less_best"] = q[int(p["sorted"])] - v[0]
+            out.append(rec)
+    return np.array(out, ROOT) if out else np.zeros(0, ROOT)
+
+
+def roots_summary(r):
+    if not len(r):
+        return {"positions": 0}
+    mean = lambda x: float(np.mean(x))
+    return {"positions": int(len(r)), "moves_looked_at": float(np.median(r["moves"])),
+            "best": quartiles(r["best"].tolist()), "best_less_second": quartiles((r["best"] - r["second"]).tolist()),
+            "best_less_median": quartiles((r["best"] - r["median"]).tolist()), "best_less_worst": quartiles((r["best"] - r["worst"]).tolist()),
+            "within_001_of_the_best": mean((r["best"] - r["median"]) < 0.01), "moves_at_09_or_more": mean(r["high"]),
+            "all_at_09_or_more": mean(r["high"] >= 1.0), "played_first_by_prior": mean(r["played_first_by_prior"]),
+            "played_best": mean(r["played_best"])}
+
+
+def roots_main(a):
+    d = out_dir(a.run)
+    result = {}
+    for label, (prefix, name_a, name_b) in parse_matches(a.match):
+        files = sorted(glob.glob(prefix + "-*.tkg"))
+        with multiprocessing.Pool(min(32, max(1, len(files)))) as pool:
+            r = np.concatenate(pool.map(roots_file, [(f,) for f in files], chunksize=1))
+        for agent, name in ((0, name_a), (1, name_b)):
+            sel = r[r["group"] == agent]
+            result["%s, in the match %s" % (name, label)] = {"decided": roots_summary(sel[sel["decided"]]), "not_decided": roots_summary(sel[~sel["decided"]])}
+    json.dump(result, open(os.path.join(d, "roots.json"), "w"), indent=1)
+    pc = lambda x: "%.0f %%" % (100 * x)
+    q3 = lambda x: "%.3f (%.3f to %.3f)" % (x[1], x[0], x[2])
+    for part, title in (("decided", "The side ahead in decided positions"), ("not_decided", "All other positions")):
+        print("| %s | Searches read | Moves looked at | The best move's value | The best less the second | The best less the median move | The best less the worst | "
+              "The median move within 0.01 of the best | Moves at 0.9 or more | All of them | The move played is the first by prior | It has the best value |" % title)
+        print("| --- |" + " --- |" * 11)
+        for label, x in result.items():
+            x = x[part]
+            if not x["positions"]:
+                continue
+            print("| %s | %d | %d | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+                label, x["positions"], x["moves_looked_at"], q3(x["best"]), q3(x["best_less_second"]), q3(x["best_less_median"]), q3(x["best_less_worst"]),
+                pc(x["within_001_of_the_best"]), pc(x["moves_at_09_or_more"]), pc(x["all_at_09_or_more"]), pc(x["played_first_by_prior"]), pc(x["played_best"])))
+        print()
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="command", required=True)
@@ -540,8 +784,18 @@ def main():
     p.add_argument("--run", required=True)
     p.add_argument("--series", default="iter2")
     p.add_argument("--iterations", default="1-12,25-36")
+    p = sub.add_parser("captures")
+    p.add_argument("--run", required=True)
+    p.add_argument("--series", default="iter2")
+    p.add_argument("--match", default=None, help="label=PREFIX:NAME_A:NAME_B, comma separated")
+    p.add_argument("--self-play", default=None, help="iterations whose records of self-play are read, comma separated")
+    p.add_argument("--target-scale", type=float, default=None, help="the value weight the policy target is built with (default: the one the search played with)")
+    p.add_argument("--name", default="", help="a suffix for the file of results")
+    p = sub.add_parser("roots")
+    p.add_argument("--run", required=True)
+    p.add_argument("--match", required=True, help="label=PREFIX:NAME_A:NAME_B, comma separated")
     a = ap.parse_args()
-    return {"games": games_main, "play": play_main, "played": played_main, "episodes": episodes_main}[a.command](a)
+    return {"games": games_main, "play": play_main, "played": played_main, "episodes": episodes_main, "captures": captures_main, "roots": roots_main}[a.command](a)
 
 
 if __name__ == "__main__":

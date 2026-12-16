@@ -806,6 +806,22 @@ def test_limit():
     check(limit.kind_of(g) == "lead" and limit.kind_of(dict(g, value_a_by_b=-0.93)) == "thin" and limit.kind_of(dict(g, value_a_by_b=0.5, pieces=80)) == "still"
           and limit.kind_of(dict(g, value_a_by_b=0.5, pieces=80, captures_last=2)) == "fought", "limit: what a game is at its end")
     check(limit.bin_of(49, limit.PIECES) == 1 and limit.bin_of(0.9, limit.VALUES) == 2 and limit.bin_of(1.0, limit.VALUES) == 2, "limit: the classes of pieces and of the value")
+    c = np.zeros(6, limit.CAPTURE)
+    c["detail"], c["looked_at"], c["game"] = True, [1, 1, 1, 1, 0, 1], [1, 1, 2, 2, 3, 3]
+    c["by_rule"], c["took"] = [0, 0, 0, 0, 0, 1], [1, 1, 0, 0, 0, 1]
+    c["prior"], c["rank"], c["first_by_prior"] = [0.8, 0.6, 0.4, 0.2, 0.001, 0.9], [0, 0, 1, 2, 40, 0], [1, 1, 0, 0, 0, 1]
+    c["q_capture"], c["q_other"], c["target"] = [0.95, 0.99, 0.5, 0.2, np.nan, 1.0], [0.95, 0.97, 0.9, 0.6, 0.3, 0.0], [0.8, 0.7, 0.2, 0.1, 0.001, 0.9]
+    x = limit.captures_summary(c)
+    check(x["positions"] == 6 and x["by_rule"] == 1 and x["by_rule_took"] == 1 and x["searched"] == 5 and x["games"] == 3 and abs(x["took"] - 0.4) < 1e-9
+          and abs(x["looked_at"] - 0.8) < 1e-9 and abs(x["among_the_16_by_prior"] - 0.8) < 1e-9 and abs(x["prior_under_1_percent"] - 0.2) < 1e-9
+          and abs(x["capture_is_best"] - 0.5) < 1e-9 and x["took_when_best"] == 1.0 and x["took_when_not_best"] == 0.0 and abs(x["all_values_high"] - 0.5) < 1e-9
+          and x["took_when_all_high"] == 1.0 and abs(x["target_less_prior"] - (-0.04)) < 1e-6, "limit: the positions in which a royal can be taken: looked at, played, the value against the other moves, the target")
+    r = np.zeros(4, limit.ROOT)
+    r["best"], r["second"], r["median"], r["worst"], r["high"] = [0.99, 0.98, 0.5, 0.2], [0.99, 0.97, 0.4, 0.1], [0.985, 0.96, 0.3, 0.0], [0.9, 0.5, -0.2, -0.5], [1.0, 0.75, 0.0, 0.0]
+    r["moves"], r["played_best"], r["played_first_by_prior"] = 16, [1, 0, 1, 1], [0, 0, 1, 0]
+    y = limit.roots_summary(r)
+    check(y["positions"] == 4 and abs(y["within_001_of_the_best"] - 0.25) < 1e-9 and abs(y["all_at_09_or_more"] - 0.25) < 1e-9 and abs(y["played_best"] - 0.75) < 1e-9
+          and abs(y["best_less_median"][1] - 0.11) < 1e-6 and limit.roots_summary(r[:0]) == {"positions": 0}, "limit: how far apart the values of the root moves are")
     seg = size.segments_of(1000, 40, 1, 20, 16)
     check(seg[0] == (0, 1000, None) and seg[1] == (1000, 40, (1, 1)) and seg[16] == (1600, 40, (1, 16)) and seg[17] == (1640, 40, (2, 17)) and seg[-1] == (1760, 40, (5, 20))
           and seg[-1][0] + seg[-1][1] == 1000 + 20 * 40, "size: the training in the order of the series: stage A, then every iteration on its window")
