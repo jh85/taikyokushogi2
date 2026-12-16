@@ -1,30 +1,33 @@
 #!/usr/bin/env python3
-"""Days 2 and 3 of a series, run without a session (docs/az_training_v0.3.md, 6.4).
+"""The series as one run without a session: periods of two days, each with its checkpoint
+(docs/az_training_v0.3.md, 6.4).
 
     az/scripts/start_days.sh RUN                      # start, detached from the terminal; or take up again
     .venv/bin/python az/python/days.py status --run RUN   # where the run is, what it last said, what is running
     .venv/bin/python az/python/days.py stop --run RUN     # stop after the step that is running
 
-`run` does one step after another until the plan is done or a stop holds. A step is a command of
-its own (an iteration, a checkpoint, a training, a match) with its own log file in RUN/days/steps;
-what the run decided is in RUN/days/state.json and RUN/days/log.txt. Every step is found from the
-files on disk, so a run that was interrupted (a reboot, a kill) is taken up again by starting it
-again: an iteration that has its report and its network is not repeated, an iteration that was cut
-short starts again from its self-play. A lock keeps two runs from working on one series.
+`run` does one step after another until a stop holds. A step is a command of its own (an iteration,
+a checkpoint, a training, a match) with its own log file in RUN/days/steps; what the run decided is
+in RUN/days/state.json and RUN/days/log.txt. Every step is found from the files on disk, so a run
+that was interrupted (a reboot, a kill) is taken up again by starting it again: an iteration that
+has its report and its network is not repeated, an iteration that was cut short starts again from
+its self-play. A lock keeps two runs from working on one series.
 
-The plan (decisions of 2026-12-14):
+The plan (decisions of 2026-12-16; days 2 and 3 ran under those of 2026-12-14, iterations 13 to 36):
 
-  day 2     iterations 13 to 24 at size S under the mix B1.5, then the checkpoint against the network
-            of iteration 12.
-  decision  stop if a tripwire fired or the checkpoint's match is below 45 %. The mix goes back to B1
-            if the value far from the end was under the floor of day 1 three iterations in a row. If
-            the match is below 62.6 %, a network of size M is trained from fresh weights on the window
-            for as many steps as the series' network has had, and the series changes to it if it
-            scores more than 50 % in 100 games against the network of iteration 24.
-  day 3     at S: iterations 25 to 36 and the checkpoint against iteration 24. At M: iterations 25 to
-            32, with a reading of 100 games against the network of iteration 24 after iteration 28
-            (stop below 35 %), and the checkpoint with 100 games. Both with the match against the
-            network of stage A. Then stop.
+  a period  two days of the machine, then the checkpoint against the network of the checkpoint
+            before: 24 iterations and 200 games at size S, 16 iterations and 100 games at size M.
+  go on     into the next period if no tripwire fired and the checkpoint's match is 45 % or more;
+            otherwise stop. The mix goes back to B1 if the value far from the end was under the
+            floor of day 1 three iterations in a row.
+  size      at every checkpoint at size S: if the match is below 62.6 %, a network of size M is
+            trained from fresh weights on what the series' network was trained on, in its order,
+            and the series changes to it if it scores more than 50 % in 100 games against the
+            series' network. After iteration 36 this was decided by hand (57.5 %).
+  at M      before the first iteration the weight of the policy target is measured on the new
+            network (it stays unless another is better by more than two standard errors); after
+            the fourth iteration a reading of 100 games against the network it replaced (stop
+            below 35 %).
 
 Uses GPU 0 only: it sets CUDA_DEVICE_ORDER and CUDA_VISIBLE_DEVICES for every step itself.
 """
@@ -42,16 +45,12 @@ sys.path.insert(0, HERE)
 PY = sys.executable
 
 SERIES = "iter2"
-DAY2 = (13, 24)
-PREVIOUS = 12                    # the checkpoint before day 2
-DAY3_S = (25, 36)
-DAY3_M = (25, 32)
-READING_AFTER = 28               # at size M: the early reading "S"
-MIX_DAY2 = "B1.5"
-GO_ON_FROM = 0.45                # the checkpoint's match must reach this for day 3 to start without an answer
+START = {"checkpoint": 36, "size": "S", "try_m": 36}      # where this plan takes the series up: after day 3, the M to be tried
+PERIOD = {"S": 24, "M": 16}      # iterations in two days of the machine
+GAMES = {"S": 200, "M": 100}     # of the checkpoint's match against the network of the checkpoint before
+READING = 4                      # at a new size: the early reading "S" after this many iterations
+GO_ON_FROM = 0.45                # the checkpoint's match must reach this for the next period to start without an answer
 M_BELOW = 0.626                  # below this the size M is tried (its lead over S at equal rows)
-M_NAME = "M_day3"
-STAGE_A_STEPS = 101270           # the steps of the network of stage A (RUN/stage_a/main)
 
 
 def env():
@@ -114,52 +113,62 @@ def set_schedule(run, what, iteration, value):
     return True
 
 
-def series_steps(last_iteration):
-    cfg = json.load(open(os.path.join(RUN, "config.json")))
-    return STAGE_A_STEPS + last_iteration * int(cfg["steps"])
+def m_name(cp):
+    return "M_%04d" % cp
+
+
+def m_match(run, cp):
+    return os.path.join(run, "size", "match_%s_%s_%04d" % (m_name(cp), SERIES, cp), "result.json")
+
+
+def reading_result(run, i, against):
+    return os.path.join(iteration_dir(run, i), "strength_%04d" % against, "result.json")
+
+
+def target_weight(run):
+    path = os.path.join(run, SERIES, "target_weight.json")
+    return float(json.load(open(path))["weight"]) if os.path.exists(path) else float(json.load(open(os.path.join(run, "config.json"))).get("target_scale", 0.25))
 
 
 # ---------------------------------------------------------------- the plan: the next step from what is on disk
 
 def next_step(run, st):
-    """(name, command or None, what to do with its result) of the next step; None when there is none."""
-    loop, size, checkpoint = (os.path.join(HERE, n) for n in ("loop.py", "size.py", "checkpoint.py"))
-    iterate = lambda i: ("iteration %d" % i, [PY, loop, "iterate", "--run", run, "--series", SERIES, "--first", str(i), "--last", str(i)])
-    for i in range(DAY2[0], DAY2[1] + 1):
-        if not iteration_done(run, i):
-            return iterate(i)
-    if checkpoint_result(run, DAY2[1]) is None:
-        return ("checkpoint %d" % DAY2[1], [PY, checkpoint, "run", "--run", run, "--series", SERIES, "--iteration", str(DAY2[1]),
-                                            "--previous", str(PREVIOUS), "--games", "200", "--publish"])
-    if "day3" not in st:
-        return ("decision", None)
-    if st["day3"] == "M?":
-        m_net = os.path.join(run, "size", M_NAME, "net.pt")
-        if not os.path.exists(m_net):
-            return ("training of size M", [PY, size, "train", "--run", run, "--series", SERIES, "--name", M_NAME, "--size", "M",
-                                           "--iterations", "%d-%d" % (DAY2[1] - 15, DAY2[1]), "--steps", str(series_steps(DAY2[1])),
-                                           "--every", "16000", "--keep-best"])
-        if not os.path.exists(os.path.join(run, "size", "match_%s_%s_%04d" % (M_NAME, SERIES, DAY2[1]), "result.json")):
-            link = os.path.join(run, "size", "%s_%04d" % (SERIES, DAY2[1]))
+    """(name, command or None for a decision of the run itself) of the next step. There is always one: the run
+    ends by a stop."""
+    loop, size, checkpoint, probe = (os.path.join(HERE, n) for n in ("loop.py", "size.py", "checkpoint.py", "probe.py"))
+    cp, at = st["checkpoint"], st["size"]
+    if st.get("try_m") == cp:
+        # a network of size M: trained on what the series' network was trained on, then 100 games against it
+        if not os.path.exists(os.path.join(run, "size", m_name(cp), "net.pt")):
+            return ("training of size M", [PY, size, "train", "--run", run, "--series", SERIES, "--name", m_name(cp), "--size", "M", "--iterations", "1-%d" % cp,
+                                           "--as-the-series", "--held-from", str(max(1, cp - 11)), "--every", "16000", "--keep-best"])
+        if not os.path.exists(m_match(run, cp)):
+            link = os.path.join(run, "size", "%s_%04d" % (SERIES, cp))
             os.makedirs(link, exist_ok=True)
             if not os.path.exists(os.path.join(link, "net.pt")):
-                os.symlink(os.path.join(iteration_dir(run, DAY2[1]), "net.pt"), os.path.join(link, "net.pt"))
-            return ("match of size M against the network of iteration %d" % DAY2[1],
-                    [PY, size, "match", "--run", run, "--a", M_NAME, "--b", "%s_%04d" % (SERIES, DAY2[1]), "--games", "100"])
+                os.symlink(os.path.join(iteration_dir(run, cp), "net.pt"), os.path.join(link, "net.pt"))
+            return ("match of size M against the network of iteration %d" % cp,
+                    [PY, size, "match", "--run", run, "--a", m_name(cp), "--b", "%s_%04d" % (SERIES, cp), "--games", "100"])
         return ("decision on the size", None)
-    first, last = DAY3_M if st["day3"] == "M" else DAY3_S
+    first, last = cp + 1, cp + PERIOD[at]
+    new_size = at == "M" and st.get("m_from") == first
+    if new_size and st.get("weight_measured") != cp:
+        out = os.path.join(run, "size", m_name(cp), "weight")
+        if not os.path.exists(os.path.join(out, "weight.json")):
+            return ("weight of the policy target on the network of size M",
+                    [PY, probe, "weight", "--run", run, "--net", os.path.join(run, "size", m_name(cp), "net.pt"),
+                     "--records", os.path.join(iteration_dir(run, cp), "games", "g-*.tkg"), "--out", out, "--current", str(target_weight(run))])
+        return ("decision on the weight", None)
     for i in range(first, last + 1):
-        if st["day3"] == "M" and i == READING_AFTER + 1 and not os.path.exists(
-                os.path.join(iteration_dir(run, READING_AFTER), "strength_%04d" % DAY2[1], "result.json")):
-            return ("reading after iteration %d" % READING_AFTER,
-                    [PY, loop, "strength", "--run", run, "--series", SERIES, "--iteration", str(READING_AFTER), "--against", str(DAY2[1]),
-                     "--games", "100", "--stop-below", "0.35"])
+        if new_size and i == first + READING and not os.path.exists(reading_result(run, i - 1, cp)):
+            return ("reading after iteration %d" % (i - 1),
+                    [PY, loop, "strength", "--run", run, "--series", SERIES, "--iteration", str(i - 1), "--against", str(cp), "--games", "100", "--stop-below", "0.35"])
         if not iteration_done(run, i):
-            return iterate(i)
+            return ("iteration %d" % i, [PY, loop, "iterate", "--run", run, "--series", SERIES, "--first", str(i), "--last", str(i)])
     if checkpoint_result(run, last) is None:
-        return ("checkpoint %d" % last, [PY, checkpoint, "run", "--run", run, "--series", SERIES, "--iteration", str(last), "--previous", str(DAY2[1]),
-                                         "--games", "100" if st["day3"] == "M" else "200", "--stage-a", "--publish"])
-    return None
+        return ("checkpoint %d" % last, [PY, checkpoint, "run", "--run", run, "--series", SERIES, "--iteration", str(last), "--previous", str(cp),
+                                         "--games", str(GAMES[at]), "--publish"])
+    return ("decision", None)
 
 
 def after(run, st, name):
@@ -170,42 +179,73 @@ def after(run, st, name):
         if fired:
             return "tripwire %s fired in iteration %d" % (", ".join(fired), i)
     if name.startswith("reading "):
-        r = json.load(open(os.path.join(iteration_dir(run, READING_AFTER), "strength_%04d" % DAY2[1], "result.json")))["search_stage_a"]
+        i = int(name.split()[-1])
+        r = json.load(open(reading_result(run, i, st["checkpoint"])))["search_stage_a"]
         if r["score"] < 0.35:
-            return "the reading after iteration %d is %.1f %%, below 35 %%" % (READING_AFTER, 100 * r["score"])
+            return "the reading after iteration %d is %.1f %%, below 35 %%" % (i, 100 * r["score"])
     return None
 
 
 def decide(run, st):
-    """After the checkpoint of day 2: stop, the mix of day 3, and whether size M is tried."""
-    c = checkpoint_result(run, DAY2[1])
-    score = c["previous"]["score"]
-    reports = [report_of(run, i) for i in range(DAY2[0], DAY2[1] + 1)]
+    """After the checkpoint of a period: stop, the mix of the next one, and whether size M is tried."""
+    cp, at = st["checkpoint"], st["size"]
+    first, last = cp + 1, cp + PERIOD[at]
+    score = checkpoint_result(run, last)["previous"]["score"]
     if score["score"] < GO_ON_FROM:
-        return "the checkpoint's match is %.1f %%, below 45 %%" % (100 * score["score"])
-    back = max(r.get("far_from_the_end", {}).get("in_a_row", 0) for r in reports) >= 3
-    if back:
-        set_schedule(run, "mix", DAY3_S[0], "B1")
-    say(run, "decision: the checkpoint's match is %.1f %% ± %.1f, day 3 goes on; the mix of day 3 is %s (the value far from the end was under the floor of day 1 "
-             "in at most %d iterations in a row)" % (100 * score["score"], 100 * score["standard_error"], "B1" if back else MIX_DAY2,
-                                                     max(r.get("far_from_the_end", {}).get("in_a_row", 0) for r in reports)))
-    st["day3"] = "M?" if score["score"] < M_BELOW else "S"
-    say(run, "decision: %.1f %% is %s 62.6 %%: %s" % (100 * score["score"], "below" if st["day3"] == "M?" else "not below",
-                                                      "a network of size M is trained and has to win its match" if st["day3"] == "M?" else "day 3 at size S"))
+        return "the match of the checkpoint after iteration %d is %.1f %%, below 45 %%" % (last, 100 * score["score"])
+    in_a_row = max(report_of(run, i).get("far_from_the_end", {}).get("in_a_row", 0) for i in range(first, last + 1))
+    if in_a_row >= 3 and set_schedule(run, "mix", last + 1, "B1"):
+        say(run, "decision: the mix goes back to B1 from iteration %d (the value far from the end was under the floor of day 1 in %d iterations in a row)" % (last + 1, in_a_row))
+    say(run, "decision: the match of the checkpoint after iteration %d is %.1f %% ± %.1f: the run goes on" % (last, 100 * score["score"], 100 * score["standard_error"]))
+    st["checkpoint"] = last
+    if at == "S" and score["score"] < M_BELOW:
+        st["try_m"] = last
+        say(run, "decision: %.1f %% is below 62.6 %%: a network of size M is trained and has to win its match" % (100 * score["score"]))
     return None
 
 
 def decide_size(run, st):
-    r = json.load(open(os.path.join(run, "size", "match_%s_%s_%04d" % (M_NAME, SERIES, DAY2[1]), "result.json")))["score"]
+    cp = st["checkpoint"]
+    r = json.load(open(m_match(run, cp)))["score"]
     wins = r["score"] > 0.5
-    st["m_match"] = r
-    st["day3"] = "M" if wins else "S"
+    st.setdefault("m_matches", {})[str(cp)] = r
+    st["try_m"] = None
     if wins:
-        set_schedule(run, "network", DAY3_M[0], os.path.join(run, "size", M_NAME, "net.pt"))
+        net = os.path.join(run, "size", m_name(cp), "net.pt")
+        set_schedule(run, "network", cp + 1, net)
+        st["size"], st["m_from"] = "M", cp + 1
+        import checkpoint
+        path = checkpoint.weight_evidence_path(run, SERIES)
+        evidence = json.load(open(path)) if os.path.exists(path) else []
+        evidence.append({"reset": "the series changes to size M after iteration %d" % cp})
+        with open(path, "w") as f:
+            json.dump(evidence, f, indent=1)
     say(run, "decision on the size: the network of size M scores %.1f %% ± %.1f in %d games against the network of iteration %d: %s" % (
-        100 * r["score"], 100 * r["standard_error"], r["games"], DAY2[1],
-        "the series goes on at size M from iteration %d" % DAY3_M[0] if wins else "the series stays at size S"))
+        100 * r["score"], 100 * r["standard_error"], r["games"], cp,
+        "the series goes on at size M from iteration %d" % (cp + 1) if wins else "the series stays at size S"))
     return None
+
+
+def decide_weight(run, st):
+    """The weight of the policy target, measured once on the new network of size M: it stays unless another
+    weight is better by more than two standard errors."""
+    import checkpoint
+    cp = st["checkpoint"]
+    w = json.load(open(os.path.join(run, "size", m_name(cp), "weight", "weight.json")))
+    weight, pooled, _over = checkpoint.weight_by_the_rule(run, SERIES, {
+        "iteration": cp, "network": w["network"], "weight_in_use": w["weight_in_use"], "in_use_less": w["in_use_less"]})
+    if weight != w["weight_in_use"]:
+        with open(os.path.join(run, SERIES, "target_weight.json"), "w") as f:
+            json.dump({"weight": weight, "measured_on": w["network"], "from_iteration": cp + 1}, f, indent=1)
+    st["weight_measured"] = cp
+    st.setdefault("weight_on_m", {})[str(cp)] = {"weight": weight, "in_use": w["weight_in_use"], "in_use_less": w["in_use_less"], "cross_entropy_lost": w["cross_entropy_lost"]}
+    say(run, "decision on the weight: on the network of size M the target loses %s; less than the weight in use (%s): %s; the weight from iteration %d on is %s" % (
+        ", ".join("%s: %.4f" % (k, v) for k, v in sorted(w["cross_entropy_lost"].items(), key=lambda kv: float(kv[0]))), w["weight_in_use"],
+        "; ".join("%s loses %.4f ± %.4f" % (k, v[0], v[1]) for k, v in sorted(pooled.items())), cp + 1, weight))
+    return None
+
+
+DECISIONS = {"decision": decide, "decision on the size": decide_size, "decision on the weight": decide_weight}
 
 
 def run_main(a):
@@ -224,23 +264,23 @@ def run_main(a):
         print("the run stopped: %s. To go on all the same: days.py run --again" % st["stopped"])
         return 1
     st["stopped"] = None
-    if set_schedule(run, "mix", DAY2[0], MIX_DAY2):
-        say(run, "the mix of %s is %s from iteration %d" % (SERIES, MIX_DAY2, DAY2[0]))
-    say(run, "run started (process %d)" % os.getpid())
+    st["finished"] = False
+    if "checkpoint" not in st:      # the first start under this plan
+        st.update(START)
+    say(run, "run started (process %d): the last checkpoint is after iteration %d, the series is at size %s%s" % (
+        os.getpid(), st["checkpoint"], st["size"], ", a network of size M is tried" if st.get("try_m") == st["checkpoint"] else ""))
     while True:
         if os.path.exists(os.path.join(folder(run), "stop")):
             os.remove(os.path.join(folder(run), "stop"))
             st["stopped"] = "stopped by days.py stop"
-        step = None if st.get("stopped") else next_step(run, st)
-        if st.get("stopped") or step is None:
-            st["finished"] = step is None and not st.get("stopped")
+        if st.get("stopped"):
             write_state(run, st)
-            say(run, "the run ends: %s" % (st["stopped"] or "the plan is done"))
-            return 0 if st["finished"] else 3
-        name, command = step
+            say(run, "the run ends: %s" % st["stopped"])
+            return 3
+        name, command = next_step(run, st)
         reason = None
         if command is None:
-            reason = decide(run, st) if name == "decision" else decide_size(run, st)
+            reason = DECISIONS[name](run, st)
             st["steps"].append({"step": name, "at": time.strftime("%Y-%m-%d %H:%M:%S")})
         else:
             log_path = os.path.join(folder(run), "steps", "%03d_%s.out" % (len(st["steps"]) + 1, name.replace(" ", "_")))
@@ -282,9 +322,10 @@ def status_main(a):
         print("current step: %s, since %s (log: %s)" % (st["current"]["step"], st["current"]["started"], st["current"]["log"]))
     elif st.get("current"):
         print("the step '%s' (since %s) was interrupted; starting the run again takes it up" % (st["current"]["step"], st["current"]["started"]))
-    if not working and not st.get("finished") and not st.get("stopped"):
-        nxt = next_step(run, st)
-        print("next step: %s" % (nxt[0] if nxt else "none"))
+    if "checkpoint" in st:
+        print("the last checkpoint is after iteration %d; the series is at size %s" % (st["checkpoint"], st["size"]))
+    if not working and not st.get("stopped") and "checkpoint" in st:
+        print("next step: %s" % next_step(run, st)[0])
     print("steps done: %d%s" % (len(st["steps"]), "".join("\n  %s %s%s" % (s.get("started", s.get("at", "")), s["step"], " (%s min)" % s["minutes"] if "minutes" in s else "")
                                                          for s in st["steps"][-6:])))
     for title, path, n in (("days/log.txt", os.path.join(folder(run), "log.txt"), 8), ("log.txt of the run", os.path.join(run, "log.txt"), 4)):

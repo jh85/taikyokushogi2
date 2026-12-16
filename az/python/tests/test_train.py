@@ -668,7 +668,8 @@ def test_schedule_and_days(tmp):
     r = report.far_from_the_end({"iteration": 15, "unseen": unseen(0.99, 0.70)}, history + [h13, h14])
     check(h13["far_from_the_end"]["in_a_row"] == 1 and h14["far_from_the_end"]["in_a_row"] == 2 and r["in_a_row"] == 3, "far from the end: three iterations in a row")
     check(report.far_from_the_end({"iteration": 16, "unseen": unseen(0.99, 0.90)}, history + [h13, h14])["in_a_row"] == 0, "far from the end: the count ends")
-    # the plan of days 2 and 3, from the files on disk
+    # the plan of the periods of two days, from the files on disk
+    import checkpoint as cp_module
     def done(i, fired=False, in_a_row=0):
         d = os.path.join(run, "iter2", "%04d" % i)
         os.makedirs(d, exist_ok=True)
@@ -678,55 +679,103 @@ def test_schedule_and_days(tmp):
         d = os.path.join(run, "iter2", "%04d" % i, "checkpoint2")
         os.makedirs(d, exist_ok=True)
         json.dump({"previous": {"score": {"score": score, "standard_error": 0.03, "games": 200}}}, open(os.path.join(d, "result.json"), "w"))
-    st = {"steps": [], "stopped": None}
-    check(days.next_step(run, st)[0] == "iteration 13", "days: the first step")
-    done(13, fired=True)
-    check(days.after(run, st, "iteration 13") == "tripwire T4 fired in iteration 13", "days: a tripwire stops the run")
-    for i in range(13, 25):
-        done(i, in_a_row=3 if i == 20 else 0)
+    arg = lambda command, name: command[command.index(name) + 1]
+    st = dict({"steps": [], "stopped": None}, **days.START)
     name, command = days.next_step(run, st)
-    check(name == "checkpoint 24" and command[command.index("--previous") + 1] == "12" and command[command.index("--games") + 1] == "200" and "--stage-a" not in command, "days: the checkpoint of day 2")
-    checkpoint(24, 0.44)
-    check(days.next_step(run, st) == ("decision", None) and "below 45" in days.decide(run, dict(st)), "days: below 45 % the run stops")
-    checkpoint(24, 0.70)
-    st_s = dict(st)
-    check(days.decide(run, st_s) is None and st_s["day3"] == "S" and loop.mix_name(cfg, run, "iter2", 25) == "B1", "days: at 70 % day 3 is at size S; the mix goes back to B1 after three iterations under the floor")
-    check(days.next_step(run, st_s)[0] == "iteration 25", "days: day 3 at size S begins")
-    checkpoint(24, 0.55)
-    st_m = dict(st)
-    days.decide(run, st_m)
-    name, command = days.next_step(run, st_m)
-    check(st_m["day3"] == "M?" and name == "training of size M" and command[command.index("--steps") + 1] == str(101270 + 24 * 4000)
-          and command[command.index("--iterations") + 1] == "9-24", "days: below 62.6 % a network of size M is trained for the steps of the series")
-    os.makedirs(os.path.join(run, "size", "M_day3"))
-    open(os.path.join(run, "size", "M_day3", "net.pt"), "w").write("x")
-    name, command = days.next_step(run, st_m)
-    check(name.startswith("match of size M") and command[command.index("--b") + 1] == "iter2_0024" and os.path.islink(os.path.join(run, "size", "iter2_0024", "net.pt")), "days: the match of size M")
-    d = os.path.join(run, "size", "match_M_day3_iter2_0024")
+    check(name == "training of size M" and "--as-the-series" in command and "--keep-best" in command and arg(command, "--iterations") == "1-36"
+          and arg(command, "--name") == "M_0036" and arg(command, "--held-from") == "25", "days: after iteration 36 a network of size M is trained on what the series was trained on")
+    os.makedirs(os.path.join(run, "size", "M_0036"))
+    open(os.path.join(run, "size", "M_0036", "net.pt"), "w").write("x")
+    name, command = days.next_step(run, st)
+    check(name.startswith("match of size M") and arg(command, "--b") == "iter2_0036" and arg(command, "--games") == "100"
+          and os.path.islink(os.path.join(run, "size", "iter2_0036", "net.pt")), "days: the match of size M against the series' network")
+    d = os.path.join(run, "size", "match_M_0036_iter2_0036")
     os.makedirs(d)
     json.dump({"score": {"score": 0.50, "standard_error": 0.04, "games": 100}}, open(os.path.join(d, "result.json"), "w"))
-    st_lost = dict(st_m)
-    days.decide_size(run, st_lost)
-    check(days.next_step(run, st_m) == ("decision on the size", None) and st_lost["day3"] == "S" and loop.network_before(run, "iter2", 25) == "/somewhere/m.pt", "days: at 50 % the series stays at size S")
+    check(days.next_step(run, st) == ("decision on the size", None), "days: the decision on the size follows the match")
+    # at 50 % the series stays at size S: 24 iterations, 200 games, and the rule at the next checkpoint
+    st_s = json.loads(json.dumps(st))
+    days.decide_size(run, st_s)
+    check(st_s["size"] == "S" and st_s["try_m"] is None and days.next_step(run, st_s)[0] == "iteration 37" and loop.network_before(run, "iter2", 37).endswith("iter2/0036/net.pt"),
+          "days: at 50 % the series stays at size S")
+    done(37, fired=True)
+    check(days.after(run, st_s, "iteration 37") == "tripwire T4 fired in iteration 37", "days: a tripwire stops the run")
+    for i in range(37, 61):
+        done(i, in_a_row=3 if i == 50 else 0)
+    name, command = days.next_step(run, st_s)
+    check(name == "checkpoint 60" and arg(command, "--previous") == "36" and arg(command, "--games") == "200" and "--stage-a" not in command, "days: the checkpoint after two days at size S")
+    checkpoint(60, 0.44)
+    check(days.next_step(run, st_s) == ("decision", None) and "below 45" in days.decide(run, dict(st_s)), "days: below 45 % the run stops")
+    checkpoint(60, 0.70)
+    st_70 = dict(st_s)
+    check(days.decide(run, st_70) is None and st_70["checkpoint"] == 60 and st_70["try_m"] is None and days.next_step(run, st_70)[0] == "iteration 61"
+          and loop.schedule(run, "iter2")["mix"].get("61") == "B1",
+          "days: at 70 % the next period is at size S; the mix goes back to B1 after three iterations under the floor")
+    checkpoint(60, 0.55)
+    st_55 = dict(st_s)
+    days.decide(run, st_55)
+    name, command = days.next_step(run, st_55)
+    check(st_55["try_m"] == 60 and name == "training of size M" and arg(command, "--name") == "M_0060" and arg(command, "--iterations") == "1-60" and arg(command, "--held-from") == "49",
+          "days: below 62.6 % at a checkpoint at size S a network of size M is tried again")
+    # above 50 % the series changes to size M: the weight on the new network, 16 iterations, the reading, 100 games
+    for i in range(37, 61):
+        os.remove(os.path.join(run, "iter2", "%04d" % i, "net.pt"))
     json.dump({"score": {"score": 0.56, "standard_error": 0.04, "games": 100}}, open(os.path.join(d, "result.json"), "w"))
-    days.decide_size(run, st_m)
-    check(st_m["day3"] == "M" and loop.network_before(run, "iter2", 25) == os.path.join(run, "size", "M_day3", "net.pt"), "days: above 50 % the series goes on with the network of size M")
-    for i in range(25, 29):
+    json.dump({"weight": 0.5}, open(os.path.join(run, "iter2", "target_weight.json"), "w"))
+    days.decide_size(run, st)
+    evidence = json.load(open(cp_module.weight_evidence_path(run, "iter2")))
+    check(st["size"] == "M" and st["m_from"] == 37 and loop.network_before(run, "iter2", 37) == os.path.join(run, "size", "M_0036", "net.pt") and "reset" in evidence[-1],
+          "days: above 50 % the series goes on with the network of size M, and the evidence on the weight begins again")
+    name, command = days.next_step(run, st)
+    check(name.startswith("weight of the policy target") and arg(command, "--current") == "0.5" and arg(command, "--net").endswith("size/M_0036/net.pt"), "days: the weight is measured on the new network before its first iteration")
+    w_dir = os.path.join(run, "size", "M_0036", "weight")
+    os.makedirs(w_dir)
+    measured = lambda d025: json.dump({"network": "m.pt", "weight_in_use": 0.5, "in_use_less": {"0.25": [d025, 0.004], "1.0": [-0.05, 0.01]},
+                                       "cross_entropy_lost": {"0.25": 0.09 - d025, "0.5": 0.09, "1.0": 0.14}}, open(os.path.join(w_dir, "weight.json"), "w"))
+    measured(0.02)
+    st_w = json.loads(json.dumps(st))
+    check(days.next_step(run, st_w) == ("decision on the weight", None) and days.decide_weight(run, st_w) is None and days.target_weight(run) == 0.25,
+          "days: a weight that is clearly worse on the new network is changed")
+    json.dump({"weight": 0.5}, open(os.path.join(run, "iter2", "target_weight.json"), "w"))
+    json.dump(evidence, open(cp_module.weight_evidence_path(run, "iter2"), "w"))
+    measured(0.006)
+    days.decide_weight(run, st)
+    check(days.target_weight(run) == 0.5 and st["weight_measured"] == 36 and days.next_step(run, st)[0] == "iteration 37", "days: the weight stays unless another is better by more than two standard errors")
+    for i in range(37, 41):
         done(i)
-    name, command = days.next_step(run, st_m)
-    check(name == "reading after iteration 28" and command[command.index("--against") + 1] == "24", "days: the early reading at size M")
-    d = os.path.join(run, "iter2", "0028", "strength_0024")
+    name, command = days.next_step(run, st)
+    check(name == "reading after iteration 40" and arg(command, "--against") == "36" and arg(command, "--iteration") == "40", "days: the early reading at the new size")
+    d = os.path.join(run, "iter2", "0040", "strength_0036")
     os.makedirs(d)
     json.dump({"search_stage_a": {"score": 0.30}}, open(os.path.join(d, "result.json"), "w"))
-    check("below 35" in days.after(run, st_m, "reading after iteration 28"), "days: a reading below 35 % stops the run")
+    check("below 35" in days.after(run, st, "reading after iteration 40"), "days: a reading below 35 % stops the run")
     json.dump({"search_stage_a": {"score": 0.60}}, open(os.path.join(d, "result.json"), "w"))
-    check(days.after(run, st_m, "reading after iteration 28") is None and days.next_step(run, st_m)[0] == "iteration 29", "days: the second half of a day at size M")
-    for i in range(29, 33):
+    check(days.after(run, st, "reading after iteration 40") is None and days.next_step(run, st)[0] == "iteration 41", "days: the period at size M goes on after the reading")
+    for i in range(41, 53):
         done(i)
-    name, command = days.next_step(run, st_m)
-    check(name == "checkpoint 32" and command[command.index("--games") + 1] == "100" and "--stage-a" in command and command[command.index("--previous") + 1] == "24", "days: the checkpoint of a day at size M")
-    checkpoint(32, 0.6)
-    check(days.next_step(run, st_m) is None, "days: the plan ends after day 3")
+    name, command = days.next_step(run, st)
+    check(name == "checkpoint 52" and arg(command, "--games") == "100" and arg(command, "--previous") == "36" and "--stage-a" not in command, "days: the checkpoint after two days at size M")
+    checkpoint(52, 0.55)
+    check(days.decide(run, st) is None and st["checkpoint"] == 52 and st.get("try_m") is None and days.next_step(run, st)[0] == "iteration 53", "days: at size M the next period follows without a reading and without another size")
+    # the rule for the weight: the checkpoints since the last change together
+    three = [{0.5: (0.0066, 0.0129)}, {0.5: (0.0059, 0.0045)}, {0.5: (0.0136, 0.0071)}]
+    w3, pooled = probe.pool_weight(three, 0.25)
+    check(w3 == 0.5 and 2.0 < pooled[0.5][0] / pooled[0.5][1] < 2.3 and pooled[0.5][2] == 3, "weight: three checkpoints that each fall short pass the rule together")
+    check(probe.pool_weight(three[:2], 0.25)[0] == 0.25 and probe.pool_weight([], 0.25) == (0.25, {}), "weight: two of them do not, and no evidence changes nothing")
+    check(probe.pool_weight([{0.5: (0.01, 0.004), 1.0: (0.03, 0.004)}], 0.25)[0] == 1.0, "weight: the weight the most standard errors ahead is taken")
+    lost = {0.25: np.array([0.3, 0.2, 0.4, 0.1]), 0.5: np.array([0.2, 0.1, 0.3, 0.0])}
+    check(abs(probe.weight_differences(lost, 0.25)[0.5][0] - 0.1) < 1e-12 and probe.weight_differences(lost, 0.25)[0.5][1] < 1e-12 and 0.25 not in probe.weight_differences(lost, 0.25),
+          "weight: the differences of one measurement, position by position")
+    run2 = os.path.join(tmp, "run_weight")
+    os.makedirs(os.path.join(run2, "iter2"))
+    entry = lambda i, d: {"iteration": i, "network": "n%d" % i, "weight_in_use": 0.25, "in_use_less": {"0.5": [d, 0.0045]}}
+    r1 = cp_module.weight_by_the_rule(run2, "iter2", entry(12, 0.006))
+    r2 = cp_module.weight_by_the_rule(run2, "iter2", entry(24, 0.006))
+    r2b = cp_module.weight_by_the_rule(run2, "iter2", entry(24, 0.006))
+    check(r1[0] == 0.25 and r2[0] == 0.25 and r2b[2] == [12, 24], "weight: a checkpoint that is run again counts once")
+    r3 = cp_module.weight_by_the_rule(run2, "iter2", entry(36, 0.007))
+    r4 = cp_module.weight_by_the_rule(run2, "iter2", {"iteration": 60, "network": "n60", "weight_in_use": 0.5, "in_use_less": {"0.25": [-0.007, 0.0045]}})
+    check(r3[0] == 0.5 and r3[2] == [12, 24, 36] and r4[0] == 0.5 and r4[2] == [60], "weight: after a change the evidence begins again")
 
 
 def test_checkpoint_report(tmp):
