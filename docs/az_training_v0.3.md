@@ -14,6 +14,11 @@ they name; the series of the restart goes on under them from its third iteration
 report): the condition for the move to B2, a mix half-way to it, the daily checkpoint, a rule
 for the size of the network, and runs that do not depend on a session. Third table below.
 
+**Changed on 2026-12-16**, after days 2 and 3 (`az/checkpoints`, and section 16 of the report):
+the weight of the policy target and its rule, the rule for the size at every checkpoint, and
+periods of two days. Fourth table below. Games that do not end are measured in section 17 of the
+report; nothing of the method is changed on them yet.
+
 ## Changes from v0.2
 
 | | v0.2 | v0.3 | Where |
@@ -66,6 +71,16 @@ improved, and an endgame-first mix is no longer needed as a repair. B2 was drawn
 baseline's games, where the royal falls in the middle of the game; it would give the phase that is
 most of a real game half its share and halve the rows that are anchored in a real result, so the
 step is taken half-way first.
+
+## Changes of 2026-12-16
+
+| | Until then | Now | Where |
+| --- | --- | --- | --- |
+| 1 | The weight of the policy target changes if one checkpoint shows another weight better by more than two standard errors | The measurements of the checkpoints since the weight last changed are taken together. By that the weight is 1/2 from iteration 37 | 4.2 |
+| 2 | The rule for size M is applied once, after day 2 | At every checkpoint at size S. After iteration 36 (57.5 %) a network of size M is trained and has to win its match | 6.5 |
+| 3 | The network of size M is trained on the window of the moment for as many steps as the series has had | On what the series' network was trained on, in its order: the same rows, the same steps on each | 6.5 |
+| 4 | A checkpoint a day | A checkpoint every second day: after 24 iterations at size S, after 16 at size M. The run goes on from period to period by the same rules | 6.2, 6.4 |
+| 5 | | On a network of a new size the weight of the policy target is measured before its first iteration | 4.2, 6.5 |
 
 ## Summary
 
@@ -376,6 +391,17 @@ stayed). Step 3 is reported and decides nothing. (Until 2026-12-11 the weight al
 the target within 10 points of the prior in step 3.)
 (`probe.py weight`; the loop reads the result from `SERIES/target_weight.json`.)
 
+**The checkpoints together** (since 2026-12-16). The differences measured at the checkpoints
+since the weight last changed are pooled, each weighted by the inverse of its variance; the
+weight changes to the one whose pooled difference is the most standard errors above zero, if
+that is more than two (`probe.pool_weight`; the measurements are kept in
+`SERIES/target_weight_evidence.json`). The reason: after iterations 12, 24 and 36 the weight 1/2
+lost less than 1/4 by 0.0066 ± 0.0129, 0.0059 ± 0.0045 and 0.0136 ± 0.0071, which is 0.5, 1.3
+and 1.9 standard errors. No one of them passes the rule; together they are 0.0079 ± 0.0036, 2.2
+standard errors. **The weight is 1/2 from iteration 37.** When the network changes its size the
+evidence begins again: the weight is measured once on the new network before its first
+iteration and stays unless another weight is better there by more than two standard errors.
+
 ### 4.3 Auxiliary targets
 
 | Target | Status | Weight |
@@ -492,7 +518,8 @@ to it.
 ### 6.2 Once a day: the strength checkpoint
 
 Since 2026-12-14 (`checkpoint.py`; the record of each is written to `az/checkpoints` and
-published when the checkpoint is done):
+published when the checkpoint is done). Since 2026-12-16 the checkpoint is taken every second
+day: after 24 iterations at size S, after 16 at size M.
 
 1. **200 games against the network of the previous checkpoint**, the search on both sides. This
    is the measure of progress. A match against a fixed, weaker opponent stops telling two
@@ -516,15 +543,16 @@ plays 10,000 plies of 64 simulations one after another. 100 games took 3 hours, 
 as without a winner takes two points off the stronger side's score. More worker threads do not
 shorten a match. So the checkpoint is about 4 hours 40 minutes, nearly all of it match 1.
 
-**If the series is at size M** (6.5), the checkpoint is kept to about a fifth of the machine's
-time by fewer games: 100 against the network of the previous checkpoint and 100 against the
-network of stage A, 50 against the baseline. That leaves a standard error of about 4.5 points on
-the measure of progress, in place of 3.3: a gain of 9 points is then at two standard errors.
-The time is an estimate: 99 games with size M on one side took 4 hours 43 minutes, so the three
-matches side by side should take about 6 hours, after 8 iterations of about 3 hours each.
+**If the series is at size M** (6.5), the checkpoint has fewer games: 100 against the network
+of the previous checkpoint, 50 against the baseline. That leaves a standard error of about 4.5
+points on the measure of progress, in place of 3.3: a gain of 9 points is then at two standard
+errors. The time is an estimate: 99 games with size M on one side took 4 hours 43 minutes, and
+the match with size M on both sides will take longer; after 16 iterations of about 3 hours each
+it stays well under a fifth of the machine's time.
 
-**The run goes on into the next day without an answer** if no tripwire fired and match 1 is at
-45 % or more; otherwise it stops (6.4).
+**The run goes on into the next period without an answer** if no tripwire fired and match 1 is
+at 45 % or more; otherwise it stops (6.4). The match against the network of stage A was played
+once more after iteration 36 (86.8 % ± 2.0) and is not part of the checkpoint.
 
 Until 2026-12-13 the checkpoint was 200 games against the baseline, 200 against the network of
 stage A, 200 of the policy alone against the baseline, the weight, and the two sets of play-outs
@@ -596,18 +624,20 @@ half against the baseline, M3 at least 90 % against the baseline.
 
 ### 6.4 Runs of more than a day
 
-Days 2 and 3 of a series are one run that does not depend on a session (`days.py`, started by
+The series is one run that does not depend on a session (`days.py`, started by
 `az/scripts/start_days.sh`). The run does one step after another: an iteration, a checkpoint, a
 training, a match. Each step is a command of its own with its own log file; what the run decided
 is in `RUN/days/state.json` and `RUN/days/log.txt`. The next step is found from the files on
 disk, so a run that was interrupted is taken up by starting it again, and a lock keeps two runs
-from working on one series. The rules it follows:
+from working on one series. The rules it follows (since 2026-12-16; days 2 and 3, iterations 13
+to 36, ran as two days with a checkpoint each):
 
+- A period is two days of the machine and then the checkpoint: 24 iterations at size S, 16 at
+  size M.
 - After every iteration: stop if a tripwire fired.
-- After the checkpoint of a day: stop if match 1 is below 45 %; the mix goes back to B1 if the
-  rule of 3.3 says so; the size of the next day by the rule of 6.5.
-- Day 2 is iterations 13 to 24. Day 3 is iterations 25 to 36 at size S, or 25 to 32 at size M.
-  After day 3 the run stops.
+- After the checkpoint: stop if match 1 is below 45 %; the mix goes back to B1 if the rule of
+  3.3 says so; the size by the rule of 6.5. Then the next period, without an answer. The run
+  has no last period: it ends by one of these stops or by `days.py stop`.
 - Everything uses GPU 0 only; the run sets that for its steps itself.
 
 ### 6.5 The size of the network
@@ -625,26 +655,40 @@ and M from fresh weights on the same rows.
 - An M trained for two hours from fresh weights scores 38 % against the network of the series
   after iteration 12. A change of size has to start from a network that is as strong.
 
-**The rule** (decided on 2026-12-14). Day 2 runs at size S. If the network after day 2 scores
-less than 62.6 % against the checkpoint of day 1, a day of S is worth less than the size, and:
+**The rule** (decided on 2026-12-14; since 2026-12-16 at every checkpoint at size S). If the
+network at a checkpoint scores less than 62.6 % against the network of the checkpoint before,
+two days of S are worth less than the size, and:
 
-1. a network of size M is trained from fresh weights on the window of that moment (the last 16
-   iterations, 4 record files of each held out), for as many steps as the series' network has
-   had (the steps of stage A and 4,000 an iteration), the learning rate falling on a cosine from
-   1e-3 to a twentieth of it after a warm-up of 300 steps; the network with the lowest held-out
-   loss on the way is the one kept. It takes about 16 hours, and an interrupted training goes on
-   from its last score;
-2. it plays 100 games against the network of size S, and the series changes to it only if it
+1. a network of size M is trained from fresh weights on what the series' network was trained
+   on, in its order (`size.py train --as-the-series`): the steps of stage A on the rows of the
+   baseline's games, then the 4,000 steps of every iteration on its window, with the share of
+   stage A rows the window had. The last 4 record files of every iteration are held out. The
+   learning rate falls on one cosine from 1e-3 to a twentieth of it, after a warm-up of 300
+   steps. The network with the lowest held-out loss on the way (on the held-out rows of the last
+   12 iterations) is the one kept, and an interrupted training goes on from its last score;
+2. it plays 100 games against the series' network, and the series changes to it only if it
    scores more than 50 %;
-3. a day at size M is 8 iterations of the same plies and steps, with the early reading "S" after
-   the fourth: 100 games against the network it replaced, stop below 35 %;
-4. the change is an entry in the schedule of the series: the network that an iteration starts
+3. before its first iteration the weight of the policy target is measured on it (4.2);
+4. after its fourth iteration the early reading "S": 100 games against the network it replaced,
+   stop below 35 %;
+5. the change is an entry in the schedule of the series: the network that an iteration starts
    from. The rows, the window and the archive are those of the series and do not depend on the
    size.
 
-If the day gains 62.6 % or more, S goes on and the question comes back at the next checkpoint.
-The rule assumes that M's lead at 24,000 steps holds at 200,000; the match of point 2 is there to
-catch it if it does not. L and the attention trunk wait until M is settled.
+Why the rows of point 1 (2026-12-16): as many steps as the series has had, on the window of the
+moment alone, would pass over its 4 million rows fifteen times. In the order of the series every
+row is passed over as often as the series passed over it, about four times, the steps at the
+high learning rate fall on the oldest rows and the last ones on the newest, and the two networks
+differ in their size and in the schedule of the learning rate, not in what they were shown. The
+price is the steps on the baseline's games at the start, about 12 of the 24 hours.
+
+After day 2 the score was 66.2 % and S went on; after day 3 it was 57.5 %, and the network of
+size M is trained. If a checkpoint gains 62.6 % or more, S goes on and the question comes back
+at the next one. The rule assumes that M's lead at 24,000 steps holds at 245,000; the match of
+point 2 is there to catch it if it does not. L and the attention trunk wait until M is settled;
+whether a network can be widened into the next size without a new training (it can be done so
+that it computes the same function: tried on the network after iteration 12) is tested when a
+step to L is in question.
 
 ## 7. Budget
 
