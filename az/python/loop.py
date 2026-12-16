@@ -625,7 +625,10 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
     torch.cuda.empty_cache()
 
     # ---- tripwires
-    trip = report.tripwires(rep, history, reference)
+    # a network put in by the schedule (a change of size) begins the series of the policy alone anew for T6
+    put_in = [int(k) for k in schedule(run, series).get("network", {}) if int(k) <= i]
+    rep["network_since"] = max(put_in) if put_in else None
+    trip = report.tripwires(rep, history, reference, rep["network_since"])
     rep["tripwires"] = {k: {"fired": bool(f), "text": text} for k, (f, text) in trip.items()}
     rep["far_from_the_end"] = report.far_from_the_end(rep, history)
     rep["reported"] = report.reported(rep, history, reference)

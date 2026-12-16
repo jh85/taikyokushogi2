@@ -581,6 +581,15 @@ def test_report():
     check(fired(low, [low] * 4) == ["T8"] and fired(low, [low] * 3) == [], "T8: five iterations in a row")
     high, drop = rep(policy=0.40), rep(policy=0.28)
     check(fired(drop, [high, high, drop]) == ["T6"] and fired(rep(policy=0.33), [high, high, rep(policy=0.33)]) == [] and fired(drop, [high, drop]) == [], "T6 on pooled scores")
+    # after a change of size the policy alone is compared with the iterations of the new network only
+    at = lambda r, i: dict(r, iteration=i)
+    old = [at(high, i) for i in range(30, 37)]
+    new = [at(rep(policy=0.10), i) for i in (37, 38, 39)]
+    since = lambda r, h, n: sorted(k for k, (f, _t) in report.tripwires(r, list(h), ref, n).items() if f)
+    check(since(at(rep(policy=0.10), 40), old + new, None) == ["T6"] and since(at(rep(policy=0.10), 40), old + new, 37) == []
+          and since(new[1], old + new[:1], 37) == [] and "since the network of iteration 37 came in" in report.tripwires(new[1], old + new[:1], ref, 37)["T6"][1],
+          "T6 after a change of size: the best before is the best of the new network's own iterations")
+    check(since(at(rep(policy=0.10), 44), old + [at(rep(policy=0.25), i) for i in range(37, 43)] + [at(rep(policy=0.10), 43)], 37) == ["T6"], "T6 after a change of size fires on a fall within the new series")
     # the rule for the weight of the target: the least cross-entropy lost, if lower than the weight in use by more than two standard errors
     rng = np.random.default_rng(5)
     base = rng.normal(0.3, 0.2, 400)

@@ -95,9 +95,11 @@ def drift(net, device, blocks, per_block=1500, seed=0):
     return out
 
 
-def tripwires(report, history, reference):
+def tripwires(report, history, reference, network_since=None):
     """Which tripwires fire on the report of an iteration. history: the reports of the iterations before
-    it, oldest first; reference: the baseline's numbers. Returns {name: (fired, text)}."""
+    it, oldest first; reference: the baseline's numbers. network_since: the iteration at which the series
+    last took a network from outside (a change of size); T6 compares the policy alone with the iterations
+    from there on only (2026-12-16). Returns {name: (fired, text)}."""
     out = {}
     # No tripwire is on the free royals (T2a and T2b until 2026-12-11): see reported().
     recent = (history + [report])[-5:]
@@ -113,13 +115,13 @@ def tripwires(report, history, reference):
     m, ref = report["since"]["median"], reference["since"]["median"]
     out["T5"] = (m > 2 * max(ref, 1), "median plies since the last capture or promotion %.0f (baseline: %.0f); fires above twice" % (m, ref))
     pooled = lambda rs: sum(r["policy_match"]["score"] * r["policy_match"]["games"] for r in rs) / sum(r["policy_match"]["games"] for r in rs)
-    with_match = [r for r in history + [report] if r.get("policy_match")]
+    with_match = [r for r in history + [report] if r.get("policy_match") and (network_since is None or r.get("iteration", 0) >= network_since)]
     if len(with_match) >= 4:
         now = pooled(with_match[-2:])
         best = max(pooled(with_match[i:i + 2]) for i in range(len(with_match) - 3))
         out["T6"] = (now < best - 0.10, "policy alone against the baseline, pooled over two iterations: %.1f %%, the best pooled score before: %.1f %%; fires more than 10 points below" % (100 * now, 100 * best))
     else:
-        out["T6"] = (False, "fewer than four matches of the policy alone: not judged")
+        out["T6"] = (False, "fewer than four matches of the policy alone%s: not judged" % ("" if network_since is None else " since the network of iteration %d came in" % network_since))
     worst = None
     for name in ("M", "E"):
         if name in report["episodes"] and name in reference["episodes"]:
