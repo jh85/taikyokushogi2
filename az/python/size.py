@@ -110,13 +110,45 @@ class Joined:
         return out, policy
 
 
+def stage_a_window(run):
+    """The rows stage A was trained on: the blocks of the baseline's games but the one held out."""
+    from tkaz import train
+    base = os.path.join(run, "baseline", "rows")
+    window = train.Window()
+    for n in sorted(os.listdir(base)):
+        if n != "c00" and os.path.exists(os.path.join(base, n, "done")):
+            window.add(rows.Block(os.path.join(base, n)))
+    return window
+
+
+def segments_of(stage_a_steps, steps, lo, hi, window):
+    """The training of the series, as (first step, steps, iterations of the window or None for stage A): stage A's
+    steps on its rows, then `steps` on the window of every iteration from lo to hi, in their order."""
+    out, at = [(0, stage_a_steps, None)], stage_a_steps
+    for i in range(lo, hi + 1):
+        out.append((at, steps, (max(lo, i - window + 1), i)))
+        at += steps
+    return out
+
+
 def train_main(a):
+    import fcntl
     import torch
     from tkaz import model, server, train
     run, cfg = os.path.abspath(a.run), loop.config(a.run)
     lo, hi = (int(x) for x in a.iterations.split("-"))
     out = os.path.join(run, "size", a.name)
     os.makedirs(out, exist_ok=True)
+    # one training in a folder: a second start of the same training waits for the first and finds it done
+    lock = open(os.path.join(out, "lock"), "a+")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("a training of %s is working; waiting for it" % out, flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    if os.path.exists(os.path.join(out, "net.pt")):
+        print("%s is trained: %s" % (a.name, os.path.join(out, "net.pt")))
+        return 0
     device = gpu.require_one_gpu()
     torch.backends.cudnn.benchmark = True
     log = open(os.path.join(out, "log.txt"), "a")
@@ -128,7 +160,15 @@ def train_main(a):
 
     training, held_parts = split(run, a.series, lo, hi, a.held)
     window, own, share = window_of(run, cfg, training)
+    held_parts = held_parts[max(0, (a.held_from or lo) - lo):]
     held = Joined(held_parts, a.eval_rows // len(held_parts), seed=7)
+    segments = None
+    if a.as_the_series:
+        # what the series' network was trained on, in its order: stage A's steps on the baseline's rows, then the
+        # steps of every iteration on its window. Every row is passed over as often as the series passed over it.
+        stage_a_steps = torch.load(loop.stage_a_net(run), map_location="cpu", weights_only=False)["steps"]
+        segments = segments_of(stage_a_steps, cfg["steps"], lo, hi, cfg["window"])
+        a.steps = segments[-1][0] + segments[-1][1]
     held_idx = np.arange(len(held))
     held_real = E.has_real_result(held.take(held_idx)[0]["end"])
     base = rows.Block(os.path.join(run, "baseline", "rows", "c00"))
@@ -160,8 +200,24 @@ def train_main(a):
         history = json.load(open(result_path))["history"]
         t_train, seen, best = ck["minutes"] * 60, ck["rows_seen"], ck.get("best")
         say("taken up again at step %d (%.1f minutes of training so far)" % (tr.steps, t_train / 60))
-    loader = train.Loader(window, a.batch, w, seed=a.seed + tr.steps)
+    def loader_at(step):
+        """(the loader of the rows for this step, the step at which another one is due)."""
+        if segments is None:
+            return train.Loader(window, a.batch, w, seed=a.seed + step), a.steps
+        k, (first, n, its) = next((k, g) for k, g in enumerate(segments) if g[0] <= step < g[0] + g[1])
+        if its is None:
+            win, what = stage_a_window(run), "the rows of stage A"
+        else:
+            win, n_own, sh = window_of(run, cfg, {i: training[i] for i in range(its[0], its[1] + 1)})
+            what = "the window of iteration %d (%d rows of iterations %d to %d, stage A at %.1f %%)" % (its[1], n_own, its[0], its[1], 100 * sh)
+        say("from step %d: %d steps on %s" % (step, first + n - step, what))
+        return train.Loader(win, a.batch, w, seed=a.seed + step), first + n
+
+    loader, until = loader_at(tr.steps) if tr.steps < a.steps else (None, a.steps)
     while tr.steps < a.steps:
+        if tr.steps >= until:
+            loader.close()
+            loader, until = loader_at(tr.steps)
         t1 = time.time()
         warm = min(1.0, (tr.steps + 1) / 300)
         tr.set_lr(a.lr * warm * (0.05 + 0.95 * 0.5 * (1 + math.cos(math.pi * tr.steps / a.steps))))
@@ -195,7 +251,8 @@ def train_main(a):
                 os.replace(last_path + ".tmp", last_path)
             if a.keep_best and is_best and tr.steps < a.steps:
                 torch.save(tr.checkpoint(extra), os.path.join(out, "best.pt"))
-    loader.close()
+    if loader is not None:
+        loader.close()
     # net.pt is written last: it says that the training is done. With --keep-best it is the network with the lowest
     # held-out loss (value and policy, on the held-out rows of self-play) among the scores on the way and the end.
     final = os.path.join(out, "net.pt")
@@ -332,6 +389,9 @@ def main():
     p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--held", type=int, default=4, help="record files of every iteration that are held out")
+    p.add_argument("--as-the-series", action="store_true", help="the training the series' network has had, in its order: the steps of stage A on the baseline's rows, "
+                   "then the steps of every iteration of --iterations on its window; --steps is then their sum")
+    p.add_argument("--held-from", type=int, default=0, help="score on the held-out rows of the iterations from this one on (default: all of --iterations)")
     p.add_argument("--keep-best", action="store_true", help="keep the network with the lowest held-out loss among the scores on the way, not the last one")
     p.add_argument("--eval-rows", type=int, default=60000)
     p = sub.add_parser("speed")
