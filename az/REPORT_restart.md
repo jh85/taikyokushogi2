@@ -1446,3 +1446,659 @@ checkpoint are proposals and are not in it. The match of iteration 12 against it
 matches of section 13 in `size`, the play-outs of section 14 in `probe/endings/finish`. The
 engine is untouched. Tests pass (595 checks). Nothing is running. Days 2 and 3 have not been
 started.
+
+## 16. Days 2 and 3
+
+Added on 2026-12-16. Days 2 and 3 ran as one detached run from 02:51 on 14 December to 03:06 on
+16 December, 27 steps, without a stop and without a tripwire. The record of each checkpoint is in
+[`checkpoints/iter2_0024.md`](checkpoints/iter2_0024.md) and
+[`checkpoints/iter2_0036.md`](checkpoints/iter2_0036.md), written and pushed by the run itself.
+
+| | Day 2 | Day 3 |
+| --- | --- | --- |
+| Iterations | 13 to 24, size S, mix O 10 / M 35 / E 45 / full 10 | 25 to 36, the same |
+| An iteration | 86 to 89 minutes (the first 100, beside my trials) | 86 to 89 minutes |
+| Against the network of the checkpoint before, 200 games | 109 won, 47 without a winner, 44 lost: **66.2 % ± 2.9** | 85, 60, 55: **57.5 % ± 2.9** |
+| Against the baseline, 50 games | 50 won | 50 won |
+| Against the network of stage A, 200 games | | 161, 25, 14: **86.8 % ± 2.0** |
+| Condition (2′), within 1,024 plies | holds: +3.2 ± 2.4 points | holds: +0.8 ± 2.6 |
+| The weight of the target, 1/2 less 1/4 | 0.0059 ± 0.0045 less | 0.0136 ± 0.0071 less |
+| The value far from the end under the floor of day 1 | in single iterations (19, 21) | in single iterations (25, 29) |
+| The checkpoint took | 5 h 18 min | 8 h 00 min, with the match against stage A |
+| Decision of the run | above 62.6 %: day 3 at size S | the plan was done |
+
+The three steps from checkpoint to checkpoint, 69.8 %, 66.2 % and 57.5 %, are 146, 117 and 53
+Elo; their sum, 315, is 86.0 %, and the match against the network of stage A gave 86.8 % ± 2.0.
+
+**Where the gain was.** In both matches the newer network takes the first royal little more
+often than the older (56 % and 52 %), and wins far more often after taking it than the older
+does after taking it (83 % against 46 %, then 69 % against 45 %). On day 1 the gain was half in
+who takes the first royal; now it is in what follows.
+
+**What moved the wrong way.** The games get longer (3,908, 5,007, 5,657 plies against the
+checkpoint before; 25, 44, 57 of 200 at the move limit), and fewer endgame episodes end (63 % at
+iteration 13, 50 % at iteration 36; T4 at 48 % with its limit at 39.4 %). Section 17 is about
+that.
+
+**The decisions of 2026-12-16, and what runs.**
+
+- *The weight of the policy target is 1/2 from iteration 37.* The rule now takes the checkpoints
+  since the last change together: 0.0066 ± 0.0129, 0.0059 ± 0.0045 and 0.0136 ± 0.0071 pool to
+  0.0079 ± 0.0036, 2.2 standard errors (method 4.2).
+- *The rule for the size holds at every checkpoint.* 57.5 % is under 62.6 %, so a network of
+  size M is being trained from fresh weights. **What I chose for it:** the training the series'
+  network has had, in its order: the 101,270 steps of stage A on the rows of the baseline's
+  games, then the 4,000 steps of every iteration from 1 to 36 on its window, 245,270 steps in
+  all, on one cosine from 1e-3. Every row is passed over as often as the series passed over it
+  (about four times, not fifteen), the high learning rate falls on the oldest rows and the last
+  steps on the newest, and the two networks differ in size and in the schedule of the learning
+  rate, not in what they were shown. The last 4 record files of every iteration are held out;
+  the network with the lowest loss on the held-out rows of iterations 25 to 36 is kept. The cost
+  of this choice is the steps on the baseline's games, which run at about 570 rows a second,
+  slower than the 857 I measured on rows of self-play: about 25 hours in all, not 20. I judged
+  that worth it against the other course, 144,000 steps on the rows of self-play alone, because
+  a network of size M that loses its match for want of training costs two days at size S.
+- *Then:* 100 games against the network of iteration 36; above 50 % the series goes on at size
+  M (16 iterations, the weight measured on the new network before the first, the reading "S"
+  after the fourth, the checkpoint with 100 games); if not, 24 iterations at size S and the
+  checkpoint with 200 games. Then the next two days by the same rules.
+- *The periods*, as you confirmed the same day: period after period, with no last one. The run
+  ends by a tripwire, by a checkpoint under 45 %, by a reading under 35 %, or by your word
+  (`days.py stop`).
+- *T6 after a change of size*, as you decided the same day: the policy alone against the
+  baseline is compared with the best of the new network's own iterations, not with the 23 % of
+  size S (method 6.3). The early reading "S" covers the strength of its first iterations.
+
+## 17. Games that do not end, once more
+
+Added on 2026-12-16, on your five questions. The measurements are from the records of the three
+matches against the checkpoint before (12 v 4, 24 v 12, 36 v 24; a is the newer network), from
+the records of self-play, and from one set of play-outs. `python/limit.py`; the numbers are in
+`probe/limit`. Sections 17.6 to 17.8 answer your message of the same day on why the games are
+slow to end. Nothing of the method was changed.
+
+**In short.**
+
+- *Most games at the move limit are decided and not finished.* In about 150 of 200 games of
+  every match one side comes to a lead by the value of both searches near ply 1,200 and never
+  loses it: in 448 such games the side ahead does not lose once. What has grown is the time from
+  that lead to the end: 1,500 plies in the median on day 1, 2,470 on day 3, and 16, 31 and 35
+  games in which 8,000 plies were not enough. In those the side behind is taken down from some
+  100 to 140 pieces to about 15 and keeps both its royals.
+- *Played on for another 10,000 plies, 45 % of them end*, every one for the side that was ahead;
+  the rest are open at ply 20,000.
+- *The value is right; what is missing is a reason to finish.* In decided positions the search's
+  values of its sixteen root moves are within 0.004 of each other.
+- *The capture of a royal is not what is missed* (17.6, 17.7). It is among the root moves in 95 %
+  to 100 % of the searches and is played when all moves are won. A number of mine in the note of
+  this morning said otherwise and was wrong (17.5). In three quarters of the decided games at
+  the limit no royal could be taken at all after the lead began.
+- *I recommend* (17.8, 17.9): no change of the horizon and none of the mix; T4 reported, with
+  the guard at the checkpoint; no change of the move limit on this evidence; and, as the remedy
+  to test, a head for the plies to the end with a bonus for the shorter win, tried first on the
+  records and then on the positions played on. Nothing of it is done.
+
+### 17.1 The games at the move limit, from their records
+
+| | 12 v 4 | 24 v 12 | 36 v 24 |
+| --- | --- | --- | --- |
+| Games at the move limit | 25 of 200 | 44 of 200 | 57 of 200 |
+| Pieces on the board at the end, median (quartiles) | 70 (47 to 96) | 92 (48 to 116) | 79 (54 to 108) |
+| - fewer than 20 | 2 | 3 | 3 |
+| - 20 to 49 | 6 | 10 | 8 |
+| - 50 to 99 | 11 | 13 | 29 |
+| - 100 to 199 | 5 | 18 | 16 |
+| - 200 to 399 | 1 | 0 | 1 |
+| - 400 or more | 0 | 0 | 0 |
+| No royal fell in the game | 11 | 21 | 32 |
+| Royals at the end, a v b | 2 v 2: 11, 2 v 1: 7, 1 v 1: 4, 1 v 2: 3 | 2 v 2: 21, 1 v 2: 14, 2 v 1: 5, 1 v 1: 4 | 2 v 2: 33, 1 v 2: 17, 2 v 1: 4, 1 v 1: 3 |
+| Value for one side over the last 1,000 plies (mean of both searches): 0.9 or more | 13 | 25 | 27 |
+| - 0.5 to 0.9 | 7 | 10 | 16 |
+| - under 0.5 | 5 | 9 | 14 |
+| The two searches apart by less than 0.2 | 100 % | 100 % | 100 % |
+| Plies since the last capture or promotion | 524 (379 to 989) | 332 (116 to 1,008) | 301 (104 to 734) |
+| Captures and promotions in the last 1,000 plies | 4 (1 to 7) | 3 (1 to 8) | 6 (1 to 12) |
+| - none | 6 | 11 | 11 |
+| Pieces on the board at ply 2,000 | 248 (211 to 266) | 256 (196 to 303) | 294 (235 to 319) |
+| - at ply 6,000 | 100 (80 to 127) | 124 (79 to 150) | 127 (88 to 163) |
+| Plies at which the mover could take a royal and took none | 25 by a, 28 by b: 21 per 100,000 plies; 3 of 25 games with 10 or more; the most in a game 14, 11, 11; free by the audit's count 0 | 32 by a, 47 by b: 18 per 100,000 plies; 3 of 44 games with 10 or more; the most in a game 15, 14, 10; free by the audit's count 0 | 228 by a, 55 by b: 50 per 100,000 plies; 2 of 57 games with 10 or more; the most in a game 229, 21, 7; free by the audit's count 0 |
+| - the same in the games that ended otherwise | 250 by a, 68 by b: 60 per 100,000 plies; 6 of 175 games with 10 or more; the most in a game 105, 16, 15; free by the audit's count 6 | 79 by a, 136 by b: 38 per 100,000 plies; 7 of 156 games with 10 or more; the most in a game 32, 14, 14; free by the audit's count 1 | 137 by a, 87 by b: 40 per 100,000 plies; 6 of 143 games with 10 or more; the most in a game 41, 24, 17; free by the audit's count 0 |
+
+The value is the win less the loss of each search's mixed value, for the newer network, as the
+searches of a and of b gave it over the last 1,000 plies; the two never differ by 0.2 or more.
+
+| What the game is at its end | 12 v 4 | 24 v 12 | 36 v 24 |
+| --- | --- | --- | --- |
+| Both searches value it at 0.9 or more for one side | 12 | 22 | 25 |
+| Fewer than 50 pieces, no such lead | 8 | 8 | 8 |
+| 50 pieces or more, no such lead, a capture or promotion in the last 1,000 plies | 5 | 13 | 18 |
+| 50 pieces or more, no such lead, none in the last 1,000 plies | 0 | 1 | 6 |
+
+| Games one side leads | 12 v 4 | 24 v 12 | 36 v 24 |
+| --- | --- | --- | --- |
+| Games | 12 | 22 | 25 |
+| The side ahead is a (the newer network) | 8 | 16 | 15 |
+| It has more royals; as many | 2; 7 | 4; 14 | 7; 14 |
+| Royals of the side behind: 1, 2, 3 | 2, 10, 0 | 5, 17, 0 | 8, 17, 0 |
+| Pieces of the side ahead | 84 (74 to 102) | 85 (48 to 104) | 82 (51 to 100) |
+| Pieces of the side behind | 12 (6 to 16) | 15 (4 to 28) | 18 (7 to 26) |
+| Games in which the side ahead could take a royal at some ply and took none | 1 | 5 | 3 |
+| Plies since the last capture or promotion | 909 (471 to 1,015) | 418 (192 to 1,559) | 337 (41 to 723) |
+| Captures and promotions in the last 1,000 plies | 3 (1 to 6) | 2 (0 to 6) | 8 (2 to 17) |
+
+- **Not thin boards.** 8, 13 and 11 of the games at the limit end with fewer than 50 pieces. The
+  growth is on boards of 50 to 200 pieces: 16, 31, 45.
+- **About half are led by one side** at 0.9 or more by both searches: 12, 22, 25. The side ahead
+  has about 84 pieces and the side behind about 15, and the side behind has two royals in 10 of
+  12, 17 of 22 and 17 of 25. The side ahead is the newer network in two thirds of them.
+- **The rest are level or leaning**, and that part grows fastest: 13, 22 and 32 games without
+  such a lead at the end, on boards of 50 pieces or more in 5, 14 and 24 of them. In 32 of the 57
+  games of the last match no royal fell at all.
+- **Still being fought.** The median game at the limit had a capture or promotion some 300 to
+  500 plies before its end, and 3 to 6 of them in its last 1,000 plies; in 6, 11 and 11 games
+  there was none.
+
+### 17.2 A lead that holds: how such games end
+
+The same over all 200 games of a match. A lead begins where the mean value over 200 plies
+reaches 0.9 for a side and never again falls under 0.5 for it.
+
+| A lead that holds to the end (the mean value over 200 plies 0.9 or more for a side, never again under 0.5) | 12 v 4 | 24 v 12 | 36 v 24 |
+| --- | --- | --- | --- |
+| Games with such a lead | 146 of 200 | 158 of 200 | 144 of 200 |
+| It begins at ply, median (quartiles) | 1,151 (532 to 2,042) | 1,177 (690 to 2,155) | 1,262 (658 to 2,326) |
+| Pieces then: the side ahead | 185 (123 to 238) | 178 (136 to 226) | 189 (120 to 235) |
+| - the side behind | 137 (78 to 204) | 140 (94 to 196) | 148 (93 to 208) |
+| The side behind has two royals or more then | 92 | 114 | 107 |
+| The side ahead wins | 130 | 125 | 106 |
+| - within 500 plies of the lead; 1,000; 2,000; 4,000 | 21; 47; 82; 112 | 25; 45; 65; 94 | 16; 27; 49; 73 |
+| - plies from the lead to the win | 1,500 (721 to 2,888) | 1,846 (676 to 3,712) | 2,470 (934 to 4,582) |
+| The side ahead loses | 0 | 0 | 0 |
+| No winner | 16 (16 at the move limit) | 33 (31 at the move limit) | 38 (35 at the move limit) |
+| - at the limit: plies since the lead began | 8,523 (7,283 to 9,100) | 8,316 (6,308 to 8,675) | 7,851 (6,037 to 8,822) |
+| - pieces of the side behind when the lead began, and at the limit | 144 (85 to 184); 14 (6 to 17) | 96 (58 to 158); 17 (6 to 30) | 112 (58 to 172); 15 (7 to 25) |
+| - captures and promotions since the lead began | 302 (128 to 350) | 176 (85 to 276) | 184 (104 to 306) |
+| - the side behind had two royals when the lead began | 13 of 16 (of the games won: 79 of 130) | 26 of 31 (of the games won: 86 of 125) | 33 of 35 (of the games won: 73 of 106) |
+| The lead is a's (the newer network): games, won, at the limit | 89, 77, 12 | 115, 93, 20 | 87, 65, 20 |
+| The lead is b's: games, won, at the limit | 57, 53, 4 | 43, 32, 11 | 57, 41, 15 |
+| Plies to the win: a ahead; b ahead | 1,640 (755 to 2,934); 1,416 (708 to 2,434) | 1,732 (573 to 3,634); 2,024 (951 to 3,902) | 2,060 (774 to 4,205); 2,625 (1,047 to 4,966) |
+
+- **The value does not err here.** 146, 158 and 144 games have such a lead; the side ahead wins
+  130, 125 and 106 of them and loses none. All the others reach the move limit or, in five
+  games, end by repetition.
+- **The lead comes early and the win late.** It begins near ply 1,200, with about 185 pieces
+  against 140 and, in two thirds to three quarters of the games, both royals of the side behind
+  still on the board. From there to the win is 1,500, 1,846 and 2,470 plies in the median, and
+  the share won within 2,000 plies of the lead falls from 56 % to 41 % to 34 %.
+- **Of the games at the limit, 16 of 25, 31 of 44 and 35 of 57 are such games**: decided some
+  8,000 plies before the limit by the value of both sides, and not finished. In them the side
+  behind had two royals when the lead began in 13 of 16, 26 of 31 and 33 of 35.
+
+Who is slow? By the side that leads:
+
+| The side ahead | The side behind | Leads | Won within 1,000 plies | 2,000 | 4,000 | Open after 8,000, or at the limit |
+| --- | --- | --- | --- | --- | --- | --- |
+| iteration 12 | iteration 4 | 89 | 30 % | 54 % | 73 % | 16 % |
+| iteration 4 | iteration 12 | 57 | 35 % | 60 % | 82 % | 7 % |
+| iteration 24 | iteration 12 | 115 | 31 % | 43 % | 61 % | 24 % |
+| iteration 12 | iteration 24 | 43 | 21 % | 35 % | 56 % | 28 % |
+| iteration 36 | iteration 24 | 87 | 21 % | 36 % | 54 % | 26 % |
+| iteration 24 | iteration 36 | 57 | 16 % | 32 % | 46 % | 28 % |
+
+Within a match the newer network converts a little faster than the older (36 % against 32 %
+within 2,000 plies in the last one), and from match to match both get slower. The matches cannot
+part the attacker from the defender, since both change together, and the leads of the two sides
+are not alike (the weaker side leads less often and, I expect, by more). The finishing test of
+the checkpoints can, since its defender is always the baseline: from positions the search calls
+won, the search wins within 1,024 plies in 77.8 %, 75.3 % and 66.3 % after iterations 12, 24 and
+36, and the baseline as the side ahead, from the same positions, in 77.5 %, 72.0 % and 65.5 %.
+Both fall together, against a defender that has not changed. So the positions that the search
+calls won have become harder to finish for any attacker, the baseline program included (the
+endgame episodes start on fuller boards than on day 1, 17.4). That is not a worse attacker, and
+it is not only a better defender. It also says that the search with the network finishes no
+faster than the baseline does.
+
+### 17.3 Their last positions, played on
+
+85 last positions of games at the move limit (all 25 of the first match, 30 of the 44 and 30 of
+the 57, drawn at random) were played on by the same two networks with the same colours, with the
+search of a match, for another 10,000 plies. `limit.py play`. The kinds are those of 17.1, by
+what the game was at ply 10,000.
+
+| Match | Games at the limit | Positions played on | Decided | for a | for b | For the side the searches had ahead | Within 1,000 plies more | 2,500 | 5,000 | Plies more of the decided, median (quartiles) | Other ends |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 12 v 4 | all | 25 | 13 | 10 | 3 | 13 | 2 | 3 | 10 | 3,347 (2,769 to 4,309) | move-limit 12 |
+| 12 v 4 | lead | 12 | 6 | 3 | 3 | 6 | 1 | 2 | 5 | 3,018 (1,791 to 3,327) | move-limit 6 |
+| 12 v 4 | thin | 8 | 5 | 5 | 0 | 5 | 1 | 1 | 4 | 3,383 (3,170 to 4,309) | move-limit 3 |
+| 12 v 4 | fought | 5 | 2 | 2 | 0 | 2 | 0 | 0 | 1 | 4,626 (4,111 to 5,142) | move-limit 3 |
+| 24 v 12 | all | 30 | 12 | 5 | 7 | 12 | 2 | 4 | 8 | 3,182 (2,175 to 5,395) | move-limit 17, repetition 1 |
+| 24 v 12 | lead | 15 | 7 | 3 | 4 | 7 | 0 | 2 | 4 | 3,482 (2,760 to 7,394) | move-limit 8 |
+| 24 v 12 | thin | 6 | 2 | 1 | 1 | 2 | 1 | 1 | 2 | 1,928 (1,356 to 2,501) | move-limit 3, repetition 1 |
+| 24 v 12 | fought | 9 | 3 | 1 | 2 | 3 | 1 | 1 | 2 | 3,120 (1,848 to 4,750) | move-limit 6 |
+| 36 v 24 | all | 30 | 13 | 6 | 7 | 13 | 3 | 7 | 10 | 2,128 (1,211 to 4,771) | move-limit 17 |
+| 36 v 24 | lead | 13 | 8 | 4 | 4 | 8 | 2 | 5 | 7 | 1,655 (1,131 to 3,982) | move-limit 5 |
+| 36 v 24 | thin | 2 | 1 | 0 | 1 | 1 | 0 | 1 | 1 | 2,128 (2,128 to 2,128) | move-limit 1 |
+| 36 v 24 | fought | 10 | 2 | 1 | 1 | 2 | 1 | 1 | 2 | 1,905 (1,354 to 2,456) | move-limit 8 |
+| 36 v 24 | still | 5 | 2 | 1 | 1 | 2 | 0 | 0 | 0 | 8,100 (7,362 to 8,838) | move-limit 3 |
+
+Together: of 85 positions 38 end, 21 for the newer network and 17 for the older; of the 40 led
+at 0.9 or more 21, of the 16 thin ones 8, of the 24 fought ones 7, of the 5 still ones 2.
+
+- **Nearly half would be decided: 38 of 85 (45 %)**, all by the capture of the royals: 7 within
+  1,000 plies more, 14 within 2,500, 28 within 5,000. 46 are at the limit again at ply 20,000,
+  and one ends by repetition.
+- **Every one of the 38 is won by the side the two searches had ahead at ply 10,000**, also
+  where it was ahead by little (under 0.9 in 14 of them, down to 0.33). No game turned.
+- **Of the 40 games led at 0.9 or more, 21 are won and 19 are not**, after some 18,000 plies of
+  lead.
+- **Those that do not end grow quiet.** At ply 20,000 they have 50 pieces in the median (61 to
+  86 at ply 10,000), 19 of the 46 are led at 0.9 or more and 19 others have fewer than 50
+  pieces; in the two older matches the last capture is then 3,200 and 4,000 plies back, in the
+  newest 320.
+
+So the limit does cut games that would be decided, and always against the side that is ahead.
+But twice the limit does not end the matter: more than half of them are open after 20,000 plies.
+
+### 17.4 Self-play: the endgame episodes that are cut
+
+| Endgame episodes of iterations | 1-12 | 13-24 | 25-36 |
+| --- | --- | --- | --- |
+| Episodes | 12,582 | 8,719 | 7,964 |
+| Cut at the horizon | 4,848 (39 %) | 3,814 (44 %) | 3,924 (49 %) |
+| Pieces at the start, median (quartiles) | 232 (134 to 381) | 235 (132 to 400) | 275 (137 to 436) |
+| Pieces at the cut | 156 (86 to 236) | 176 (96 to 261) | 197 (112 to 271) |
+| - fewer than 20 | 7 % | 5 % | 5 % |
+| - 20 to 49 | 7 % | 7 % | 6 % |
+| - 50 to 99 | 15 % | 14 % | 11 % |
+| - 100 to 199 | 35 % | 32 % | 30 % |
+| - 200 to 399 | 34 % | 41 % | 47 % |
+| - 400 or more | 1 % | 1 % | 2 % |
+| Value for one side at the cut (mean of the last 16 plies): 0.9 or more | 61 % | 55 % | 54 % |
+| - 0.5 to 0.9 | 21 % | 23 % | 25 % |
+| - under 0.5 | 18 % | 22 % | 21 % |
+| Plies since the last capture or promotion at the cut | 10 (3 to 33) | 10 (3 to 31) | 9 (2 to 28) |
+| Captures and promotions in a cut episode | 175 (113 to 223) | 172 (114 to 220) | 178 (122 to 225) |
+
+| Pieces at the start | 1-12: episodes | cut | 13-24: episodes | cut | 25-36: episodes | cut |
+| --- | --- | --- | --- | --- | --- | --- |
+| fewer than 20 | 388 | 66 % | 226 | 65 % | 191 | 59 % |
+| 20 to 49 | 412 | 42 % | 296 | 39 % | 274 | 46 % |
+| 50 to 99 | 1,141 | 20 % | 844 | 24 % | 761 | 27 % |
+| 100 to 199 | 3,428 | 15 % | 2,370 | 18 % | 1,870 | 18 % |
+| 200 to 399 | 4,430 | 41 % | 2,798 | 46 % | 2,381 | 51 % |
+| 400 or more | 2,783 | 66 % | 2,185 | 75 % | 2,487 | 78 % |
+
+| Cut episodes: pieces at the cut | 1-12: value under 0.5 | 0.5 to 0.9 | 0.9 or more | 13-24: value under 0.5 | 0.5 to 0.9 | 0.9 or more | 25-36: value under 0.5 | 0.5 to 0.9 | 0.9 or more |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| fewer than 20 | 4.6 % | 1.7 % | 1.1 % | 3.1 % | 1.3 % | 0.8 % | 3.2 % | 1.1 % | 0.6 % |
+| 20 to 49 | 1.0 % | 1.4 % | 4.5 % | 0.9 % | 1.4 % | 4.5 % | 0.6 % | 1.1 % | 4.1 % |
+| 50 to 99 | 1.4 % | 2.2 % | 11.4 % | 1.5 % | 2.2 % | 10.0 % | 0.8 % | 1.4 % | 8.7 % |
+| 100 to 199 | 3.8 % | 5.9 % | 25.5 % | 3.9 % | 5.7 % | 22.1 % | 3.6 % | 5.6 % | 20.4 % |
+| 200 to 399 | 7.3 % | 9.1 % | 18.1 % | 11.5 % | 12.5 % | 17.3 % | 12.0 % | 15.2 % | 20.2 % |
+| 400 or more | 0.3 % | 0.4 % | 0.2 % | 0.6 % | 0.4 % | 0.3 % | 0.6 % | 0.7 % | 0.2 % |
+
+- **The share that is cut rose from 39 % to 44 % to 49 %**, and all of the rise is on full
+  boards: of the episodes that start with 200 to 399 pieces 41 %, 46 %, 51 % are cut, of those
+  with 400 or more 66 %, 75 %, 78 %. Under 200 pieces little has moved (50 to 99 pieces: 20 %,
+  24 %, 27 %; 100 to 199: 15 %, 18 %, 18 %), and episodes that start with fewer than 20 pieces
+  are cut in 59 % to 66 %, as before.
+- **More than half of the cut episodes are decided by the value at the cut**: 61 %, 55 %, 54 %
+  at 0.9 or more for a side. They are cut in the middle of a fight, 9 or 10 plies after the last
+  capture, with some 175 captures and promotions behind them.
+- **A longer horizon buys fewer real results a ply, not more.** Counting the episodes of
+  iterations 25 to 36 as if they had been cut earlier:
+
+| Horizon | Episodes that end | Real results per 1,000 plies | On 200 pieces or more at the start: end | per 1,000 plies |
+| --- | --- | --- | --- | --- |
+| 256 | 25.7 % | 1.20 | | |
+| 512 | 36.0 % | 0.92 | 19.5 % | 0.43 |
+| 768 | 43.7 % | 0.80 | | |
+| 1,024 | 50.7 % | 0.75 | 35.4 % | 0.43 |
+
+  On full boards the rate is flat between 512 and 1,024 plies, 0.43 results per 1,000 plies; on
+  day 1 it was 0.80 and 0.70. Section 17.2 says what a horizon of 2,048 would meet: between two
+  searches without noise a third of the leads are won within 2,000 plies.
+
+### 17.5 The two audit numbers
+
+Both are one game. In game 179 of the match of iteration 36 against iteration 24 (at the move
+limit, 57 pieces falling to 24 between plies 4,850 and 9,070) the older network, with two
+royals, leaves one of them where it can be taken at 197 moves of the newer network between plies
+7,200 and 9,072, and the newer network, with one royal, does not take it. The audit counts those
+plies twice: as a royal left when all could be kept, for the older side, and as a capture lost,
+at the royal's value of about 315 pawns, for the newer.
+
+- **48.1 royals left per 100,000 plies** by the network of iteration 24: 272 in all, 173 in that
+  game and 42 in one other. Without the five games with most it is 5.5, as in the other matches
+  (4.4 to 14.3).
+- **0.557 pawns lost a capture** by the network of iteration 36: 190 captures with a loss of 100
+  pawns or more, where the other five readings have 46 to 61; 114 of them are in that game and
+  20 in the other. Without losses of 10 pawns or more the mean is 0.050, as in the other
+  readings (0.041 to 0.072).
+- **What the search did there. I have to correct what I wrote in my note of this morning**, that
+  the capture has a prior of 0.2 % and is never looked at. I had read the prior at the wrong
+  index of the move list. (The check: at 112 plies at which a royal was taken, the move played
+  is a capture of a royal by the index I use now in all 112, and by the one I used then in 2.)
+  With the right one: the capture is the first move by prior in every one of the 197 positions
+  (0.35, quartiles 0.32 to 0.50), the search looks at it in 180 of them, and it values it at
+  −0.25 (−0.36 to −0.20) where the move it plays has 0.00. The royal is not free by the audit's
+  count; after the capture none of the mover's royals could be taken in 195 of the 197. The
+  other two games with many such plies are alike: a prior of 0.08 and 0.10, looked at every
+  time, and valued 0.4 and 0.55 under the move played.
+
+So the search sees this capture and declines it: a royal that can be taken at a price the value
+does not think worth paying. Whether it is right, the record cannot say; it is the question of
+sections 4 to 7 again. It is one long game of its kind and not a cause of the games at the
+limit: over all games a royal could be taken and was not at 20 to 60 plies in 100,000, in games
+at the limit no more often than in the others.
+
+### 17.6 A royal that can be taken, in decided positions
+
+Your question of 16 December. A position of a match counts as decided if the game has a lead
+that holds to the end (17.2), the ply is after its beginning and the mover is the side ahead; a
+position of self-play, where no end holds the lead, if the search's value for the mover is 0.9
+or more. Where the capture takes the last royal the root's rule plays it without a search; those
+are counted apart. "Looked at" means that the capture is one of the 16 root moves the search
+gave simulations to: in a match the 16 with the highest prior, in self-play 16 drawn with noise.
+`limit.py captures`; all searches of the matches are read, and of self-play the full ones.
+
+| Decided positions in which the mover can take a royal | Positions | The capture ends the game or the ply is not searched (taken) | Searched, a royal that is not the last | Prior on the capture, median (quartiles) | First by prior | Among the root moves looked at | Played | The capture's value less the best other move's | Both 0.9 or more | Played then | The policy target on it less the prior |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Iteration 12, in the match 12 v 4 | 141 | 77 (77) | 64 | 0.86 (0.75 to 0.91) | 97 % | 100 % | 70 % | -0.01 (-0.25 to +0.00) | 59 % | 100 % | -0.204 ± 0.042 |
+| Iteration 4, in the match 12 v 4 | 98 | 54 (54) | 44 | 0.84 (0.80 to 0.89) | 93 % | 100 % | 77 % | -0.00 (-0.04 to +0.00) | 77 % | 91 % | -0.112 ± 0.041 |
+| Iteration 24, in the match 24 v 12 | 171 | 93 (93) | 78 | 0.81 (0.56 to 0.90) | 87 % | 97 % | 82 % | -0.00 (-0.01 to +0.00) | 82 % | 90 % | -0.004 ± 0.010 |
+| Iteration 12, in the match 24 v 12 | 76 | 32 (32) | 44 | 0.70 (0.68 to 0.85) | 100 % | 100 % | 64 % | -0.02 (-0.33 to -0.00) | 55 % | 100 % | -0.284 ± 0.050 |
+| Iteration 36, in the match 36 v 24 | 131 | 65 (65) | 66 | 0.64 (0.28 to 0.87) | 82 % | 98 % | 73 % | -0.00 (-0.05 to +0.00) | 74 % | 90 % | -0.031 ± 0.015 |
+| Iteration 24, in the match 36 v 24 | 76 | 41 (41) | 35 | 0.85 (0.65 to 0.92) | 97 % | 100 % | 97 % | +0.00 (-0.00 to +0.00) | 89 % | 97 % | -0.012 ± 0.020 |
+| Self-play of iteration 4 | 810 | 669 (669) | 33 | 0.88 (0.84 to 0.90) | 97 % | 97 % | 97 % | +0.00 (-0.00 to +0.02) | 88 % | 100 % | +0.005 ± 0.002 |
+| Self-play of iteration 12 | 765 | 648 (648) | 33 | 0.82 (0.73 to 0.87) | 94 % | 97 % | 91 % | -0.00 (-0.01 to +0.00) | 97 % | 94 % | -0.009 ± 0.009 |
+| Self-play of iteration 24 | 492 | 394 (394) | 24 | 0.83 (0.66 to 0.89) | 100 % | 100 % | 100 % | +0.00 (-0.00 to +0.00) | 100 % | 100 % | +0.014 ± 0.007 |
+| Self-play of iteration 36 | 504 | 377 (377) | 43 | 0.46 (0.18 to 0.83) | 72 % | 95 % | 70 % | -0.00 (-0.00 to +0.00) | 93 % | 79 % | +0.004 ± 0.013 |
+
+| The same in positions that are not decided | Positions | The capture ends the game or the ply is not searched (taken) | Searched, a royal that is not the last | Prior on the capture, median (quartiles) | First by prior | Among the root moves looked at | Played | The capture's value less the best other move's | Both 0.9 or more | Played then | The policy target on it less the prior |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Iteration 12, in the match 12 v 4 | 391 | 27 (27) | 364 | 0.75 (0.51 to 0.84) | 96 % | 100 % | 30 % | -0.25 (-0.39 to -0.11) | 0 % | 100 % | -0.448 ± 0.016 |
+| Iteration 4, in the match 12 v 4 | 185 | 18 (18) | 167 | 0.84 (0.75 to 0.88) | 97 % | 97 % | 49 % | -0.23 (-0.44 to -0.06) | 3 % | 100 % | -0.424 ± 0.029 |
+| Iteration 24, in the match 24 v 12 | 176 | 15 (15) | 161 | 0.65 (0.34 to 0.81) | 84 % | 99 % | 40 % | -0.15 (-0.32 to -0.04) | 2 % | 100 % | -0.257 ± 0.026 |
+| Iteration 12, in the match 24 v 12 | 256 | 13 (12) | 243 | 0.81 (0.74 to 0.86) | 96 % | 99 % | 32 % | -0.27 (-0.39 to -0.12) | 1 % | 100 % | -0.515 ± 0.022 |
+| Iteration 36, in the match 36 v 24 | 436 | 20 (20) | 416 | 0.34 (0.11 to 0.53) | 82 % | 96 % | 17 % | -0.25 (-0.38 to -0.11) | 2 % | 83 % | -0.234 ± 0.011 |
+| Iteration 24, in the match 36 v 24 | 232 | 15 (15) | 217 | 0.64 (0.37 to 0.80) | 94 % | 99 % | 35 % | -0.23 (-0.37 to -0.05) | 0 % | 100 % | -0.298 ± 0.021 |
+| Self-play of iteration 4 | 810 | 4 (0) | 192 | 0.87 (0.83 to 0.92) | 96 % | 100 % | 29 % | -0.31 (-0.45 to -0.15) | 0 % | - | -0.590 ± 0.027 |
+| Self-play of iteration 12 | 727 | 3 (0) | 177 | 0.82 (0.74 to 0.88) | 98 % | 99 % | 41 % | -0.23 (-0.37 to -0.08) | 0 % | - | -0.443 ± 0.028 |
+| Self-play of iteration 24 | 878 | 1 (0) | 201 | 0.49 (0.32 to 0.70) | 84 % | 100 % | 36 % | -0.12 (-0.25 to -0.04) | 0 % | - | -0.218 ± 0.018 |
+| Self-play of iteration 36 | 1062 | 0 (0) | 255 | 0.38 (0.17 to 0.67) | 72 % | 100 % | 27 % | -0.17 (-0.30 to -0.05) | 1 % | 67 % | -0.199 ± 0.016 |
+
+- **It is rare.** After the lead began the side ahead can take a royal that is not the last at
+  108, 122 and 101 positions in 81, 95 and 83 games of a match, less than one position a game,
+  and takes it at 79, 92 and 82 of them (73 %, 75 %, 81 %). The capture of the last royal is
+  played every time.
+- **The games at the limit are not games in which a royal stood to be taken.** Of the 16, 31 and
+  35 games at the limit with a lead that holds, no royal of the side behind could be taken at any
+  ply after the lead began in 13, 23 and 26. The side ahead passed a royal in 2, 4 and 3 of them,
+  at 2, 19 and 3 positions.
+- **The capture is among the root moves**: in 95 % to 100 % of the searches, by every network
+  and in self-play. Its prior is under 1 % in 0 % to 7 % of them.
+- **Its prior falls from checkpoint to checkpoint.** For the newer side in decided positions
+  0.86, 0.81, 0.64, and it is the first move by prior in 97 %, 87 %, 82 %; in self-play 0.82,
+  0.83, 0.46 (24 to 43 searches each: few). In positions that are not decided 0.75, 0.65, 0.34
+  in the matches and 0.82, 0.49, 0.38 in self-play.
+- **Its value against the other moves.** In decided positions the capture and the best other
+  move differ by 0.00 in the median, and both are at 0.9 or more in 55 % to 100 % of the
+  searches; the capture is then played in 90 % to 100 % of them in the matches (79 % in the
+  self-play of iteration 36, on about 40 searches). In positions that are not decided the search
+  values the capture 0.12 to 0.31 under the best other move and plays it in 17 % to 49 %.
+- **The policy target.** In decided positions the target has as much on the capture as the prior
+  (−0.03 to +0.01 for the networks of iterations 24 and 36 and in self-play): it neither feeds
+  the capture nor starves it. (For the networks of iterations 4 and 12 in the matches it has
+  0.11 to 0.28 less: their searches still found the capture worse in a quarter of these
+  positions.) In positions that are not decided the target has 0.20 to 0.59 less
+  on it than the prior. That is where the prior is taken down, and it is taken down because the
+  search finds the capture worse there, not because it finds all moves alike.
+
+**The prior on the capture at the 230 fixed starts** (a royal that is free by the audit's count;
+138 of them open, the network's value within 0.9):
+
+| The network after | Prior on the capture, all 230 starts | The 138 open starts |
+| --- | --- | --- |
+| stage A | 0.937 | 0.952 |
+| iteration 1 | 0.908 | 0.926 |
+| iteration 4 | 0.861 | 0.872 |
+| iteration 8 | 0.867 | 0.863 |
+| iteration 12 | 0.851 | 0.844 |
+| iteration 16 | 0.799 | 0.775 |
+| iteration 20 | 0.821 | 0.795 |
+| iteration 24 | 0.809 | 0.774 |
+| iteration 28 | 0.777 | 0.731 |
+| iteration 32 | 0.693 | 0.626 |
+| iteration 36 | 0.744 | 0.680 |
+| mean of iterations 1 to 12 | 0.867 | 0.871 |
+| mean of iterations 13 to 24 | 0.819 | 0.794 |
+| mean of iterations 25 to 36 | 0.741 | 0.684 |
+
+It falls by half a point an iteration, steadily since stage A: by 0.0047, 0.0041 and 0.0056 an
+iteration on days 1, 2 and 3 (0.0075, 0.0064, 0.0082 at the open starts). At these starts the
+capture is still the move with most of the prior by far.
+
+**How far apart the root moves are** (`limit.py roots`, every 21st ply of every game):
+
+| | Searches read | The best move's value, median | The best less the median of the 16 moves | The median move within 0.01 of the best | Moves at 0.9 or more | The move played has the best value | It is the first by prior |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Iteration 12, in the match 12 v 4: the side ahead in decided positions | 6111 | 0.988 | 0.005 (0.001 to 0.017) | 65 % | 84 % | 41 % | 35 % |
+| Iteration 4, in the match 12 v 4: the side ahead in decided positions | 3175 | 0.994 | 0.004 (0.001 to 0.011) | 73 % | 91 % | 44 % | 42 % |
+| Iteration 24, in the match 24 v 12: the side ahead in decided positions | 9304 | 0.990 | 0.003 (0.001 to 0.010) | 75 % | 89 % | 47 % | 38 % |
+| Iteration 12, in the match 24 v 12: the side ahead in decided positions | 3964 | 0.986 | 0.007 (0.001 to 0.031) | 56 % | 78 % | 45 % | 36 % |
+| Iteration 36, in the match 36 v 24: the side ahead in decided positions | 7980 | 0.985 | 0.004 (0.001 to 0.013) | 70 % | 85 % | 46 % | 39 % |
+| Iteration 24, in the match 36 v 24: the side ahead in decided positions | 5360 | 0.986 | 0.005 (0.002 to 0.018) | 64 % | 84 % | 55 % | 34 % |
+| Iteration 12, in the match 12 v 4: all other positions | 12469 | 0.016 | 0.052 (0.017 to 0.111) | 18 % | 2 % | 57 % | 29 % |
+| Iteration 4, in the match 12 v 4: all other positions | 15401 | -0.584 | 0.086 (0.021 to 0.191) | 18 % | 0 % | 68 % | 28 % |
+| Iteration 24, in the match 24 v 12: all other positions | 14520 | -0.137 | 0.055 (0.020 to 0.116) | 16 % | 2 % | 66 % | 27 % |
+| Iteration 12, in the match 24 v 12: all other positions | 19848 | -0.762 | 0.031 (0.007 to 0.092) | 30 % | 1 % | 58 % | 33 % |
+| Iteration 36, in the match 36 v 24: all other positions | 18934 | -0.178 | 0.049 (0.017 to 0.102) | 18 % | 1 % | 64 % | 24 % |
+| Iteration 24, in the match 36 v 24: all other positions | 21534 | -0.486 | 0.048 (0.012 to 0.118) | 23 % | 1 % | 66 % | 30 % |
+
+In a decided position the median of the 16 root moves is within 0.004 of the best one, and in
+two searches of three within 0.01; elsewhere the distance is 0.05. With 64 simulations on 16
+moves that is nothing the search can choose by.
+
+### 17.7 Your reading, against the records
+
+The reading has two halves, and the records part them.
+
+**What holds.**
+
+1. *Nothing prefers the faster win.* Measured twice: the time from the lead to the win grows
+   while the lead is never lost (17.2), and in decided positions the search's values of the root
+   moves are within 0.004 of each other (17.6). A cut episode ends in a bootstrap, so the time
+   to the end enters no target. (The move limit is reached in an episode now and then, in 2 to 5
+   of some 1,600 an iteration, as a draw; too few to act.)
+2. *In decided positions the target does nothing for the capture of a royal*: it has as much on
+   it as the prior.
+3. *The prior on the capture falls over the iterations*: 0.94 to 0.74 at the fixed starts.
+
+**What does not.**
+
+4. *The capture is not lost to the search.* It is among the root moves in 95 % to 100 % of the
+   searches. The 0.2 % was my error (17.5), and your reading was built on it; I am sorry for
+   that.
+5. *When every move is near 1 the capture is still played*, in 90 % to 100 % of the searches in
+   the matches.
+6. *The prior falls for another reason*: in positions that are not decided the search rates the
+   capture a quarter point under the best other move, and the target follows the search.
+7. *The games at the limit are not made of captures passed.* In three quarters of them the side
+   ahead could take no royal at any ply after its lead began.
+
+So the long games are long because the side ahead does not get to the royals, not because it
+will not take them. The side behind is brought from some 100 to 140 pieces to 15 in 8,000 plies
+and keeps both royals; captures and promotions come at some 25 in 1,000 plies over the lead and
+at 3 to 6 in the last 1,000, and the side ahead has nothing that tells it which of sixteen won
+moves brings the end nearer.
+
+### 17.8 The two remedies
+
+**b. Captures of a royal always among the sampled root moves.** The records speak against the
+need, so I leave it out as a remedy: the capture is among them already in 95 % to 100 % of the
+searches, the positions are less than one a game, and it would not touch the games at the limit.
+It would be a search option of an hour's work. What I would do instead is watch the number: the
+share "looked at" and the prior, from the records of every checkpoint, with the command that
+made the tables above. If the prior goes on falling at half a point an iteration the share will
+fall too, later.
+
+**a. A head for the plies to the end, and a bonus for the shorter win.** This one answers what
+was measured. What Leela Chess Zero does, from its source and not from memory:
+
+- The head gives one number a position, not negative, the moves left in the game. It is trained
+  with a Huber loss on the values divided by 20, with a weight of its own in the sum of the
+  losses (`lczero-training`, `tf/tfprocess.py`).
+- In the search (`lc0`, `src/search/classic/search.cc`, `GetMUtility`) a child's value gets a
+  bonus: the child's moves left less the parent's, times a slope, capped (`MovesLeftSlope`
+  0.0027, `MovesLeftMaxEffect` 0.0345, so the cap is reached at a difference of 13), with the
+  sign that favours the shorter game for the side that wins and the longer for the side that
+  loses, scaled up with the size of the value, and only where the parent's value is beyond a
+  threshold (`MovesLeftThreshold` 0.8). The bonus is added to the value, not to the term of the
+  prior.
+- The pull request that brought it (lc0 #961, merged in March 2020) says what it is for: "This
+  fixes the problem of trolling where lc0 either throws away pieces when losing or doesn't make
+  progress when winning." Your memory is right. In which release it first came I could not
+  confirm.
+
+Four things are different here, and each is part of what it would take:
+
+1. *Half of the endgame episodes are cut.* A head trained only on the episodes that end sees the
+   fast endings and none of the slow ones: 374 to 648 episodes an iteration end by the capture
+   of the royals, with 290 plies in the median and 1,800 at the 95th percentile, 180,000 to
+   255,000 plies an iteration. It would call a position short for the very games that do not
+   end. So the cut episodes have to count as what they are, "later than this": a head over
+   classes of plies to the end (spaced by the logarithm, up to the move limit) with a loss that
+   takes an ended episode as its class and a cut one as a lower bound.
+2. *The scale.* In chess 13 plies are much. Here the way from the lead to the win is 1,500 to
+   2,500 plies, and two root moves differ by little against the head's own noise. The bonus
+   would go by the difference of the logarithms. Whether the difference between sister moves is
+   signal at all is the first thing to test.
+3. *Whether the bonus enters the policy target.* If it acts in the choice of the move only, the
+   policy never learns to finish and the search has to find the way at every move with 64
+   simulations. If it enters the target (as it does in Leela, whose target is the visits), the
+   policy learns it, and a head that is wrong teaches the policy wrong. This is a change of 4.2
+   of the method and yours to decide; the test below does not need it.
+4. *The side that loses.* Leela also prefers the longer loss. Here the defence is not what is
+   lacking; I would give the bonus to the side ahead only, at first.
+
+**What it would take.** The head (a few thousand weights off the body), the target made from the
+records when the rows are made (the format of the records does not change), a loss with a small
+weight, one more number a position from the server, and the bonus in the search of `az` as an
+option that is off by default; tests for each. About two days of work. The engine is not
+touched. The head can be trained alone on the trunk of the series' network as it is, from the
+records on disk, in about an hour of the GPU: the first test needs no self-play and changes
+nothing in the series.
+
+**The test, on the positions that are being played on.**
+
+- *Step 0, records only.* Train the head on the frozen trunk of iteration 36 on the episodes of
+  iterations 21 to 36, with episodes held out. Does it order positions by the real plies to the
+  end? In the games of the three matches with a lead that holds: does its number fall as the
+  lead goes on, and is it higher in the games that reach the limit than in those that are won?
+  If it cannot tell these apart, the remedy ends here.
+- *Step 1, play.* The 85 last positions of games at the limit, for which 17.3 is the arm without
+  the bonus (the same networks, the same seeds), and the 400 positions of the checkpoint's
+  finishing test, against the baseline. The side ahead plays with the bonus and without. The
+  numbers: the share won within 1,000, 2,000, 4,000 and 10,000 plies, the plies to the win, and
+  the leads lost (the value for the side ahead under 0.5, or the game lost): the bonus must not
+  cost a win. I would name the limits before the test and not fit them: more wins within 2,000
+  plies by more than two standard errors, and no more leads lost than without.
+- *Step 2*, only after that and only on your word: in self-play.
+
+For (b) the same positions would do, in an hour; I expect no difference.
+
+**What I looked at and do not propose:** a discount, so that a win far off is worth less in the
+value target. It needs no head, but it changes what the value says, and the value is the one
+thing here that is right (no lead lost in 448); it cannot be switched off, and it cannot be
+tested without training the network anew.
+
+Sources for Leela Chess Zero:
+[params.cc](https://raw.githubusercontent.com/LeelaChessZero/lc0/master/src/search/classic/params.cc),
+[search.cc](https://raw.githubusercontent.com/LeelaChessZero/lc0/master/src/search/classic/search.cc),
+[pull request 961](https://github.com/LeelaChessZero/lc0/pull/961),
+[tfprocess.py](https://raw.githubusercontent.com/LeelaChessZero/lczero-training/master/tf/tfprocess.py).
+
+### 17.9 What I recommend
+
+On the points of your first order, with the numbers above. Nothing of it is done.
+
+**1. The horizon of endgame episodes on full boards: leave it at 1,024.** I had named 2,048, and
+the numbers speak against it. On boards of 200 pieces or more an episode gives 0.43 real results
+in 1,000 plies at a horizon of 512 and of 1,024 alike (17.4). Between two searches without noise
+a third of the leads are won within 2,000 plies (17.2), so 2,048 would not reach most of them
+either. And the value at the cut is good: more than half of the cut episodes stand at 0.9 or
+more for a side, and of 448 such leads in the matches none was lost, so the bootstrap of a cut
+episode is a sound target. A longer horizon buys the same results at the same price a ply, and
+fewer starts.
+
+**2. The mix: not back towards B1.** The rule for going back stays as it is (the value far from
+the end under the floor of day 1, three iterations in a row); it has not fired. What falls is
+the share of endgame episodes that end, and it falls on full boards, where B1 has the same
+horizon. Going back would give more episodes of the kind that are cut.
+
+**3. T4: a number that is reported, and the guard at the checkpoint.** T4 stands at 48 % (44 %
+at its lowest, in iteration 34) and fires under 39.4 %. On day 3 it fell by about half a point
+an iteration, and one iteration's number has a standard error of 2.3 points: it will fire in
+the next period or the one after. What it will say then is what this section has measured:
+fewer endgame episodes end within 1,024 plies, because the way from a lead to the win is longer,
+with a value that is right and a network that gained 58 % in two days. A stop for that tells
+nothing new.
+
+- I recommend that T4 be reported and stop nothing, as the free royals since 11 December.
+- The guard against a network that cannot finish is then condition (2′) at every checkpoint: the
+  search against the baseline as the side ahead, from the same positions, against the same
+  defender. It has held three times, but by little: +0.3, +3.2 ± 2.4 and +0.8 ± 2.6 points. The
+  search with the network finishes no faster than the baseline program does, which fits 17.6.
+- I would add to it one thing: the same 400 positions at every checkpoint (those of iteration
+  12), next to the new ones. Today the positions are new each time, and 77.8 %, 75.3 %, 66.3 %
+  mix the attacker with the positions; on a fixed set only the attacker changes. It costs one
+  more finishing run a checkpoint.
+- A lower limit for T4 (a third of the baseline's share, say) would be a limit fitted to what we
+  now see; I do not recommend it.
+
+Your answer is wanted before T4 fires. If it fires first, the run stops there as ordered, and
+only time is lost.
+
+**4. The move limit of the rules: the evidence.**
+
+- **What the limit cuts.** 25, 44 and 57 games of 200. Of these 16, 31 and 35 were decided by the
+  value of both searches some 8,000 plies before (17.2). Played on for another 10,000 plies, 45 %
+  end, every one for the side that was ahead; a third within 5,000 plies more; more than half
+  are open at ply 20,000 (17.3).
+- **What it costs the matches in score: little.** If every game at the limit with a lead that
+  holds is counted for its leader, the three scores become 71.8 %, 68.5 % and 58.8 % in place of
+  69.8 %, 66.2 % and 57.5 %: a point or two, under one standard error. Both sides have such
+  games.
+- **What it costs in time: much.** In the last match the 57 games at the limit are 29 % of the
+  games and half of the plies.
+- **In training it plays no part.** An episode reaches it 2 to 5 times in an iteration.
+- **What a higher limit would buy.** At 20,000 plies somewhat under half of these games would
+  end and the match would take about a third longer, for a score that moves by a point. A lower
+  limit would save time and cut more games that are being won.
+
+The decision is yours. My reading of the evidence: it does not speak for a change of the rule in
+either direction. The games at the limit are not games the rule ends too early; they are games
+our networks do not know how to end, and most of them stay so at twice the length. If the side
+ahead learns to finish, their number falls by itself, and that number (57 of 200 today) is the
+plainest measure of whether a remedy works. Should the time of the checkpoints become the
+concern, a match could end a game early by the value for its own purposes without any change of
+the rule; I do not propose it now.
+
+**5. In what order.** All of it on your word: T4 first, since the run meets it first; then
+step 0 of the plies-to-the-end head (17.8), which needs two days of my work and an hour of the
+GPU next to the run and changes nothing in the series; then step 1 on the positions of 17.3.
+
+### 17.10 The state
+
+- The network of size M is in training since 07:11 on 16 December: 58,000 of 245,270 steps at
+  14:27, the slow part on the baseline's rows to about 20:00, the end about 08:00 on
+  17 December. Then the match of 100 games against the network of iteration 36, the decision on
+  the size, and the next two days, by themselves (`days.py status`).
+- The numbers of this section are in `probe/limit` of the run (`games_*.json`, `played.json`,
+  `episodes.json`, `captures_matches.json`, `captures_selfplay.json`, `roots.json`); the
+  commands are in the head of `python/limit.py`.
+- Changed in the method on 16 December, on your decisions: the weight of the policy target and
+  its rule, the rule for the size and what the M is trained on, the periods, T6 after a change
+  of size. Nothing on the games that do not end. The engine is untouched. Tests pass (644
+  checks).
