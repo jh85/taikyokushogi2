@@ -1055,7 +1055,8 @@ WEIGHTS = [0.25, 0.5, 1.0]
 
 
 def choose_weight(lost, current):
-    """The rule of training v0.3, 4.2. lost: {weight: the cross-entropy lost on each traced position, an
+    """The rule of training v0.3, 4.2, on one measurement alone (since 2026-12-16 the checkpoint pools its
+    measurements: pool_weight). lost: {weight: the cross-entropy lost on each traced position, an
     array}; current: the weight in use. The weight changes to the one with the least mean loss only if
     that is below the current weight's by more than two standard errors of the difference, taken
     position by position. Returns (weight, the difference current less best, its standard error).
@@ -1067,6 +1068,36 @@ def choose_weight(lost, current):
     d = np.asarray(lost[current], float) - np.asarray(lost[best], float)
     se = float(d.std(ddof=1) / np.sqrt(len(d))) if len(d) > 1 else float("inf")
     return (best if d.mean() > 2 * se else current), float(d.mean()), se
+
+
+def weight_differences(lost, current):
+    """What one measurement says of every other weight: {weight: (the cross-entropy the weight in use loses
+    less what this weight loses, the standard error of that, taken position by position)}."""
+    out = {}
+    for w in lost:
+        if w != current and current in lost:
+            d = np.asarray(lost[current], float) - np.asarray(lost[w], float)
+            out[w] = (float(d.mean()), float(d.std(ddof=1) / np.sqrt(len(d))) if len(d) > 1 else float("inf"))
+    return out
+
+
+def pool_weight(evidence, current):
+    """The rule of training v0.3, 4.2, since 2026-12-16: the measurements of the checkpoints since the weight
+    last changed are taken together. evidence: a list of {weight: (difference, standard error)} as
+    weight_differences gives them, all with `current` in use. For every other weight the differences are
+    pooled, each weighted by the inverse of its variance; the weight changes to the one whose pooled
+    difference is the most standard errors above zero, if that is more than two. Returns (weight,
+    {weight: (pooled difference, its standard error, measurements)})."""
+    pooled = {}
+    for w in sorted({w for e in evidence for w in e}):
+        pairs = [(e[w][0], e[w][1]) for e in evidence if w in e and e[w][1] > 0 and np.isfinite(e[w][1])]
+        if pairs:
+            weights = np.array([1.0 / se ** 2 for _d, se in pairs])
+            pooled[w] = (float(np.dot(weights, [d for d, _se in pairs]) / weights.sum()), float(1.0 / np.sqrt(weights.sum())), len(pairs))
+    best = max(pooled, key=lambda w: pooled[w][0] / pooled[w][1], default=None)
+    if best is not None and pooled[best][0] > 2 * pooled[best][1]:
+        return best, pooled
+    return current, pooled
 
 
 def trace_losses(positions, table):
@@ -1161,11 +1192,14 @@ def weight_main(a):
     for w in WEIGHTS:
         print("| %s | %.3f | %.1f %% | %.1f points |" % (w, lost[w], 100 * starts[w]["target_on_capture"], 100 * gap[w]))
     current = a.current if a.current is not None else float(cfg["target_scale"])
-    chosen, gain, gain_se = choose_weight(trace_losses(traced, table), current)
+    by_position = trace_losses(traced, table)
+    chosen, gain, gain_se = choose_weight(by_position, current)
+    differences = weight_differences(by_position, current)
     print("\nthe weight in use: %s; the weight by the rule (the least cross-entropy lost, if lower by more than two standard errors): %s "
           "(the best weight loses %.4f less than the one in use, standard error %.4f)" % (current, chosen, gain, gain_se))
     with open(os.path.join(out, "weight.json"), "w") as f:
         json.dump({"weight": chosen, "weight_in_use": current, "best_less_in_use": gain, "best_less_in_use_se": gain_se,
+                   "in_use_less": {str(w): list(v) for w, v in differences.items()},
                    "network": a.net, "gumbel": cfg["gumbel"], "cross_entropy_lost": {str(w): lost[w] for w in WEIGHTS},
                    "prior_loses": targets["the prior"]["kl"], "starts": {str(w): starts[w] for w in WEIGHTS},
                    "noise": {str(k): float(table.noise(k)) for k in (1, 3, 7, 15)}, "signal": float(table.signal), "open_positions": len(traced)}, f, indent=1)

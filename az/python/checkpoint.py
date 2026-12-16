@@ -54,6 +54,30 @@ def openings_part(run, cfg, out, name, games):
     return part
 
 
+def weight_evidence_path(run, series):
+    return os.path.join(run, series, "target_weight_evidence.json")
+
+
+def weight_by_the_rule(run, series, entry):
+    """Adds one measurement of the weight to the evidence of the series and applies the rule of 4.2 to the
+    measurements since the weight last changed (or since the network changed its size). entry: iteration,
+    network, weight_in_use, in_use_less {weight: [difference, standard error]}. Returns (weight, pooled)."""
+    import probe
+    path = weight_evidence_path(run, series)
+    evidence = json.load(open(path)) if os.path.exists(path) else []
+    evidence = [e for e in evidence if "reset" in e or (e["iteration"], e.get("network")) != (entry["iteration"], entry.get("network"))] + [entry]
+    since = []
+    for e in evidence:
+        since = [] if "reset" in e else since + [e]
+    current = entry["weight_in_use"]
+    since = [e for e in since if e["weight_in_use"] == current]
+    weight, pooled = probe.pool_weight([{float(w): tuple(v) for w, v in e["in_use_less"].items()} for e in since], current)
+    if weight != current:
+        evidence.append({"reset": "the weight changes from %s to %s after iteration %d" % (current, weight, entry["iteration"])})
+    loop.write_json(path, evidence)
+    return weight, {str(w): list(v) for w, v in pooled.items()}, [e["iteration"] for e in since]
+
+
 def run_main(a):
     run, cfg = os.path.abspath(a.run), loop.config(a.run)
     d_iter, out, result_path = paths(run, a.series, a.iteration)
@@ -107,12 +131,17 @@ def run_main(a):
         loop.run_probe("probe.py", ["weight", "--run", run, "--net", net, "--records", os.path.join(d_iter, "games", "g-*.tkg"), "--out", w_out,
                                     "--current", str(loop.target_weight(run, a.series, cfg))], os.path.join(out, "weight.log"))
         w = json.load(open(os.path.join(w_out, "weight.json")))
+        # the rule: the measurements of the checkpoints since the last change, taken together
+        w["weight_alone"] = w["weight"]
+        w["weight"], w["pooled"], w["pooled_over"] = weight_by_the_rule(run, a.series, {
+            "iteration": a.iteration, "network": net, "weight_in_use": w["weight_in_use"], "in_use_less": w["in_use_less"]})
         result["target_weight"] = w
         save()
-        if w["weight"] != w.get("weight_in_use", w["weight"]):
+        if w["weight"] != w["weight_in_use"]:
             loop.write_json(os.path.join(run, a.series, "target_weight.json"), {"weight": w["weight"], "measured_at_iteration": a.iteration, "network": net})
-        loop.say(run, "checkpoint %s %d: the weight of the policy target from here on: %s (in use %s; the best weight loses %.4f ± %.4f less)" % (
-            a.series, a.iteration, w["weight"], w.get("weight_in_use"), w.get("best_less_in_use", 0.0), w.get("best_less_in_use_se", 0.0)))
+        loop.say(run, "checkpoint %s %d: the weight of the policy target from here on: %s (in use %s; over the checkpoints %s together: %s)" % (
+            a.series, a.iteration, w["weight"], w["weight_in_use"], ", ".join(str(i) for i in w["pooled_over"]),
+            "; ".join("%s loses %.4f ± %.4f less" % (k, v[0], v[1]) for k, v in w["pooled"].items())))
 
     # ---- 4. finishing against the baseline as the defender
     if not a.no_finish and "finishing" not in result:
@@ -248,7 +277,12 @@ def write_report(run, series, iteration, folder=None):
         add("## The weight of the policy target")
         add("")
         add("Cross-entropy lost by the target under each weight: " + ", ".join("%s: %s" % (k, f(v, 4)) for k, v in sorted(w["cross_entropy_lost"].items(), key=lambda kv: float(kv[0]))) + ".")
-        if w.get("weight_in_use") is not None:
+        if "pooled" in w:
+            add("In use %s. Less than it, at this checkpoint: %s. Over the checkpoints since the weight last changed (after iterations %s) together: %s. "
+                "By the rule (a change only if the pooled difference is above two standard errors) the weight from here on is **%s**." % (
+                    w["weight_in_use"], "; ".join("%s loses %s ± %s" % (k, f(v[0], 4), f(v[1], 4)) for k, v in sorted(w["in_use_less"].items())),
+                    ", ".join(str(i) for i in w["pooled_over"]), "; ".join("%s loses %s ± %s" % (k, f(v[0], 4), f(v[1], 4)) for k, v in sorted(w["pooled"].items())), w["weight"]))
+        elif w.get("weight_in_use") is not None:
             add("In use %s; the best weight loses %s ± %s less. By the rule (a change only above two standard errors) the weight from here on is **%s**." % (
                 w["weight_in_use"], f(w.get("best_less_in_use"), 4), f(w.get("best_less_in_use_se"), 4), w["weight"]))
     # the iterations since the previous checkpoint
