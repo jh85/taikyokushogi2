@@ -1,0 +1,467 @@
+#!/usr/bin/env python3
+"""Games that reach the move limit, and episodes that are cut (az/REPORT_restart.md, section 17).
+
+    .venv/bin/python az/python/limit.py games --run RUN --match "label=PREFIX,..."        # what they are at their end (CPU)
+    P="CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 .venv/bin/python az/python/limit.py"
+    $P play --run RUN --match "label=PREFIX:NET_A:NET_B,..." [--sample 30] [--more 10000]  # their last positions played on
+    .venv/bin/python az/python/limit.py played --run RUN                                  # the table of that
+    .venv/bin/python az/python/limit.py episodes --run RUN --iterations 1-12,25-36        # the cut endgame episodes of self-play (CPU)
+
+`games`: for every game of a match (records PREFIX-*.tkg, agent a the first of the two) that ended at
+the move limit: the pieces, the royals and the material of both sides at the end, the value of the
+search for agent a over the last 1,000 plies as each agent's own searches gave it, the plies since the
+last capture or promotion, and the captures of the last 1,000 plies. `play` takes the last positions
+of such games and lets the same two networks play on, in the same colours, under the settings of a
+match, for `--more` plies more: how many end, when and for whom. The history of repetitions is not
+carried over. `episodes`: the endgame episodes of self-play that were cut at their horizon, by the
+pieces on the board and by the value at the cut. Everything is written to RUN/probe/limit.
+"""
+import argparse
+import glob
+import json
+import multiprocessing
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tkaz import archive as A  # noqa: E402
+from tkaz import lib, records, rows  # noqa: E402
+
+LAST = 1000                                     # the plies before the end that the value is taken over
+PIECES = [(0, 20), (20, 50), (50, 100), (100, 200), (200, 400), (400, 2000)]
+PIECE_NAMES = ["fewer than 20", "20 to 49", "50 to 99", "100 to 199", "200 to 399", "400 or more"]
+VALUES = [(0.0, 0.5), (0.5, 0.9), (0.9, 1.01)]
+VALUE_NAMES = ["under 0.5", "0.5 to 0.9", "0.9 or more"]
+
+
+def out_dir(run):
+    d = os.path.join(os.path.abspath(run), "probe", "limit")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def bin_of(x, edges):
+    return next(k for k, (lo, hi) in enumerate(edges) if lo <= x < hi)
+
+
+def value_for(plies, agent_of, agent, sel):
+    """Mean value for agent `agent` over the plies `sel`, win less loss, from the searches of each agent:
+    (as agent 0's searches gave it, as agent 1's searches gave it)."""
+    v = plies["mix"][:, 0].astype(np.float64) - plies["mix"][:, 2].astype(np.float64)       # for the mover
+    for_agent = np.where(agent_of == agent, v, -v)
+    out = []
+    for searcher in (0, 1):
+        s = sel & (agent_of == searcher) & (plies["kind"] != records.KIND_ENGINE)
+        out.append(float(for_agent[s].mean()) if s.any() else None)
+    return out
+
+
+def games_file(path):
+    enc = rows.encoder()
+    surplus = lib.last_royal_surplus()
+    out = []
+    for game in records.read_games(path):
+        h, n = game.header, game.moves
+        if n == 0:
+            continue
+        s = enc.scan(game.raw, n, True, 0)
+        final, _r, _f = enc.replay(game.raw, [n])
+        sente_first = game.start_sfen.split()[1] == "b"
+        sente_agent = int(h["sente_agent"])
+        t = np.arange(n)
+        agent_of = np.where((t % 2 == 0) == sente_first, sente_agent, 1 - sente_agent)
+        # plies at which the mover could take a royal and took none; `free`: without a loss by the audit's count
+        could = (s["audit"] & lib.AUDIT_ROYAL_CAPTURABLE != 0) & (s["royals_taken"] == 0)
+        free = could & (s["audit"] & lib.AUDIT_ROYAL_FREE != 0)
+        side = lambda x: [int(x[0]), int(x[1])] if sente_agent == 0 else [int(x[1]), int(x[0])]            # (agent a, agent b)
+        winner = int(h["winner"])
+        took = np.nonzero(s["royals_taken"] > 0)[0]
+        caps = np.nonzero((s["captures"] > 0) | (s["promoted"] > 0))[0]
+        last = t >= n - LAST
+        # the board after the last move: what the last move took is no longer on it
+        board = final[0]["board"]
+        pieces_end = int((board > 0).sum())
+        royals_end = np.array(s["royals"][-1], int)
+        if s["royals_taken"][-1]:                       # the scan is before each move: take off what the last move took
+            mover_is_sente = ((n - 1) % 2 == 0) == sente_first
+            royals_end[1 if mover_is_sente else 0] -= int(s["royals_taken"][-1])
+        m = lib.material_for_prediction(s["material"].astype(np.float64), s["royals"], surplus)
+        lead = (m[:, 0] - m[:, 1]) * (1 if sente_agent == 0 else -1)
+        v = value_for(game.plies[:n], agent_of, 0, last)
+        out.append({
+            "file": os.path.basename(path), "job": int(h["job"]), "plies": n, "start_ply": int(h["start_ply"]), "end": records.END_NAMES[int(h["end"])],
+            "won_by": -1 if winner < 0 else (sente_agent if winner == 0 else 1 - sente_agent), "sente_agent": sente_agent,
+            "pieces": pieces_end, "pieces_of": side(s["pieces"][-1]), "royals_of": side(royals_end), "lead": float(lead[-1]),
+            "material_of": side(s["material"][-1]),
+            "value_a_by_a": v[0], "value_a_by_b": v[1],
+            "since": int(final[0]["since_irreversible"]), "captures_last": int((caps >= n - LAST).sum()),
+            "royal_not_taken": [int((could & (agent_of == k)).sum()) for k in (0, 1)], "royal_not_taken_last": [int((could & last & (agent_of == k)).sum()) for k in (0, 1)],
+            "free_royal_not_taken": [int((free & (agent_of == k)).sum()) for k in (0, 1)],
+            "first_fall": int(took[0]) + int(h["start_ply"]) if len(took) else None, "falls": len(took),
+            "pieces_at": {str(k): int(s["pieces"][k - int(h["start_ply"])].sum()) for k in (2000, 4000, 6000, 8000) if 0 <= k - int(h["start_ply"]) < n},
+            "sample": final[0].tobytes().hex() if int(h["end"]) == records.END_MOVE_LIMIT else None})
+    return out
+
+
+def games_of(prefix, processes=24):
+    files = sorted(glob.glob(prefix + "-*.tkg"))
+    with multiprocessing.Pool(min(processes, len(files))) as pool:
+        return [g for part in pool.map(games_file, files) for g in part]
+
+
+def value_of(g):
+    """The value for agent a over the last plies, the mean of what the two agents' searches gave; None without both."""
+    if g["value_a_by_a"] is None or g["value_a_by_b"] is None:
+        return None
+    return 0.5 * (g["value_a_by_a"] + g["value_a_by_b"])
+
+
+def kind_of(g):
+    """A game at the move limit by what it is at its end: 'lead' if both agents' searches value it at 0.9 or
+    more for the same side; 'thin' if fewer than 50 pieces are left; 'fought' if a piece was taken or promoted
+    in the last 1,000 plies; else 'still'."""
+    a, b = g["value_a_by_a"], g["value_a_by_b"]
+    if a is not None and b is not None and min(abs(a), abs(b)) >= 0.9 and (a > 0) == (b > 0):
+        return "lead"
+    if g["pieces"] < 50:
+        return "thin"
+    return "fought" if g["captures_last"] > 0 else "still"
+
+
+KINDS = [("lead", "Both searches value it at 0.9 or more for one side"), ("thin", "Fewer than 50 pieces, no such lead"),
+         ("fought", "50 pieces or more, no such lead, a capture or promotion in the last 1,000 plies"),
+         ("still", "50 pieces or more, no such lead, none in the last 1,000 plies")]
+
+
+def quartiles(x):
+    x = [v for v in x if v is not None]
+    return [float(q) for q in np.percentile(x, [25, 50, 75])] if x else None
+
+
+def games_summary(games):
+    lim = [g for g in games if g["end"] == "move-limit"]
+    out = {"games": len(games), "at_the_limit": len(lim), "ends": {}}
+    for g in games:
+        out["ends"][g["end"]] = out["ends"].get(g["end"], 0) + 1
+    if not lim:
+        return out
+    v = [value_of(g) for g in lim]
+    out["pieces"] = quartiles([g["pieces"] for g in lim])
+    out["by_pieces"] = [sum(1 for g in lim if bin_of(g["pieces"], PIECES) == k) for k in range(len(PIECES))]
+    out["by_value"] = [sum(1 for x in v if x is not None and bin_of(abs(x), VALUES) == k) for k in range(len(VALUES))]
+    out["table"] = [[sum(1 for g, x in zip(lim, v) if x is not None and bin_of(g["pieces"], PIECES) == i and bin_of(abs(x), VALUES) == j) for j in range(len(VALUES))]
+                    for i in range(len(PIECES))]
+    out["value_for_a"] = quartiles(v)
+    out["searches_agree"] = float(np.mean([abs(g["value_a_by_a"] - g["value_a_by_b"]) < 0.2 for g in lim if value_of(g) is not None]))
+    out["searches_apart"] = quartiles([abs(g["value_a_by_a"] - g["value_a_by_b"]) for g in lim if value_of(g) is not None])
+    out["since"] = quartiles([g["since"] for g in lim])
+    out["captures_last"] = quartiles([g["captures_last"] for g in lim])
+    out["no_capture_last"] = sum(1 for g in lim if g["captures_last"] == 0)
+    out["royals"] = {}
+    for g in lim:
+        key = "%d v %d" % tuple(g["royals_of"])
+        out["royals"][key] = out["royals"].get(key, 0) + 1
+    out["no_royal_fell"] = sum(1 for g in lim if g["falls"] == 0)
+    out["first_fall"] = quartiles([g["first_fall"] for g in lim])
+    out["lead_material"] = quartiles([abs(g["lead"]) for g in lim])
+    out["pieces_at"] = {k: quartiles([g["pieces_at"].get(k) for g in lim]) for k in ("2000", "4000", "6000", "8000")}
+    # a royal that could be taken and was not: the plies of it, in the games at the limit and in the others
+    for key, sel in (("royal_not_taken_at_the_limit", lim), ("royal_not_taken_in_other_games", [g for g in games if g["end"] != "move-limit"])):
+        plies = sum(g["plies"] for g in sel)
+        n_a, n_b = sum(g["royal_not_taken"][0] for g in sel), sum(g["royal_not_taken"][1] for g in sel)
+        out[key] = {"games": len(sel), "plies": plies, "by_a": n_a, "by_b": n_b, "per_100000": 1e5 * (n_a + n_b) / max(1, plies),
+                    "games_with_10": sum(1 for g in sel if sum(g["royal_not_taken"]) >= 10), "games_with_100": sum(1 for g in sel if sum(g["royal_not_taken"]) >= 100),
+                    "free": sum(sum(g["free_royal_not_taken"]) for g in sel),
+                    "most": sorted((sum(g["royal_not_taken"]) for g in sel), reverse=True)[:5]}
+    out["royal_not_taken_last_games"] = sum(1 for g in lim if sum(g["royal_not_taken_last"]) > 0)
+    out["kinds"] = {}
+    for name, _text in KINDS:
+        sel = [g for g in lim if kind_of(g) == name]
+        k = {"games": len(sel)}
+        if sel:
+            k.update(pieces=quartiles([g["pieces"] for g in sel]), since=quartiles([g["since"] for g in sel]),
+                     captures_last=quartiles([g["captures_last"] for g in sel]), value=quartiles([abs(value_of(g)) for g in sel if value_of(g) is not None]),
+                     lead_material=quartiles([abs(g["lead"]) for g in sel]))
+            if name == "lead":
+                ahead = [0 if value_of(g) > 0 else 1 for g in sel]
+                k["for_a"] = sum(1 for x in ahead if x == 0)
+                k["more_royals"] = sum(1 for g, x in zip(sel, ahead) if g["royals_of"][x] > g["royals_of"][1 - x])
+                k["equal_royals"] = sum(1 for g, x in zip(sel, ahead) if g["royals_of"][x] == g["royals_of"][1 - x])
+                k["more_pieces"] = sum(1 for g, x in zip(sel, ahead) if g["pieces_of"][x] > g["pieces_of"][1 - x])
+                k["pieces_ahead"] = quartiles([g["pieces_of"][x] for g, x in zip(sel, ahead)])
+                k["pieces_behind"] = quartiles([g["pieces_of"][1 - x] for g, x in zip(sel, ahead)])
+                k["royals_behind"] = {str(r): sum(1 for g, x in zip(sel, ahead) if g["royals_of"][1 - x] == r) for r in (1, 2, 3)}
+                k["ahead_could_take_a_royal"] = sum(1 for g, x in zip(sel, ahead) if g["royal_not_taken"][x] > 0)
+                k["ahead_could_take_a_royal_plies"] = quartiles([g["royal_not_taken"][x] for g, x in zip(sel, ahead)])
+        out["kinds"][name] = k
+    return out
+
+
+def q(x, d=0):
+    return "-" if not x else ("%s (%s to %s)" % tuple(("{:,.%df}" % d).format(v) for v in (x[1], x[0], x[2])))
+
+
+def parse_matches(text):
+    out = []
+    for part in text.split(","):
+        label, rest = part.split("=", 1)
+        out.append((label, rest.split(":")))
+    return out
+
+
+def games_main(a):
+    d = out_dir(a.run)
+    result = {}
+    for label, (prefix, *_nets) in parse_matches(a.match):
+        games = games_of(prefix)
+        json.dump(games, open(os.path.join(d, "games_%s.json" % label.replace(" ", "_")), "w"))
+        result[label] = games_summary(games)
+    json.dump(result, open(os.path.join(d, "games.json"), "w"), indent=1)
+    games_table(result)
+
+
+def games_table(result):
+    labels = list(result)
+    row = lambda name, f: print("| %s | %s |" % (name, " | ".join(f(result[l]) for l in labels)))
+    print("| | " + " | ".join(labels) + " |")
+    print("| --- |" + " --- |" * len(labels))
+    row("Games at the move limit", lambda r: "%d of %d" % (r["at_the_limit"], r["games"]))
+    row("Pieces on the board at the end, median (quartiles)", lambda r: q(r["pieces"]))
+    for k, name in enumerate(PIECE_NAMES):
+        row("- " + name, lambda r, k=k: str(r["by_pieces"][k]))
+    row("No royal fell in the game", lambda r: str(r["no_royal_fell"]))
+    row("Royals at the end, a v b", lambda r: ", ".join("%s: %d" % kv for kv in sorted(r["royals"].items(), key=lambda kv: -kv[1])))
+    row("Value for one side over the last %s plies (mean of both searches): 0.9 or more" % "{:,}".format(LAST), lambda r: str(r["by_value"][2]))
+    row("- 0.5 to 0.9", lambda r: str(r["by_value"][1]))
+    row("- under 0.5", lambda r: str(r["by_value"][0]))
+    row("The two searches apart by less than 0.2", lambda r: "%.0f %%" % (100 * r["searches_agree"]))
+    row("Plies since the last capture or promotion", lambda r: q(r["since"]))
+    row("Captures and promotions in the last %s plies" % "{:,}".format(LAST), lambda r: q(r["captures_last"]))
+    row("- none", lambda r: str(r["no_capture_last"]))
+    row("Pieces on the board at ply 2,000", lambda r: q(r["pieces_at"]["2000"]))
+    row("- at ply 6,000", lambda r: q(r["pieces_at"]["6000"]))
+    nt = lambda r, key: "%d by a, %d by b: %.0f per 100,000 plies; %d of %d games with 10 or more; the most in a game %s; free by the audit's count %d" % (
+        r[key]["by_a"], r[key]["by_b"], r[key]["per_100000"], r[key]["games_with_10"], r[key]["games"], ", ".join(str(x) for x in r[key]["most"][:3]), r[key]["free"])
+    row("Plies at which the mover could take a royal and took none", lambda r: nt(r, "royal_not_taken_at_the_limit"))
+    row("- the same in the games that ended otherwise", lambda r: nt(r, "royal_not_taken_in_other_games"))
+    print()
+    print("| What the game is at its end | " + " | ".join(labels) + " |")
+    print("| --- |" + " --- |" * len(labels))
+    for name, text in KINDS:
+        row(text, lambda r, name=name: str(r["kinds"][name]["games"]))
+    print()
+    print("| Games one side leads | " + " | ".join(labels) + " |")
+    print("| --- |" + " --- |" * len(labels))
+    lead = lambda r: r["kinds"]["lead"]
+    row("Games", lambda r: str(lead(r)["games"]))
+    row("The side ahead is a (the newer network)", lambda r: str(lead(r).get("for_a", "-")))
+    row("It has more royals; as many", lambda r: "%s; %s" % (lead(r).get("more_royals", "-"), lead(r).get("equal_royals", "-")))
+    row("Royals of the side behind: 1, 2, 3", lambda r: ", ".join(str(lead(r).get("royals_behind", {}).get(k, "-")) for k in ("1", "2", "3")))
+    row("Pieces of the side ahead", lambda r: q(lead(r).get("pieces_ahead")))
+    row("Pieces of the side behind", lambda r: q(lead(r).get("pieces_behind")))
+    row("Games in which the side ahead could take a royal at some ply and took none", lambda r: str(lead(r).get("ahead_could_take_a_royal", "-")))
+    row("Plies since the last capture or promotion", lambda r: q(lead(r).get("since")))
+    row("Captures and promotions in the last %s plies" % "{:,}".format(LAST), lambda r: q(lead(r).get("captures_last")))
+
+
+# ---------------------------------------------------------------- the last positions played on
+
+def play_main(a):
+    from tkaz import selfplay as sp
+    d = out_dir(a.run)
+    enc = lib.Encoder()
+    rng = np.random.default_rng(a.seed)
+    matches = parse_matches(a.match)
+    networks, plan = {}, []
+    for label, (prefix, net_a, net_b) in matches:
+        name = label.replace(" ", "_")
+        games = [g for g in json.load(open(os.path.join(d, "games_%s.json" % name))) if g["end"] == "move-limit"]
+        pick = sorted(rng.choice(len(games), min(a.sample, len(games)), replace=False).tolist())
+        chosen = [games[k] for k in pick]
+        jobs = os.path.join(d, "on_%s.jobs.txt" % name)
+        with open(jobs, "w") as f:
+            for job, g in enumerate(chosen):
+                sample = np.frombuffer(bytes.fromhex(g["sample"]), lib.SAMPLE)
+                f.write(enc.job_line(sample, job, 0, A.START_E, g["sente_agent"], 0).rstrip("\n") + "\n")
+        json.dump({"more": a.more, "nets": [net_a, net_b], "games": chosen}, open(os.path.join(d, "on_%s.json" % name), "w"))
+        ids = []
+        for path in (net_a, net_b):
+            networks.setdefault(os.path.abspath(path), len(networks))
+            ids.append(networks[os.path.abspath(path)])
+        plan.append((name, jobs, ids, chosen))
+    todo = [p for p in plan if not os.path.exists(os.path.join(d, "on_%s.csv" % p[0]))]
+    if todo:
+        with sp.Server({i: path for path, i in networks.items()}, os.path.join(d, "server.log")) as server:
+            procs = []
+            for name, jobs, ids, chosen in todo:
+                limit = max(int(np.frombuffer(bytes.fromhex(g["sample"]), lib.SAMPLE)[0]["ply"]) for g in chosen) + a.more
+                for f in glob.glob(os.path.join(d, "on_%s-*.tkg" % name)):
+                    os.remove(f)
+                procs.append((name, sp.start_play(os.path.join(d, "on_%s.log" % name), jobs=jobs, a="net:%d" % ids[0], b="net:%d" % ids[1], server=server.address,
+                                                  out=os.path.join(d, "on_" + name), csv_path=os.path.join(d, "on_%s.csv.tmp" % name), threads=10, slots=20, seed=a.seed,
+                                                  extra=["--match", "--limit", str(limit)])))
+            for name, p in procs:
+                if p.wait() != 0:
+                    raise RuntimeError("the play of %s failed (see %s)" % (name, os.path.join(d, "on_%s.log" % name)))
+                os.replace(os.path.join(d, "on_%s.csv.tmp" % name), os.path.join(d, "on_%s.csv" % name))
+    played_main(a)
+
+
+def played_summary(run):
+    from tkaz import selfplay as sp
+    d = out_dir(run)
+    out = {}
+    for path in sorted(glob.glob(os.path.join(d, "on_*.json"))):
+        name = os.path.basename(path)[3:-5]
+        if not os.path.exists(os.path.join(d, "on_%s.csv" % name)):
+            continue
+        head = json.load(open(path))
+        games = {int(r["job"]): r for r in sp.read_csv(os.path.join(d, "on_%s.csv" % name))}
+        rec = []
+        for job, g in enumerate(head["games"]):
+            r = games[job]
+            winner = int(r["winner"])
+            won_by = -1 if winner < 0 else (int(r["sente_agent"]) if winner == 0 else 1 - int(r["sente_agent"]))
+            v = value_of(g)
+            rec.append({"kind": kind_of(g), "pieces": g["pieces"], "value": v, "more": int(r["plies"]), "end": r["end"], "won_by": won_by,
+                        "ahead": None if v is None else (0 if v > 0 else 1)})
+        def part(sel):
+            n = len(sel)
+            if not n:
+                return {"games": 0}
+            dec = [x for x in sel if x["won_by"] >= 0]
+            lead = [x for x in dec if x["ahead"] is not None]
+            ends = {}
+            for x in sel:
+                ends[x["end"]] = ends.get(x["end"], 0) + 1
+            return {"games": n, "decided": len(dec), "for_a": sum(1 for x in dec if x["won_by"] == 0), "for_b": sum(1 for x in dec if x["won_by"] == 1),
+                    "for_the_side_ahead": sum(1 for x in lead if x["won_by"] == x["ahead"]),
+                    "within": {str(w): sum(1 for x in dec if x["more"] <= w) for w in (1000, 2500, 5000, head["more"])},
+                    "plies_of_decided": quartiles([x["more"] for x in dec]), "ends": ends}
+        out[name] = {"more": head["more"], "all": part(rec), "kinds": {k: part([x for x in rec if x["kind"] == k]) for k, _t in KINDS}, "games": rec}
+    return out
+
+
+def played_main(a):
+    s = played_summary(a.run)
+    json.dump(s, open(os.path.join(out_dir(a.run), "played.json"), "w"), indent=1)
+    print("| Match | Games at the limit | Positions played on | Decided | for a | for b | For the side the searches had ahead | Within 1,000 plies more | 2,500 | 5,000 | Plies more of the decided, median (quartiles) | Other ends |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    for name, m in s.items():
+        for label, r in [("all", m["all"])] + [(k, m["kinds"][k]) for k, _t in KINDS]:
+            if not r["games"]:
+                continue
+            print("| %s | %s | %d | %d | %d | %d | %d | %d | %d | %d | %s | %s |" % (
+                name.replace("_", " "), label, r["games"], r["decided"], r["for_a"], r["for_b"], r["for_the_side_ahead"], r["within"]["1000"], r["within"]["2500"], r["within"]["5000"],
+                q(r["plies_of_decided"]), ", ".join("%s %d" % kv for kv in sorted(r["ends"].items()) if kv[0] != "royals")))
+
+
+# ---------------------------------------------------------------- the cut endgame episodes of self-play
+
+def episodes_file(path):
+    enc = rows.encoder()
+    out = []
+    for game in records.read_games(path):
+        h, n = game.header, game.moves
+        if n == 0 or int(h["start_kind"]) != A.START_E:
+            continue
+        s = enc.scan(game.raw, n, False, 0)
+        final, _r, _f = enc.replay(game.raw, [n])
+        last = game.plies[max(0, n - 16):n]
+        v = last["mix"][:, 0].astype(np.float64) - last["mix"][:, 2].astype(np.float64)
+        # for the side that moves at the last ply: the plies of the other side count with the other sign
+        sign = np.where((np.arange(len(v)) % 2) == ((len(v) - 1) % 2), 1.0, -1.0)
+        searched = last["kind"] != records.KIND_ENGINE
+        out.append((int(h["end"]), n, int((s["pieces"][0]).sum()), int((final[0]["board"] > 0).sum()), float((v * sign)[searched].mean()) if searched.any() else np.nan,
+                    int(final[0]["since_irreversible"]), int(h["horizon"]), int(s["royals"][-1].min()), int(s["royals"][-1].max()),
+                    int(((s["captures"] > 0) | (s["promoted"] > 0)).sum())))
+    return out
+
+
+def episodes_of(run, series, lo, hi, processes=32):
+    import loop
+    files = [f for i in range(lo, hi + 1) for f in sorted(glob.glob(os.path.join(loop.iteration_dir(run, series, i), "games", "g-*.tkg")))]
+    with multiprocessing.Pool(processes) as pool:
+        return np.array([e for part in pool.map(episodes_file, files, chunksize=4) for e in part], dtype=np.float64)
+
+
+def episodes_summary(e):
+    end, plies, start_pieces, pieces, value, since, horizon, royals_min, royals_max, caps = e.T
+    cut = end == records.END_TRUNCATED
+    real = ~cut
+    out = {"episodes": len(e), "cut": int(cut.sum()), "share_cut": float(cut.mean()), "pieces_at_start": quartiles(start_pieces.tolist()),
+           "pieces_at_cut": quartiles(pieces[cut].tolist()), "value_at_cut": quartiles(np.abs(value[cut]).tolist()),
+           "since_at_cut": quartiles(since[cut].tolist()), "captures_of_cut": quartiles(caps[cut].tolist()),
+           "by_pieces": [], "by_value": [], "table": [], "share_cut_by_start_pieces": []}
+    for lo, hi in PIECES:
+        sel = cut & (pieces >= lo) & (pieces < hi)
+        out["by_pieces"].append(int(sel.sum()))
+        out["table"].append([int((sel & (np.abs(value) >= vlo) & (np.abs(value) < vhi)).sum()) for vlo, vhi in VALUES])
+        at_start = (start_pieces >= lo) & (start_pieces < hi)
+        out["share_cut_by_start_pieces"].append([int(at_start.sum()), float(cut[at_start].mean()) if at_start.any() else None])
+    for vlo, vhi in VALUES:
+        out["by_value"].append(int((cut & (np.abs(value) >= vlo) & (np.abs(value) < vhi)).sum()))
+    return out
+
+
+def episodes_main(a):
+    d = out_dir(a.run)
+    result = {}
+    for part in a.iterations.split(","):
+        lo, hi = (int(x) for x in part.split("-"))
+        result[part] = episodes_summary(episodes_of(os.path.abspath(a.run), a.series, lo, hi))
+    json.dump(result, open(os.path.join(d, "episodes.json"), "w"), indent=1)
+    labels = list(result)
+    row = lambda name, f: print("| %s | %s |" % (name, " | ".join(f(result[l]) for l in labels)))
+    print("| Endgame episodes of iterations | " + " | ".join(labels) + " |")
+    print("| --- |" + " --- |" * len(labels))
+    row("Episodes", lambda r: "{:,}".format(r["episodes"]))
+    row("Cut at the horizon", lambda r: "{:,} ({:.0f} %)".format(r["cut"], 100 * r["share_cut"]))
+    row("Pieces at the start, median (quartiles)", lambda r: q(r["pieces_at_start"]))
+    row("Pieces at the cut", lambda r: q(r["pieces_at_cut"]))
+    for k, name in enumerate(PIECE_NAMES):
+        row("- " + name, lambda r, k=k: "%.0f %%" % (100 * r["by_pieces"][k] / max(1, r["cut"])))
+    row("Value for one side at the cut (mean of the last 16 plies): 0.9 or more", lambda r: "%.0f %%" % (100 * r["by_value"][2] / max(1, r["cut"])))
+    row("- 0.5 to 0.9", lambda r: "%.0f %%" % (100 * r["by_value"][1] / max(1, r["cut"])))
+    row("- under 0.5", lambda r: "%.0f %%" % (100 * r["by_value"][0] / max(1, r["cut"])))
+    row("Plies since the last capture or promotion at the cut", lambda r: q(r["since_at_cut"]))
+    row("Captures and promotions in a cut episode", lambda r: q(r["captures_of_cut"]))
+    print()
+    print("| Pieces at the start | " + " | ".join("%s: episodes | cut" % l for l in labels) + " |")
+    print("| --- |" + " --- | --- |" * len(labels))
+    for k, name in enumerate(PIECE_NAMES):
+        print("| %s | %s |" % (name, " | ".join("%s | %s" % ("{:,}".format(result[l]["share_cut_by_start_pieces"][k][0]),
+                                                            "-" if result[l]["share_cut_by_start_pieces"][k][1] is None else "%.0f %%" % (100 * result[l]["share_cut_by_start_pieces"][k][1])) for l in labels)))
+    print()
+    print("| Cut episodes: pieces at the cut | " + " | ".join("%s: value under 0.5 | 0.5 to 0.9 | 0.9 or more" % l for l in labels) + " |")
+    print("| --- |" + " --- | --- | --- |" * len(labels))
+    for k, name in enumerate(PIECE_NAMES):
+        print("| %s | %s |" % (name, " | ".join(" | ".join("%.1f %%" % (100 * x / max(1, result[l]["cut"])) for x in result[l]["table"][k]) for l in labels)))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("games")
+    p.add_argument("--run", required=True)
+    p.add_argument("--match", required=True, help="label=PREFIX of the record files, comma separated")
+    p = sub.add_parser("play")
+    p.add_argument("--run", required=True)
+    p.add_argument("--match", required=True, help="label=PREFIX:NET_A:NET_B, comma separated; `games` must have been run with the same labels")
+    p.add_argument("--sample", type=int, default=30, help="positions of every match")
+    p.add_argument("--more", type=int, default=10000, help="plies more")
+    p.add_argument("--seed", type=int, default=20261216)
+    p = sub.add_parser("played")
+    p.add_argument("--run", required=True)
+    p = sub.add_parser("episodes")
+    p.add_argument("--run", required=True)
+    p.add_argument("--series", default="iter2")
+    p.add_argument("--iterations", default="1-12,25-36")
+    a = ap.parse_args()
+    return {"games": games_main, "play": play_main, "played": played_main, "episodes": episodes_main}[a.command](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
