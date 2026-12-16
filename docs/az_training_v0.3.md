@@ -81,6 +81,7 @@ step is taken half-way first.
 | 3 | The network of size M is trained on the window of the moment for as many steps as the series has had | On what the series' network was trained on, in its order: the same rows, the same steps on each | 6.5 |
 | 4 | A checkpoint a day | A checkpoint every second day: after 24 iterations at size S, after 16 at size M. The run goes on from period to period by the same rules | 6.2, 6.4 |
 | 5 | | On a network of a new size the weight of the policy target is measured before its first iteration | 4.2, 6.5 |
+| 6 | T6 compares the policy alone with the best pooled score of all iterations before | After a change of size, with the best of the new network's own iterations | 6.3 |
 
 ## Summary
 
@@ -599,7 +600,7 @@ archive with the same horizons.
 | T3 | Value loss on unseen episodes | Worse than the constant guess in 5 iterations in a row |
 | T4 | E episodes that start within 512 plies of the first royal's fall and end with a real result | Fewer than half the baseline's share |
 | T5 | Median number of plies since the last capture or promotion | More than twice the baseline's |
-| T6 | Score against the baseline, pooled over two checkpoints | More than 10 points below the best pooled score before. Applied to the daily match and to the policy alone at every iteration |
+| T6 | Score against the baseline, pooled over two checkpoints | More than 10 points below the best pooled score before. Applied to the daily match and to the policy alone at every iteration. After a change of size the best before is the best of the new network's own iterations (2026-12-16); the early reading "S" covers its first ones |
 | T7 | Episodes without any capture or promotion | More than twice the baseline's share, and at least 5 points more |
 | T8 | AUC of the value against real results, up to 64 plies before the end | Below the material predictor's in 5 iterations in a row |
 | S | The early reading of strength: after iteration 4 against the network of stage A (6.2), and after the fourth iteration at a new size against the network it replaced (6.5) | The score is below 35 % |
