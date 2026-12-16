@@ -58,6 +58,29 @@ def value_for(plies, agent_of, agent, sel):
     return out
 
 
+ROLL = 200          # plies the value is averaged over to say that a side leads
+
+
+def lead_of(value_a):
+    """A lead that holds to the end: (the ply from which the mean value over ROLL plies is 0.9 or more for one
+    side and never again under 0.5 for it, the side: 0 agent a, 1 agent b), or (None, None)."""
+    n = len(value_a)
+    if n < ROLL:
+        return None, None
+    c = np.concatenate([[0.0], np.cumsum(value_a)])
+    roll = (c[ROLL:] - c[:-ROLL]) / ROLL                # roll[k]: the mean over plies k .. k + ROLL - 1
+    sign = 1.0 if roll[-1] > 0 else -1.0
+    r = roll * sign
+    if r[-1] < 0.9 and not (r >= 0.9).any():
+        return None, None
+    under = np.nonzero(r < 0.5)[0]
+    start = int(under[-1]) + 1 if len(under) else 0
+    high = np.nonzero(r[start:] >= 0.9)[0]
+    if not len(high):
+        return None, None
+    return start + int(high[0]), 0 if sign > 0 else 1
+
+
 def games_file(path):
     enc = rows.encoder()
     surplus = lib.last_royal_surplus()
@@ -88,12 +111,21 @@ def games_file(path):
             mover_is_sente = ((n - 1) % 2 == 0) == sente_first
             royals_end[1 if mover_is_sente else 0] -= int(s["royals_taken"][-1])
         m = lib.material_for_prediction(s["material"].astype(np.float64), s["royals"], surplus)
-        lead = (m[:, 0] - m[:, 1]) * (1 if sente_agent == 0 else -1)
+        material_lead = (m[:, 0] - m[:, 1]) * (1 if sente_agent == 0 else -1)
         v = value_for(game.plies[:n], agent_of, 0, last)
+        mover = game.plies[:n]["mix"][:, 0].astype(np.float64) - game.plies[:n]["mix"][:, 2].astype(np.float64)
+        lead_from, lead_side = lead_of(np.where(agent_of == 0, mover, -mover))
+        col = lambda agent: 0 if agent == sente_agent else 1                 # the column of an agent in the scan (Sente, Gote)
+        lead = {} if lead_from is None else {
+            "lead_from": lead_from + int(h["start_ply"]), "lead_side": lead_side, "plies_after_lead": n - lead_from,
+            "behind_pieces_at_lead": int(s["pieces"][lead_from][col(1 - lead_side)]), "behind_pieces_at_end": int(s["pieces"][-1][col(1 - lead_side)]),
+            "ahead_pieces_at_lead": int(s["pieces"][lead_from][col(lead_side)]), "behind_royals_at_lead": int(s["royals"][lead_from][col(1 - lead_side)]),
+            "ahead_royals_at_lead": int(s["royals"][lead_from][col(lead_side)]), "captures_after_lead": int((caps >= lead_from).sum())}
+        lead_fields = lead
         out.append({
             "file": os.path.basename(path), "job": int(h["job"]), "plies": n, "start_ply": int(h["start_ply"]), "end": records.END_NAMES[int(h["end"])],
             "won_by": -1 if winner < 0 else (sente_agent if winner == 0 else 1 - sente_agent), "sente_agent": sente_agent,
-            "pieces": pieces_end, "pieces_of": side(s["pieces"][-1]), "royals_of": side(royals_end), "lead": float(lead[-1]),
+            "pieces": pieces_end, "pieces_of": side(s["pieces"][-1]), "royals_of": side(royals_end), "lead": float(material_lead[-1]),
             "material_of": side(s["material"][-1]),
             "value_a_by_a": v[0], "value_a_by_b": v[1],
             "since": int(final[0]["since_irreversible"]), "captures_last": int((caps >= n - LAST).sum()),
@@ -101,7 +133,7 @@ def games_file(path):
             "free_royal_not_taken": [int((free & (agent_of == k)).sum()) for k in (0, 1)],
             "first_fall": int(took[0]) + int(h["start_ply"]) if len(took) else None, "falls": len(took),
             "pieces_at": {str(k): int(s["pieces"][k - int(h["start_ply"])].sum()) for k in (2000, 4000, 6000, 8000) if 0 <= k - int(h["start_ply"]) < n},
-            "sample": final[0].tobytes().hex() if int(h["end"]) == records.END_MOVE_LIMIT else None})
+            "sample": final[0].tobytes().hex() if int(h["end"]) == records.END_MOVE_LIMIT else None, **lead_fields})
     return out
 
 
@@ -199,6 +231,33 @@ def games_summary(games):
     return out
 
 
+def leads_summary(games):
+    """The games in which a side comes to lead by the searches' value and keeps the lead to the end: how they end and how long that takes."""
+    led = [g for g in games if g.get("lead_from") is not None]
+    out = {"games": len(games), "with_a_lead": len(led)}
+    if not led:
+        return out
+    won = [g for g in led if g["won_by"] == g["lead_side"]]
+    lost = [g for g in led if g["won_by"] == 1 - g["lead_side"]]
+    none = [g for g in led if g["won_by"] < 0]
+    lim = [g for g in none if g["end"] == "move-limit"]
+    out.update(won=len(won), lost=len(lost), no_winner=len(none), at_the_limit=len(lim), by_a=sum(1 for g in led if g["lead_side"] == 0),
+               lead_from=quartiles([g["lead_from"] for g in led]), plies_to_the_win=quartiles([g["plies_after_lead"] for g in won]),
+               won_within={str(w): sum(1 for g in won if g["plies_after_lead"] <= w) for w in (500, 1000, 2000, 4000)},
+               open_after={str(w): sum(1 for g in led if g["plies_after_lead"] > w) for w in (500, 1000, 2000, 4000)},
+               plies_at_the_limit=quartiles([g["plies_after_lead"] for g in lim]),
+               behind_pieces_at_lead=quartiles([g["behind_pieces_at_lead"] for g in led]), ahead_pieces_at_lead=quartiles([g["ahead_pieces_at_lead"] for g in led]),
+               behind_two_royals_at_lead=sum(1 for g in led if g["behind_royals_at_lead"] >= 2),
+               limit_behind_pieces=[quartiles([g["behind_pieces_at_lead"] for g in lim]), quartiles([g["behind_pieces_at_end"] for g in lim])],
+               limit_captures_after_lead=quartiles([g["captures_after_lead"] for g in lim]),
+               limit_behind_two_royals_at_lead=sum(1 for g in lim if g["behind_royals_at_lead"] >= 2),
+               won_behind_two_royals_at_lead=sum(1 for g in won if g["behind_royals_at_lead"] >= 2),
+               by_side={name: {"games": len(sel), "won": sum(1 for g in sel if g["won_by"] == g["lead_side"]), "at_the_limit": sum(1 for g in sel if g["end"] == "move-limit"),
+                               "plies_to_the_win": quartiles([g["plies_after_lead"] for g in sel if g["won_by"] == g["lead_side"]])}
+                        for name, sel in (("a", [g for g in led if g["lead_side"] == 0]), ("b", [g for g in led if g["lead_side"] == 1]))})
+    return out
+
+
 def q(x, d=0):
     return "-" if not x else ("%s (%s to %s)" % tuple(("{:,.%df}" % d).format(v) for v in (x[1], x[0], x[2])))
 
@@ -217,7 +276,7 @@ def games_main(a):
     for label, (prefix, *_nets) in parse_matches(a.match):
         games = games_of(prefix)
         json.dump(games, open(os.path.join(d, "games_%s.json" % label.replace(" ", "_")), "w"))
-        result[label] = games_summary(games)
+        result[label] = dict(games_summary(games), leads=leads_summary(games))
     json.dump(result, open(os.path.join(d, "games.json"), "w"), indent=1)
     games_table(result)
 
@@ -264,6 +323,28 @@ def games_table(result):
     row("Games in which the side ahead could take a royal at some ply and took none", lambda r: str(lead(r).get("ahead_could_take_a_royal", "-")))
     row("Plies since the last capture or promotion", lambda r: q(lead(r).get("since")))
     row("Captures and promotions in the last %s plies" % "{:,}".format(LAST), lambda r: q(lead(r).get("captures_last")))
+    print()
+    L = lambda r: r["leads"]
+    print("| A lead that holds to the end (the mean value over %d plies 0.9 or more for a side, never again under 0.5) | " % ROLL + " | ".join(labels) + " |")
+    print("| --- |" + " --- |" * len(labels))
+    row("Games with such a lead", lambda r: "%d of %d" % (L(r)["with_a_lead"], L(r)["games"]))
+    row("It begins at ply, median (quartiles)", lambda r: q(L(r)["lead_from"]))
+    row("Pieces then: the side ahead", lambda r: q(L(r)["ahead_pieces_at_lead"]))
+    row("- the side behind", lambda r: q(L(r)["behind_pieces_at_lead"]))
+    row("The side behind has two royals or more then", lambda r: str(L(r)["behind_two_royals_at_lead"]))
+    row("The side ahead wins", lambda r: str(L(r)["won"]))
+    row("- within 500 plies of the lead; 1,000; 2,000; 4,000", lambda r: "; ".join(str(L(r)["won_within"][k]) for k in ("500", "1000", "2000", "4000")))
+    row("- plies from the lead to the win", lambda r: q(L(r)["plies_to_the_win"]))
+    row("The side ahead loses", lambda r: str(L(r)["lost"]))
+    row("No winner", lambda r: "%d (%d at the move limit)" % (L(r)["no_winner"], L(r)["at_the_limit"]))
+    row("- at the limit: plies since the lead began", lambda r: q(L(r)["plies_at_the_limit"]))
+    row("- pieces of the side behind when the lead began, and at the limit", lambda r: "%s; %s" % (q(L(r)["limit_behind_pieces"][0]), q(L(r)["limit_behind_pieces"][1])))
+    row("- captures and promotions since the lead began", lambda r: q(L(r)["limit_captures_after_lead"]))
+    row("- the side behind had two royals when the lead began", lambda r: "%d of %d (of the games won: %d of %d)" % (
+        L(r)["limit_behind_two_royals_at_lead"], L(r)["at_the_limit"], L(r)["won_behind_two_royals_at_lead"], L(r)["won"]))
+    row("The lead is a's (the newer network): games, won, at the limit", lambda r: "%d, %d, %d" % tuple(L(r)["by_side"]["a"][k] for k in ("games", "won", "at_the_limit")))
+    row("The lead is b's: games, won, at the limit", lambda r: "%d, %d, %d" % tuple(L(r)["by_side"]["b"][k] for k in ("games", "won", "at_the_limit")))
+    row("Plies to the win: a ahead; b ahead", lambda r: "%s; %s" % (q(L(r)["by_side"]["a"]["plies_to_the_win"]), q(L(r)["by_side"]["b"]["plies_to_the_win"])))
 
 
 # ---------------------------------------------------------------- the last positions played on
