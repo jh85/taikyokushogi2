@@ -778,6 +778,30 @@ def test_schedule_and_days(tmp):
     check(r3[0] == 0.5 and r3[2] == [12, 24, 36] and r4[0] == 0.5 and r4[2] == [60], "weight: after a change the evidence begins again")
 
 
+def test_limit():
+    """Games at the move limit: a lead that holds to the end, what a game is at its end, the order of a
+    training that follows the series."""
+    import limit
+    v = np.concatenate([np.zeros(300), np.full(700, 0.95)])
+    start, side = limit.lead_of(v)
+    check(side == 0 and 200 <= start <= 300, "limit: a lead for a begins where the mean over 200 plies reaches 0.9")
+    start_b, side_b = limit.lead_of(-v)
+    check(side_b == 1 and start_b == start, "limit: the same for b")
+    dip = v.copy()
+    dip[600:800] = 0.0
+    check(limit.lead_of(dip)[0] > 600, "limit: a lead that falls under 0.5 begins again after that")
+    check(limit.lead_of(np.full(1000, 0.6)) == (None, None) and limit.lead_of(np.full(50, 1.0)) == (None, None), "limit: no lead under 0.9, and none in a game shorter than the window")
+    lost = np.concatenate([np.full(500, 0.95), np.full(500, -0.95)])
+    check(limit.lead_of(lost)[1] == 1 and limit.lead_of(lost)[0] >= 400, "limit: the lead is that of the side ahead at the end")
+    g = {"value_a_by_a": 0.95, "value_a_by_b": 0.93, "pieces": 30, "captures_last": 0}
+    check(limit.kind_of(g) == "lead" and limit.kind_of(dict(g, value_a_by_b=-0.93)) == "thin" and limit.kind_of(dict(g, value_a_by_b=0.5, pieces=80)) == "still"
+          and limit.kind_of(dict(g, value_a_by_b=0.5, pieces=80, captures_last=2)) == "fought", "limit: what a game is at its end")
+    check(limit.bin_of(49, limit.PIECES) == 1 and limit.bin_of(0.9, limit.VALUES) == 2 and limit.bin_of(1.0, limit.VALUES) == 2, "limit: the classes of pieces and of the value")
+    seg = size.segments_of(1000, 40, 1, 20, 16)
+    check(seg[0] == (0, 1000, None) and seg[1] == (1000, 40, (1, 1)) and seg[16] == (1600, 40, (1, 16)) and seg[17] == (1640, 40, (2, 17)) and seg[-1] == (1760, 40, (5, 20))
+          and seg[-1][0] + seg[-1][1] == 1000 + 20 * 40, "size: the training in the order of the series: stage A, then every iteration on its window")
+
+
 def test_checkpoint_report(tmp):
     """The record of a daily checkpoint as a page: the match that the run's decision reads, a match in which
     every game ends alike (no standard error), and the parts that a checkpoint cut short does not have yet."""
@@ -808,6 +832,7 @@ def main():
     records.check_sizes(enc)
     test_scores()
     test_report()
+    test_limit()
     with tempfile.TemporaryDirectory() as tmp:
         base_block, base_files = test_baseline_rows(tmp, enc)
         self_block = test_selfplay_rows(tmp, enc)
