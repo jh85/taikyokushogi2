@@ -265,8 +265,9 @@ az/scripts/start_days.sh RUN                                                # da
 .venv/bin/python az/python/loop.py pieces --run RUN --iterations 1-12       # rows, endgame episodes and the archive by the number of pieces (CPU)
 ```
 
-**A run of more than a day** (`python/days.py`, method 6.4). Days 2 and 3 of the series are one
-process that is started detached and does not need a terminal or a session:
+**A run of more than a day** (`python/days.py`, method 6.4). The series runs as one process
+that is started detached and does not need a terminal or a session. It works in periods of two
+days, each with its checkpoint, and has no last period:
 
 ```
 az/scripts/start_days.sh RUN                              # start it, or take it up again after an interruption
@@ -278,8 +279,9 @@ az/scripts/start_days.sh RUN --again                      # go on after a stop (
 - **To see the state**: `days.py status`. What the run did and decided, line by line with the
   time: `RUN/days/log.txt`. The output of the step that is running: the newest file in
   `RUN/days/steps` (`tail -f` it); the lines of the loop itself are in `RUN/log.txt`, as for any
-  iteration. `RUN/days/state.json` holds the decisions (the size of day 3, a stop and its
-  reason). Whether the process lives: `status` says "the run is working" only while the lock
+  iteration. `RUN/days/state.json` holds the decisions (the last checkpoint, the size, a stop and
+  its reason). The training of a network of size M writes to `RUN/size/M_00NN.out` and
+  `RUN/size/M_00NN/log.txt`. Whether the process lives: `status` says "the run is working" only while the lock
   `RUN/days/lock` is held.
 - **To take it up again** after a reboot, a kill or a power cut: `az/scripts/start_days.sh RUN`.
   The next step is found from the files on disk: an iteration that has its report and its
@@ -287,15 +289,17 @@ az/scripts/start_days.sh RUN --again                      # go on after a stop (
   checkpoint or a long training goes on from the parts it has. Starting it twice does no harm:
   the second start finds the lock held and ends.
 - **When it stops by itself**: a tripwire of an iteration, a checkpoint's match below 45 %, the
-  early reading at size M below 35 %, a step that failed, or the end of day 3. The reason is the
+  early reading at size M below 35 %, or a step that failed. The reason is the
   last line of `RUN/days/log.txt` and in `status`. After a stop it does not start again without
   `--again`.
 - The report of a checkpoint is written to `az/checkpoints`, committed and pushed by the run
   itself when the checkpoint is done.
 - GPU 0 only: the run sets `CUDA_DEVICE_ORDER` and `CUDA_VISIBLE_DEVICES` for every step.
 
-The plan it follows (decided on 2026-12-14) is in the head of `python/days.py` and in the method,
-6.2, 6.4 and 6.5. A series keeps the mix of its iterations and a change of its network in
+The plan it follows (decided on 2026-12-16; days 2 and 3 ran under that of 2026-12-14) is in the
+head of `python/days.py` and in the method, 6.2, 6.4 and 6.5: 24 iterations at size S or 16 at
+size M, the checkpoint, and at a checkpoint at size S under 62.6 % a network of size M that has
+to win a match. A series keeps the mix of its iterations and a change of its network in
 `RUN/SERIES/schedule.json`.
 
 **Rows** (`python/tkaz/rows.py`). A row is a position with its targets, cut out of a game
@@ -368,7 +372,19 @@ of stage A, with the last record files of every iteration held out; `table` sets
 scores side by side; `loaded` measures the server's evaluations a second under the load of a
 whole iteration; `match` plays two of the networks against each other. A training that was
 interrupted goes on from its last score when the same command is given again, and with
-`--keep-best` the network kept is the one with the lowest held-out loss on the way.
+`--keep-best` the network kept is the one with the lowest held-out loss on the way. With
+`--as-the-series` the training is the one the series' network has had, in its order: the steps
+of stage A on the rows of the baseline's games, then the steps of every iteration on its window.
+
+**Games at the move limit** (`python/limit.py`; writes to `RUN/probe/limit`). `games`: what the
+games of a match that reached the move limit are at their end (pieces, royals, the value of both
+searches, the last capture), and over all games a lead that holds to the end and how long it
+takes to win from it. `play` lets the same two networks play on from the last positions.
+`episodes`: the endgame episodes of self-play that are cut, by pieces and by the value at the cut.
+`captures`: the positions in which the mover can take a royal, in decided games and in the
+others (the prior on the capture, whether the search looks at it, its value against the other
+moves, whether it is played, the policy target on it). `roots`: how far apart the search's
+values of the root moves are.
 
 **Probes** (`python/probe.py`), for the questions of [`REPORT_day1.md`](REPORT_day1.md). They
 change nothing of a run and write to `RUN/probe`. `free` lists the positions of a set of records
@@ -431,6 +447,7 @@ They run on the CPU.
 | `python/probe.py`, `python/compare.py` | probes of the search (free royals, the noise of its values, settings, matches of the self-play search, the policy target under another weight); the comparison of value targets on the first records |
 | `python/endings.py` | games that do not end: the baseline from endgame starts by the number of pieces; positions near the end of the baseline's games played out by the search of self-play; positions the search calls won, played out by the search and the baseline as the side ahead and as the defender |
 | `python/where.py` | where the games of a match are won: the fall of the first royal, who takes it and what follows |
+| `python/limit.py` | the games at the move limit and the cut endgame episodes: what they are, and their last positions played on |
 | `python/checkpoint.py` | the daily checkpoint of a series and its report in `checkpoints/` |
 | `python/days.py`, `scripts/start_days.sh` | days 2 and 3 of a series as one detached run: its steps, its rules for going on and stopping, its state |
 | `python/size.py` | the trunk at two sizes from fresh weights on the same rows: held-out scores, the speed through the server, a match |
