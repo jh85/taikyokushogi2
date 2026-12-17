@@ -2114,7 +2114,7 @@ remedy a, steps 0 and 1 go ahead next to the run and step 2 waits for your word.
 **In short.**
 
 - *Your decisions are in the method and in the checkpoint* (18.1). On the fixed set condition
-  (2′) holds after iterations 12 and 36, by nothing: +0.2 and +0.0 points.
+  (2′) holds after iterations 12, 24 and 36, by nothing: +0.2, -1.2 and +0.0 points.
 - *Step 0: the head carries the signal* (18.2 to 18.5). One linear layer on the frozen network
   of iteration 36 orders 84 % of the pairs of held-out positions by their plies to the end (the
   pieces 77 %), falls as the win comes nearer in 85 % to 89 % of the games won and not in the
@@ -2160,11 +2160,13 @@ the baseline as the side ahead wins 77.5 % within 1,024):
 | After iteration | The search wins | within 512 plies | within 1,024 | Loses | Cut | Plies of the wins, median (quartiles) | The search less the baseline within 1,024 | Condition (2′) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 12 | 94.2 % | 58.8 % | 77.8 % | 0.0 % | 5.8 % | 317 (107 to 828) | +0.2 ± 2.4 points | holds |
-| 24 | being played as this is written; it is in the page of the checkpoint | | | | | | | |
+| 24 | 93.8 % | 58.2 % | 76.2 % | 0.2 % | 6.0 % | 322 (109 to 828) | -1.2 ± 2.5 points | holds |
 | 36 | 91.8 % | 58.0 % | 77.5 % | 0.0 % | 8.2 % | 284 (96 to 786) | +0.0 ± 2.5 points | holds |
 
-On the same positions the network of iteration 36 finishes as often as that of iteration 12 and
-as the baseline program: the guard holds, and the yardstick of step 1 starts from zero.
+On the same positions the networks of iterations 12, 24 and 36 finish as often as one another
+and as the baseline program: the guard holds, and the yardstick of step 1 starts from zero. (The
+row of iteration 24 was added an hour after the rest of this section, when its play-outs were
+done.)
 
 ### 18.2 Step 0: the head
 
