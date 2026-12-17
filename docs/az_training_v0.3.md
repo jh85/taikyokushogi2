@@ -72,6 +72,11 @@ baseline's games, where the royal falls in the middle of the game; it would give
 most of a real game half its share and halve the rows that are anchored in a real result, so the
 step is taken half-way first.
 
+**Changed on 2026-12-17** (sections 18 to 20 of the report): a bonus for the nearer win in the
+choice of the move, tested in steps and switched on in self-play from an iteration that the
+schedule of the series names, **only if its tests pass** (20.1 and 20.2 of the report say whether
+they did and from which iteration). Fifth table below.
+
 ## Changes of 2026-12-16
 
 | | Until then | Now | Where |
@@ -93,6 +98,28 @@ reason, with a value that is right and a network that gains; a stop by T4 would 
 What stays unchanged by decision of the same day: the horizon of endgame episodes (1,024), the
 mix (B1.5, with its rule for going back to B1), and the move limit of the rules (10,000). The
 number of games at the move limit is the measure of whether the side ahead learns to finish.
+
+## Changes of 2026-12-17
+
+Decided on the answers to sections 17 and 19 of `az/REPORT_restart.md`. Rows 3 to 8 hold from
+the iteration at which the schedule of the series (`SERIES/schedule.json`, "near") switches the
+bonus on, and not before.
+
+| | Until then | Now | Where |
+| --- | --- | --- | --- |
+| 1 | T4 a tripwire | (2026-12-16, evening) T4 reported; the guard F on the fixed set; the games at the limit reported | 6.2, 6.3 |
+| 2 | | Every iteration reports the leads of self-play: episodes with a searched position valued at 0.9 or more for a side, and how many the side ahead wins, loses, and are cut | 6.1 |
+| 3 | The search chooses by the value alone | Where the root is valued at 0.9 or more for its mover, a move whose position is nearer to the end by the network's head gets a bonus on its value in the choice of the move: 0.1 for a factor of two in the plies, at most 0.03, never against the capture of a royal. The recorded values and the policy target are without it | 3.4 |
+| 4 | | Every network has a head over the plies to the end before it plays: one linear layer on its frozen body, fitted after the iteration; its numbers are reported | 3.4, 6.1 |
+| 5 | | The records keep the nearness and the bonus of the root moves a search looked at | 3.4 |
+| 6 | Matches without aids | The bonus is part of how the agent plays: the matches of a checkpoint are played with it on both sides, each network with its own head. The match that decides the size after iteration 36 was played without | 6.2 |
+| 7 | | T9: the run stops if, with the bonus, more than 1.5 % of the leads of one iteration of self-play are lost, or more than 1.0 % over four | 6.3 |
+| 8 | | L: the run stops if in match 1 of a checkpoint played with the bonus more than 3 % of the first leads are lost | 6.2, 6.3 |
+
+**A correction to the table of 2026-12-16.** "0 of 448 such games lost" counts leads *that hold*
+(never again under 0.5): a lead that is lost again is by that definition not among them. Counted
+from the first lead, whether it holds or not, the side ahead loses 1 of 150, 1 of 164 and 2 of
+151 games of the three matches: 4 of 465. The guards of rows 7 and 8 count that way.
 
 ## Summary
 
@@ -314,6 +341,32 @@ logits and visited moves, and m = 4 and n = 8 on the others. Both kinds store th
 root test of the sampled moves is on. The search aids of design 6.4 are off. They are built, so
 that switching one on costs no time.
 
+**The bonus for the nearer win** (2026-12-17; `az/REPORT_restart.md`, sections 17 to 20; on only
+from the iteration the schedule of the series names). The games that reach the move limit are
+decided and not finished: among the moves of a won position the values differ by less than the
+noise of the choice, and nothing prefers the move that ends the game. So:
+
+- *The head.* Every network gets a head over the plies to the end of the game: one linear layer
+  on the 256 numbers of its body, 26 classes spaced by the logarithm, an episode that was cut
+  counted as "this class or a later one". It is fitted on the frozen network after the
+  iteration, on 200,000 rows drawn evenly over all episodes of the last 16 iterations, a fifth
+  of the episodes held out for its numbers (`left.py series`; two minutes). The network and its
+  other heads are bit for bit what they would be without it; the server loads the network with
+  the head from `net_near.pt` next to `net.pt`, and the iteration trains from `net.pt`.
+- *The bonus.* Where the root is valued at 0.9 or more for its mover, at the root and at the
+  nodes where the root's mover moves: 0.1 times (the nearness of the position after the move
+  less the median of it over the visited moves of the node), capped at ±0.03, added to the
+  value in the choice of the move only. The nearness is minus the mean of log2 of the plies by
+  the head, so 0.1 is the bonus for a factor of two. A move that captures a royal never gets a
+  negative bonus; a position won by the rules has the nearness 0, nearer than any other.
+- *What it does not touch.* The values the search records, the value targets and the policy
+  target are without the bonus. Whether the bonus enters the policy target is decided on a test
+  with records of these iterations (report, 20.4). The records keep the nearness and the bonus
+  of every root move a full search looked at, so the target can be built either way later.
+- *Measured before it was switched on* (report, 19 and 20): from 800 positions that the search
+  calls won, against the baseline as the defender, the search wins within 1,024 plies in 91.1 %
+  with the bonus and in 72.0 % without, loses none in both, and wins in half the plies.
+
 **The Gumbel noise at the root has the scale 1/4** (v0.3; day 1 of the first run had 1). The
 value weight of the search (c_scale) stays 1. What was measured on the network of stage A
 (`az/REPORT_day1.md`, sections 5, 6 and 9):
@@ -453,6 +506,14 @@ masked.
 
 On the new episodes, before they are trained on.
 
+**The leads of self-play** (since 2026-12-17). A lead: the first searched position of an episode
+that the search values at 0.9 or more for a side. Reported: the episodes with one, and how many
+the side ahead wins, loses, and how many are cut at the horizon. In iterations 13 to 36 the side
+ahead lost 62 of 18,201 leads (0.34 %; at most 5 of 802 in one iteration). With the bonus for
+the nearer win this is the guard T9 (6.3). With the bonus the report also has the numbers of the
+head of the network that played: the pairs of held-out positions it orders right by the plies
+to the end, against the pieces on the board, in all positions and in decided ones.
+
 **Against the targets.** Value loss against the constant guess, royal AUC, policy loss.
 
 **Against real results** (review 2.1). On the full games and on the endgame episodes that ended
@@ -569,6 +630,15 @@ day: after 24 iterations at size S, after 16 at size M.
    that reach it (25, 44 and 57 of 200 after iterations 12, 24 and 36) is the measure of whether
    a remedy for games that do not end works.
 7. **Against the network of stage A** once more at the end of day 3, as the fixed yardstick.
+8. **With the bonus for the nearer win** (from the first checkpoint after self-play has it;
+   2026-12-17). The matches are played with the bonus on both sides, each network with its own
+   head: it is then part of how the agent plays and not an aid that is taken away. The finishing
+   tests of point 5 stay without the bonus, so that the guard F means what it meant and shows
+   whether the network itself learns to finish; both sets are played once more with the bonus
+   and reported. From the records of match 1: the games in which a side comes to a first lead
+   (the mean value over 200 plies 0.9 or more for the first time, whether it holds or not), and
+   how many it loses; above 3 % the run stops (L in 6.3). The page says since which iteration
+   the bonus acted and has the numbers of every head.
 
 All games count, a game without a winner as half. The time of a match is the time of its longest
 games, not the number of its games: all games run at once, and a game that reaches the move limit
@@ -639,6 +709,8 @@ archive with the same horizons.
 | S | The early reading of strength: after iteration 4 against the network of stage A (6.2), and after the fourth iteration at a new size against the network it replaced (6.5) | The score is below 35 % |
 | C | The checkpoint's match against the network of the previous checkpoint (6.2) | Below 45 %: the run does not go on into the next day |
 | F | Condition (2′) on the fixed set of the finishing test, at every checkpoint (3.3, 6.2) | The search wins within 1,024 plies less often than the baseline by more than two standard errors of the difference: the run stops |
+| T9 | Leads lost in self-play, in iterations played with the bonus for the nearer win (6.1; 2026-12-17) | More than 1.5 % of the leads of one iteration, or more than 1.0 % over the last four such iterations (without the bonus 0.34 %, at most 0.62 %) |
+| L | Leads lost in match 1 of a checkpoint played with the bonus (6.2; 2026-12-17) | More than 3 % of the first leads (without the bonus 4 of 465 in three matches): the run stops |
 
 For T4 an end at the bare-royal table counts as a real result, for the agent and for the baseline
 alike.
@@ -678,6 +750,8 @@ to 36, ran as two days with a checkpoint each):
   size M.
 - After every iteration: stop if a tripwire fired (T3, T5, T6, T7, T8; not T4 since
   2026-12-16).
+- With the bonus for the nearer win (2026-12-17): T9 after every iteration and L after the
+  checkpoint stop the run like the others.
 - After the checkpoint: stop if condition (2′) does not hold on the fixed set of the finishing
   test (since 2026-12-16), or if match 1 is below 45 %; the mix goes back to B1 if the rule of
   3.3 says so; the size by the rule of 6.5. Then the next period, without an answer. The run
