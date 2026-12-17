@@ -2916,3 +2916,72 @@ about one logit at 15 visits; between moves of equal value that is not small.
   when P1, P2 and D2 are passed; if one of them fails it stays off and you decide.
 - The method document has the changes of this night as "Changes of 2026-12-17", marked as
   holding only from the iteration at which the bonus is switched on.
+
+### 20.6 Test D: the result
+
+Played from 01:20 to 06:31 on 17 December, as named in 20.1: the 800 positions, the network of
+iteration 36 as the side ahead with the bonus and without, the same network without the bonus
+as the defender, the search of a match, cut at 2,048 plies.
+
+| The side ahead, the same network defending | Wins | within 128 plies | within 512 | within 1,024 | Loses | No winner | Cut at 2,048 | Plies of the wins, median (quartiles) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| the search without the bonus | 74.4 % | 13.6 % | 34.9 % | 52.9 % | 1.2 % (10) | 0 | 24.4 % (195) | 574 (206 to 1,161) |
+| the search with the bonus | 92.6 % | 28.7 % | 60.1 % | 79.4 % | 1.2 % (10) | 0 | 6.1 % (49) | 295 (88 to 737) |
+
+| Position by position, with the bonus less without | Wins within 512 plies | 1,024 | 2,048 | Lost or no winner |
+| --- | --- | --- | --- | --- |
+| the 800 | +25.2 ± 1.8 points | +26.5 ± 1.8 | +18.2 ± 1.6 | 10 against 10: 0.0 ± 0.5 |
+| the 400 of iteration 36 | +20.5 ± 2.4 | +26.0 ± 2.6 | +21.2 ± 2.3 | 3 against 3: 0.0 ± 0.6 |
+| the fixed 400 | +30.0 ± 2.7 | +27.0 ± 2.5 | +15.2 ± 2.2 | 7 against 7: 0.0 ± 0.8 |
+
+- **D1 passes.** Within 1,024 plies the bonus wins 26.5 ± 1.8 points more, and more on each
+  set. 241 positions are won within 1,024 only with it, 29 only without. Where both win (576
+  positions) the game with the bonus has 0.53 of the plies in the median and is the shorter one
+  in 74 %.
+- **D2 passes.** Ten positions are lost with the bonus and ten without, none ends without a
+  winner, and by the cut at 2,048 the bonus has won 18.2 ± 1.6 points more, not fewer.
+
+So the gate I added in 20.1 is open: whether step 2 starts depends on P alone, as you said.
+
+**The positions that are lost.** They are not the same ones: two are lost in both arms, eight
+only with the bonus (seven of them won without it, one cut), eight only without (six of them
+won with it, two cut). All ten that are lost with the bonus were won with it against the
+baseline. Nine of the ten were thin leads, valued between 0.90 and 0.94 at the start. I read
+the ten and ten as the rate at which a lead of 0.9 is lost between two equal players by the
+chance of the game, and not as something the bonus does or prevents; with ten against ten the
+test cannot see a difference smaller than about one point.
+
+**Against the baseline and against itself.** Without the bonus the search wins within 1,024
+plies in 72.0 % of these positions against the baseline (test F) and in 52.9 % against itself.
+With the bonus: 91.1 % and 79.4 %. The network defends better than the baseline, and the gain
+of the bonus is larger against it (26.5 points against 19.1). This is the case self-play
+meets: there 44 % of the leads were won within the horizon in iterations 13 to 36.
+
+**What it says about the guard T9, whose limits stay as named.** The positions of this test
+are leads by T9's own definition. Played out by the search of a match, 1.0 % of them are lost
+within 1,024 plies without the bonus and 0.9 % with it (8 and 7 of 800). In self-play 0.34 %
+of the leads were lost. The difference has known causes that I have not separated: an episode
+of self-play is cut at its horizon counted from its start and not from the lead, and its
+search has noise and fast moves. I say it because 1.0 % is the limit of T9 over four
+iterations: if self-play with the bonus came near the rate of this test, T9 would stop the run
+without the bonus having cost a game. The limits were named before and I do not move them. If
+T9 fires, the page will show the rate of the iterations before the bonus next to it, and you
+decide.
+
+### 20.7 The state at 06:40 on 17 December
+
+- **P** is still playing. At 06:30, 51 of the 85 games of the arm by the plies to the end were
+  finished and 65 of 85 of the other arm; I counted the games and did not look at their
+  results. The games left are the long ones, up to 10,000 plies more. It was slower than the
+  7 hours of the run without the bonus, because both arms play at once next to the M.
+- **The M is later than I said, and my tests are the cause.** Alone on the GPU it trained at
+  5 minutes for 1,000 steps; since F, P and D play beside it, at 9 to 13. At 06:10 it was at
+  step 183,000 of 245,270. At today's pace it ends about 16:00, sooner when P is done. I had
+  written 06:00 and then 08:00. The tests cost the M about six hours so far. I did not stop
+  them for it, since you wanted P and D before step 2; say so if the M should have had the
+  GPU first.
+- **Step 2:** built, off. The test of one iteration and a checkpoint from end to end on a
+  small run is playing now, with the build that has the nearness in the records.
+- **The order of what comes:** P; the M's match against the network of iteration 36 (without
+  the bonus) and the decision on the size; then iteration 37, which is the first iteration that
+  has not started, with the bonus if the arm has passed P1 and P2 by then.
