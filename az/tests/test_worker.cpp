@@ -237,6 +237,79 @@ static void testDeterminism(const PieceValues& v) {
     CHECK(same < 3);
 }
 
+// The bonus for the nearer win: the records keep the nearness of the root moves that were looked at.
+static void testNearRecords(const PieceValues& v) {
+    std::vector<Job> jobs;
+    for (uint32_t k = 0; k < 4; ++k) {
+        Job j;
+        j.id = 300 + k;
+        j.horizon = 10;
+        jobs.push_back(j);
+    }
+    WorkerOptions w;
+    for (AgentSpec& a : w.agent) {
+        a.params.n = 16;
+        a.params.m = 8;
+        a.fullProb = 0.5f;
+    }
+    w.seed = 11;
+    w.threads = 2;
+    w.slots = 2;
+    std::vector<GameSummary> s;
+    w.recordPrefix = g_dir + "/near0";
+    CHECK(runWorker(w, v, jobs, standInEvaluator("hash"), s).empty());
+    for (AgentSpec& a : w.agent) {
+        a.params.nearSlope = 0.1f;
+        a.params.nearCap = 0.03f;
+        a.params.nearThreshold = -2;         // every root counts as ahead: the bonus always acts
+    }
+    w.recordPrefix = g_dir + "/near1";
+    CHECK(runWorker(w, v, jobs, standInEvaluator("hash"), s).empty());
+    const auto g0 = readAll(g_dir + "/near0", 2), g1 = readAll(g_dir + "/near1", 2);
+    CHECK(g0.size() == 4 && g1.size() == 4);
+    long details = 0, bonuses = 0;
+    for (const auto& [id, g] : g0) {
+        CHECK(!(g.h.flags & (kGameNearBonus | kGameNearDetail)));
+        std::vector<float> logits;
+        std::vector<RootMove> moves;
+        for (size_t t = 0; t < g.plies.size(); ++t)
+            if (g.detail(t, logits, moves))
+                for (const RootMove& m : moves) CHECK(!m.hasNear && m.near == 0 && m.bonus == 0);
+    }
+    for (const auto& [id, g] : g1) {
+        CHECK((g.h.flags & kGameNearBonus) && (g.h.flags & kGameNearDetail));
+        Collect sink;
+        ReplayOptions ro;
+        ro.verify = true;
+        CHECK(replayGame(g, allPlies(g), ro, sink).empty());
+        std::vector<float> logits, pi;
+        std::vector<RootMove> moves;
+        for (size_t t = 0; t < g.plies.size(); ++t) {
+            if (!g.detail(t, logits, moves)) continue;
+            ++details;
+            std::vector<float> nears;
+            for (const RootMove& m : moves) {
+                CHECK(m.visits > 0 && m.hasNear && m.near >= 0 && m.near < 1);
+                nears.push_back(m.near);
+            }
+            std::sort(nears.begin(), nears.end());
+            const float median = nears.size() % 2 ? nears[nears.size() / 2] : 0.5f * (nears[nears.size() / 2 - 1] + nears[nears.size() / 2]);
+            for (const RootMove& m : moves) {
+                const float rule = std::clamp(0.1f * (m.near - median), -0.03f, 0.03f);
+                CHECK(std::fabs(m.bonus - rule) < 1e-3f);
+                bonuses += m.bonus != 0;
+            }
+            // the values of the record are without the bonus: the trainer's value of the position is the record's
+            Wdl mix;
+            const PlyRecord& p = g.plies[t];
+            const Wdl raw{fromHalf(p.raw[0]), fromHalf(p.raw[1]), fromHalf(p.raw[2])};
+            Search::improvedPolicy(logits, raw, moves, 50, 1, pi, &mix);
+            CHECK(std::fabs(mix.w - fromHalf(p.mix[0])) < 2e-3f && std::fabs(mix.l - fromHalf(p.mix[2])) < 2e-3f);
+        }
+    }
+    CHECK(details > 10 && bonuses > 5 * details);
+}
+
 // Games that end by the rules, and the labels of their positions.
 static void testEndings(const PieceValues& v) {
     std::vector<Job> jobs;
@@ -648,6 +721,8 @@ int main() {
     lap("jobs");
     testDeterminism(v);
     lap("determinism");
+    testNearRecords(v);
+    lap("nearness in the records");
     testEndings(v);
     lap("endings");
     testOptions(v);

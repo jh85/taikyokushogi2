@@ -30,6 +30,9 @@ END_NAMES = ["none", "royals", "repetition", "mutual-perpetual", "perpetual-chec
 END_ROYALS, END_MOVE_LIMIT, END_TRUNCATED, END_BARE_ROYALS = 1, 6, 7, 8
 # header["flags"]
 GAME_BARE_ROYALS_END, GAME_FAST_DETAIL, GAME_FINAL_SEARCH = 1, 2, 4
+# an agent searched with the bonus for the nearer win; the detail of a search ends with the nearness and
+# the bonus of the moves it looked at (Game.near)
+GAME_NEAR_BONUS, GAME_NEAR_DETAIL = 8, 16
 # ply["kind"]: the RootKind of a search, or an engine player's move
 KIND_SEARCHED, KIND_WIN1, KIND_WIN3, KIND_ALL_LOSE, KIND_NO_MOVE, KIND_ENGINE = 0, 1, 2, 3, 4, 16
 # ply["flags"]
@@ -80,6 +83,20 @@ class Game:
         logits = np.frombuffer(self.pool, "<f2", int(p["legal"]), at).astype(np.float32)
         at += 2 * int(p["legal"])
         return logits, np.frombuffer(self.pool, VISIT, int(d["visited"]), at), d
+
+    def near(self, ply):
+        """Of a game played with the bonus for the nearer win (GAME_NEAR_DETAIL): for the moves the search
+        looked at, in the order of detail(): (the nearness of a win after the move, NaN where the position has
+        none; the bonus the move's value had at its last ranking). None if the ply has no detail or the game
+        was played without."""
+        p = self.plies[ply]
+        if not (p["flags"] & PLY_DETAIL and int(self.header["flags"]) & GAME_NEAR_DETAIL):
+            return None
+        at = int(p["pool"]) + 2 * int(p["ncap"])
+        d = np.frombuffer(self.pool, DETAIL, 1, at)[0]
+        at += DETAIL.itemsize + 2 * int(p["legal"]) + VISIT.itemsize * int(d["visited"])
+        x = np.frombuffer(self.pool, "<f2", 2 * int(d["visited"]), at).astype(np.float32).reshape(-1, 2)
+        return x[:, 0], x[:, 1]
 
     def captured(self, ply):
         """The squares the move of a ply emptied (engine squares)."""

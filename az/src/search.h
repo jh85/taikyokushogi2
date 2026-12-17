@@ -95,7 +95,9 @@ struct RootMove {
     bool provenLoss = false;     // by the root test: the opponent has a win in 3 after it. Not visited
     // With SearchParams::nearSlope: the nearness of a win for the root's mover after the move, and
     // the bonus its value had in the choice (0 where the root's mover is not ahead).
+    // hasNear: the position after the move has a nearness (it was evaluated, or is a win by the rules).
     float near = 0, bonus = 0;
+    bool hasNear = false;
 };
 
 enum class RootKind : uint8_t {

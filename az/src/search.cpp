@@ -575,7 +575,8 @@ void Search::finishPhase() {
         if (e && e->visits) cands_[a].q = Wdl{e->sum.w / e->visits, e->sum.d / e->visits, e->sum.l / e->visits};
         if (params_.nearSlope > 0 && e && e->visits) {
             float near;
-            cands_[a].near = nearOf(*nodes_[size_t(e->child)], near) ? near : 0.0f;
+            cands_[a].hasNear = nearOf(*nodes_[size_t(e->child)], near);
+            cands_[a].near = cands_[a].hasNear ? near : 0.0f;
             cands_[a].bonus = nearBonus(root, *e, reference);
         }
     }

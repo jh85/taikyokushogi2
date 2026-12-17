@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace tkaz {
 
@@ -195,6 +196,11 @@ void GameRecorder::detail(PlyRecord& p, const SearchResult& r) {
         v.provenLoss = m.provenLoss;
         append(pool_, v);
     }
+    if (h_.flags & kGameNearDetail)
+        for (const RootMove& m : r.moves) {
+            append(pool_, toHalf(m.hasNear ? m.near : std::numeric_limits<float>::quiet_NaN()));
+            append(pool_, toHalf(m.bonus));
+        }
 }
 
 void GameRecorder::addSearch(const Move& m, const Sq* caps, const SearchResult& r, bool full, bool withDetail) {
@@ -337,6 +343,15 @@ bool GameData::detail(size_t ply, std::vector<float>& logits, std::vector<RootMo
         moves[i].q = Wdl{fromHalf(v.q[0]), fromHalf(v.q[1]), fromHalf(v.q[2])};
         moves[i].provenLoss = v.provenLoss != 0;
     }
+    at += size_t(d.visited) * sizeof(VisitRecord);
+    if ((h.flags & kGameNearDetail) && at + size_t(d.visited) * 4 <= pool.size())
+        for (size_t i = 0; i < d.visited; ++i) {
+            uint16_t x[2];
+            std::memcpy(x, pool.data() + at + i * 4, 4);
+            moves[i].hasNear = !std::isnan(fromHalf(x[0]));
+            moves[i].near = moves[i].hasNear ? fromHalf(x[0]) : 0.0f;
+            moves[i].bonus = fromHalf(x[1]);
+        }
     return true;
 }
 

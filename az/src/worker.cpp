@@ -285,7 +285,7 @@ private:
         g.senteAgent = job.senteAgent;
         const bool nearBonus = opt_.agent[0].params.nearSlope > 0 || opt_.agent[1].params.nearSlope > 0;
         g.flags = uint8_t((opt_.endAtBareRoyals ? kGameBareRoyalsEnd : 0) | (opt_.recordFastDetail ? kGameFastDetail : 0) |
-                          (opt_.finalSearch ? kGameFinalSearch : 0) | (nearBonus ? kGameNearBonus : 0));
+                          (opt_.finalSearch ? kGameFinalSearch : 0) | (nearBonus ? kGameNearBonus | kGameNearDetail : 0));
         g.horizon = job.horizon;
         g.moveLimit = uint32_t(opt_.moveLimit);
         g.ctx = s.ctx;

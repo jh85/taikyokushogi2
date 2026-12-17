@@ -190,6 +190,31 @@ def main():
             n = int(samples["last_ncap"][k])
             check(sorted(first["last_captured"][0][:n]) == sorted(samples["last_captured"][k][:n]), "the squares the last move emptied")
             check(g.moves == 5 and h["end"] == records.END_TRUNCATED, "five plies")
+        # the bonus for the nearer win: the records keep the nearness and the bonus of the moves looked at
+        check(all(g.near(t) is None for g in again for t in range(len(g.plies))), "a game without the bonus has no nearness")
+        help_text = subprocess.run([TK], capture_output=True, text=True)
+        if "--near-slope" in help_text.stdout + help_text.stderr:
+            play("--jobs", jobs, "--stand-in", "hash", "--m", 8, "--n", 16, "--threads", 1, "--out", os.path.join(tmp, "near"), "--near-slope", 0.1,
+                 "--near-cap", 0.03, "--near-threshold", -2)
+            near = list(records.read_games(os.path.join(tmp, "near-0.tkg")))
+            moves = by_rule = 0
+            for g in near:
+                check(int(g.header["flags"]) & records.GAME_NEAR_BONUS and int(g.header["flags"]) & records.GAME_NEAR_DETAIL, "the flags of a game with the bonus")
+                first, _r, _f = enc.replay(g.raw, [0], verify=True)          # the library replays it all the same
+                for t in range(len(g.plies)):
+                    if g.detail(t) is None:
+                        check(g.near(t) is None, "no detail, no nearness")
+                        continue
+                    _logits, visited, _d = g.detail(t)
+                    x, bonus = g.near(t)
+                    has = ~np.isnan(x)
+                    check(len(x) == len(visited) and has.sum() >= len(x) - 1 and np.all((x[has] >= 0) & (x[has] < 1)), "one nearness a move looked at")
+                    rule = np.where(has, np.clip(0.1 * (x - np.median(x[has])), -0.03, 0.03), 0)
+                    moves += len(x)
+                    by_rule += int((np.abs(rule - bonus) < 2e-3).sum())
+            check(moves > 100 and by_rule >= 0.98 * moves, "the bonus is the rule on the recorded nearness: %d of %d" % (by_rule, moves))
+        else:
+            print("(this build has no bonus for the nearer win: its records are not tested)")
         # damage is refused
         bad = bytearray(lim.raw)
         bad[records.HEADER.itemsize + 3] ^= 1

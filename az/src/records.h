@@ -90,7 +90,12 @@ struct GameHeader {
 constexpr uint8_t kGameBareRoyalsEnd = 1;    // the option was on
 constexpr uint8_t kGameFastDetail = 2;       // the detail of fast searches was recorded too
 constexpr uint8_t kGameFinalSearch = 4;      // a truncated episode ends with a search of its last position
-constexpr uint8_t kGameNearBonus = 8;        // an agent searched with the bonus for the nearer win (SearchParams::nearSlope, a test)
+constexpr uint8_t kGameNearBonus = 8;        // an agent searched with the bonus for the nearer win (SearchParams::nearSlope)
+// With kGameNearBonus: the detail of a search ends with two half floats for every visited move, in the
+// order of the VisitRecords: the nearness of a win after the move (NaN: the position has none) and
+// the bonus its value had at its last ranking. From them the policy target can be built with the
+// bonus or without. (The records of the first test of the bonus have kGameNearBonus without this.)
+constexpr uint8_t kGameNearDetail = 16;
 
 struct PlyRecord {
     uint16_t from, to, mid[3];   // the move, as the engine's Move (engine squares)
