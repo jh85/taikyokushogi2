@@ -74,8 +74,9 @@ step is taken half-way first.
 
 **Changed on 2026-12-17** (sections 18 to 20 of the report): a bonus for the nearer win in the
 choice of the move, tested in steps and switched on in self-play from an iteration that the
-schedule of the series names, **only if its tests pass** (20.1 and 20.2 of the report say whether
-they did and from which iteration). Fifth table below.
+schedule of the series names, only if its tests passed. They did (sections 19.2, 20.6 and 21.1
+of the report), and in the series `iter2` **the bonus acts from iteration 37**. Fifth table
+below.
 
 ## Changes of 2026-12-16
 
@@ -103,7 +104,7 @@ number of games at the move limit is the measure of whether the side ahead learn
 
 Decided on the answers to sections 17 and 19 of `az/REPORT_restart.md`. Rows 3 to 8 hold from
 the iteration at which the schedule of the series (`SERIES/schedule.json`, "near") switches the
-bonus on, and not before.
+bonus on, and not before: in the series `iter2` from iteration 37.
 
 | | Until then | Now | Where |
 | --- | --- | --- | --- |
@@ -341,8 +342,8 @@ logits and visited moves, and m = 4 and n = 8 on the others. Both kinds store th
 root test of the sampled moves is on. The search aids of design 6.4 are off. They are built, so
 that switching one on costs no time.
 
-**The bonus for the nearer win** (2026-12-17; `az/REPORT_restart.md`, sections 17 to 20; on only
-from the iteration the schedule of the series names). The games that reach the move limit are
+**The bonus for the nearer win** (2026-12-17; `az/REPORT_restart.md`, sections 17 to 21; on only
+from the iteration the schedule of the series names: in `iter2` from iteration 37). The games that reach the move limit are
 decided and not finished: among the moves of a won position the values differ by less than the
 noise of the choice, and nothing prefers the move that ends the game. So:
 
@@ -363,9 +364,12 @@ noise of the choice, and nothing prefers the move that ends the game. So:
   target are without the bonus. Whether the bonus enters the policy target is decided on a test
   with records of these iterations (report, 20.4). The records keep the nearness and the bonus
   of every root move a full search looked at, so the target can be built either way later.
-- *Measured before it was switched on* (report, 19 and 20): from 800 positions that the search
+- *Measured before it was switched on* (report, 19 to 21): from 800 positions that the search
   calls won, against the baseline as the defender, the search wins within 1,024 plies in 91.1 %
-  with the bonus and in 72.0 % without, loses none in both, and wins in half the plies.
+  with the bonus and in 72.0 % without, loses none in both, and wins in half the plies. Against
+  the network itself as the defender: 79.4 % and 52.9 %, ten positions lost in both. Of the 85
+  games at the move limit of three matches, played on, 23 are decided within 2,000 plies more
+  with the bonus and 11 without.
 
 **The Gumbel noise at the root has the scale 1/4** (v0.3; day 1 of the first run had 1). The
 value weight of the search (c_scale) stays 1. What was measured on the network of stage A

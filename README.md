@@ -52,9 +52,9 @@ reports the games at the move limit. As a remedy a head for the plies to the end
 being tested next to the run, with a bonus in the search for the nearer win: on the records it
 carries the signal (section 18), and in play, from 800 positions the search calls won, the search
 with the bonus wins within 1,024 plies in 91 % against the baseline as the defender where it won
-in 72 % without, in half the plies (section 19). The bonus in self-play is built and off; it is
-switched on by an entry in the schedule of the series only when the remaining tests pass
-(section 20 says whether they did and from which iteration). How to see the state of the run and how to take it
+in 72 % without, in half the plies (section 19). The remaining tests passed on 2026-12-17
+(sections 20 and 21), and self-play of the series plays with the bonus in the choice of the move
+from iteration 37, by an entry in the schedule of the series; the policy target is without it. How to see the state of the run and how to take it
 up again: [`az/README.md`](az/README.md), "A run of more than a day"
 (in short: `.venv/bin/python az/python/days.py status --run az/data/run1`, and
 `az/scripts/start_days.sh az/data/run1` to start it again).
