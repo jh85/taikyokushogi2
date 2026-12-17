@@ -21,6 +21,11 @@
 5. Games that do not end (since 2026-12-16), from the records of the first match: the games at the
    move limit, the games with a lead that holds and the plies from the lead to the win, and the
    positions in which a royal can be taken (the prior on the capture, whether the search looks at it).
+   Where the series plays with the bonus for the nearer win (the schedule's "near", since 2026-12-17) the
+   matches are played with it on both sides, each network with its own head over the plies to the end; the
+   finishing tests of 4 stay without it and are played once more with it, as a reported number; and the
+   leads lost in the first match are a guard: above LEADS_LOST of the first leads `run` ends with exit
+   code 3.
 6. The iterations since the previous checkpoint, side by side, from their reports.
 
 Writes ITER/checkpoint2/result.json and az/checkpoints/SERIES_ITER.md; with --publish the latter is
@@ -45,6 +50,10 @@ from tkaz import selfplay as sp  # noqa: E402
 
 BASELINE_GAMES = 50
 FIXED = "finish"        # the folder in RUN/probe/endings with the fixed set of the finishing test: 400 positions of iteration 12
+# The guard on leads lost in a match played with the bonus for the nearer win: of the games in which a side
+# comes to a first lead (the mean value over 200 plies 0.9 or more), the share it loses. Named on 2026-12-17
+# before the first such match: without the bonus 1 of 150, 1 of 164 and 2 of 151 in the three matches.
+LEADS_LOST = 0.03
 
 
 def paths(run, series, iteration):
@@ -103,11 +112,28 @@ def run_main(a):
         networks = {0: net, 1: previous}
         if a.stage_a:
             networks[2] = loop.stage_a_net(run)
+        # the bonus for the nearer win is part of how the agents play once self-play has it: both sides, each
+        # network with its own head (fitted on the rows up to its own iteration; a network from outside the
+        # series on those up to this one)
+        near = None if a.no_near else loop.near_of(run, a.series, a.iteration)
+        extra = []
+        if near:
+            from tkaz import gpu
+            loop.needs_bonus()
+            device, heads = gpu.require_one_gpu(), {}
+            for k, upto, label in ((0, a.iteration, "network"), (1, a.previous, "previous"), (2, a.iteration, "stage_a")):
+                if k in networks:
+                    networks[k], heads[label] = loop.near_net(run, a.series, networks[k], upto, cfg, lambda text: loop.say(run, "checkpoint %s %d: %s" % (a.series, a.iteration, text)), device)
+            import torch
+            torch.cuda.empty_cache()
+            extra = loop.near_options(near)
+            result["near"] = dict(near, heads=heads)
+            save()
         import time
         t0 = time.time()
         with sp.Server(networks, os.path.join(out, "server.log")) as server:
             procs = {n: sp.match(server, matches[n][0], matches[n][1], openings_part(run, cfg, out, n, matches[n][2]), out, n, threads=10, slots=20,
-                                 seed=cfg["seed"], limit=cfg["match_limit"], wait=False) for n in todo}
+                                 seed=cfg["seed"], limit=cfg["match_limit"], wait=False, extra=extra) for n in todo}
             for n, p in procs.items():
                 if p.wait() != 0:
                     raise RuntimeError("the match %s failed (see %s)" % (n, os.path.join(out, n + ".log")))
@@ -185,11 +211,30 @@ def run_main(a):
                       "%+.1f ± %.1f points; condition (2') %s" % (a.series, a.iteration, result["finishing_fixed"]["positions_of_iteration"], 100 * c["search"], 100 * c["baseline"],
                                                                  100 * c["difference"], 100 * c["standard_error"], "holds" if result["finishing_fixed"]["condition_2"] else "does not hold"))
 
+    # ---- 4c. with the bonus for the nearer win, where the series plays with it: both sets once more, reported
+    if not a.no_finish and result.get("near") and "finishing_near" not in result and "finishing" in result:
+        import left
+        near, net_near = result["near"], left.near_file(net)
+        sets = ["finish_%s_%04d" % (a.series, a.iteration)] + (["finish_fixed_%s_%04d" % (a.series, a.iteration)] if "finishing_fixed" in result else [])
+        for name in sets:
+            loop.run_probe("left.py", ["finish", "--run", run, "--series", a.series, "--net", str(a.iteration), "--net-file", net_near, "--set", name, "--arm", "left",
+                                       "--slope", str(near["slope"]), "--cap", str(near["cap"]), "--threshold", str(near["threshold"])], os.path.join(out, "finish.log"))
+        result["finishing_near"] = {name: finishing_near(left.finish_summary(run, [name])) for name in sets}
+        save()
+        for name, x in result["finishing_near"].items():
+            loop.say(run, "checkpoint %s %d: %s with the bonus for the nearer win: the search wins %.1f %% within 1,024 plies, %+.1f ± %.1f points against the search without it, %+.1f ± %.1f against the baseline; loses %d" % (
+                a.series, a.iteration, name, 100 * x["within_1024"], 100 * x["less_search"][0], 100 * x["less_search"][1], 100 * x["less_baseline"][0], 100 * x["less_baseline"][1], x["lost"]))
+
     # ---- 5. games that do not end, from the records of the first match
     if "limit" not in result:
         result["limit"] = games_that_do_not_end(os.path.join(out, "previous"))
         save()
     x = result["limit"]
+    if x.get("leads_lost"):
+        ll = x["leads_lost"]
+        loop.say(run, "checkpoint %s %d: a first lead in %d of %d games against the network of iteration %d: the side ahead wins %d, loses %d, %d without a winner%s" % (
+            a.series, a.iteration, ll["leads"], ll["games"], a.previous, ll["won"], ll["lost"], ll["no_winner"],
+            "; played with the bonus for the nearer win, the guard stops the run above %.0f %% lost" % (100 * LEADS_LOST) if result.get("near") else ""))
     loop.say(run, "checkpoint %s %d: %d of %d games against the network of iteration %d are at the move limit; a lead that holds in %d, won in %d, lost in %d; plies from the lead to the win %s" % (
         a.series, a.iteration, x["at_the_limit"], x["games"], a.previous, x["leads"]["with_a_lead"], x["leads"].get("won", 0), x["leads"].get("lost", 0),
         quartiles(x["leads"].get("plies_to_the_win"))))
@@ -214,7 +259,22 @@ def stop_reason(result):
         c = {int(k): v for k, v in fixed["search_less_baseline_against_the_baseline"].items()}[1024]
         return "condition (2') does not hold on the fixed positions of the finishing test: within 1,024 plies the search wins %.1f %%, the baseline %.1f %% (%+.1f ± %.1f points)" % (
             100 * c["search"], 100 * c["baseline"], 100 * c["difference"], 100 * c["standard_error"])
+    ll = result.get("limit", {}).get("leads_lost")
+    if result.get("near") and ll and ll["lost"] > LEADS_LOST * ll["leads"]:
+        return "leads lost in the match played with the bonus for the nearer win: %d of %d first leads (%.1f %%), above %.0f %%" % (
+            ll["lost"], ll["leads"], 100 * ll["lost"] / ll["leads"], 100 * LEADS_LOST)
     return None
+
+
+def finishing_near(s):
+    """From left.finish_summary of one set: the search with the bonus as the side ahead against the baseline as the
+    defender, next to the search without it and the baseline (the checkpoint's own runs of the set)."""
+    arm = s["arms"]["left"]["all"]
+    d = lambda other: [s["differences"]["left less " + other]["all"]["1024"][k] for k in ("difference", "standard_error")]
+    return {"positions": arm["positions"], "wins": arm["wins"], "within_1024": arm["within"]["1024"], "within_512": arm["within"]["512"], "cut": arm["cut"],
+            "lost": int(round(arm["loses"] * arm["positions"])), "no_winner": int(round(arm["no_winner"] * arm["positions"])), "plies_of_wins": arm["plies_of_wins"],
+            "search_within_1024": s["arms"]["search"]["all"]["within"]["1024"], "baseline_within_1024": s["arms"]["baseline"]["all"]["within"]["1024"],
+            "less_search": d("search"), "less_baseline": d("baseline")}
 
 
 def games_that_do_not_end(prefix, processes=24):
@@ -233,6 +293,7 @@ def games_that_do_not_end(prefix, processes=24):
     out["score_if_leads_count"] = sum(1.0 if g["won_by"] == 0 or (at_limit_led(g) and g["lead_side"] == 0) else 0.0 if g["won_by"] == 1 or at_limit_led(g) else 0.5
                                       for g in games) / max(1, len(games))
     out["at_the_limit_with_a_lead"] = sum(1 for g in led if g["end"] == "move-limit")
+    out["leads_lost"] = limit.leads_lost(games)
     c = limit.captures_of(sorted(glob.glob(prefix + "-*.tkg")), False, processes=processes)
     keep = ("positions", "games", "by_rule", "by_rule_took", "searched", "took", "prior", "first_by_prior", "among_the_16_by_prior", "looked_at", "took_when_looked_at",
             "q_capture_less_other", "all_values_high", "took_when_all_high", "target_less_prior")
@@ -423,6 +484,72 @@ def write_report(run, series, iteration, folder=None):
             add("")
             add("The prior on the capture of the free royal at the %d fixed starts after this iteration: %s (in the %d open ones %s)." % (
                 starts["positions"], f(starts["prior_on_capture"]), starts["open"], f(starts["open_prior_on_capture"])))
+    near_reports = []
+    for i in range(prev + 1, iteration + 1):
+        p = os.path.join(loop.iteration_dir(run, series, i), "report.json")
+        if os.path.exists(p):
+            near_reports.append(json.load(open(p)))
+    if r.get("near") or any(rep.get("near") or rep.get("leads") for rep in near_reports) or r.get("limit", {}).get("leads_lost"):
+        add("")
+        add("## The bonus for the nearer win, and the leads lost")
+        add("")
+        with_bonus = [rep["iteration"] for rep in near_reports if rep.get("near")]
+        if with_bonus:
+            n0 = next(rep["near"] for rep in near_reports if rep.get("near"))
+            add("Self-play has played with the bonus **since iteration %d** (%d of the %d iterations since the previous checkpoint): in the choice of the move only, where the root is valued at %s "
+                "or more for its mover, %s on the value for a factor of two in the plies to the end by the network's head, at most %s, never against the capture of a royal. "
+                "The policy target is built without it; the records keep the nearness of the root moves." % (
+                    n0["since"], len(with_bonus), len(near_reports), n0["threshold"], n0["slope"], n0["cap"]))
+        else:
+            add("Self-play of these iterations was played without the bonus.")
+        if r.get("near"):
+            add("The matches of this checkpoint are played with the bonus on both sides, each network with its own head.")
+        else:
+            add("The matches of this checkpoint are played without the bonus.")
+        heads = [("iteration %d, in the match" % iteration if k == "network" else "iteration %d, in the match" % prev if k == "previous" else "stage A, in the match", h)
+                 for k, h in (r.get("near") or {}).get("heads", {}).items()]
+        heads += [("the network that played iteration %d" % rep["iteration"], rep["near"]["head"]) for rep in near_reports if rep.get("near") and rep["near"].get("head")]
+        if heads:
+            add("")
+            add("**The heads over the plies to the end**, each fitted on its frozen network and measured on episodes held out (the numbers of `REPORT_restart.md`, 18.3).")
+            add("")
+            add("| Head of | Rows, of iterations | Held-out episodes | Pairs it orders right | by the pieces | In decided positions | by the pieces there | The two halves agree | there |")
+            add("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+            for label, h in heads:
+                d = h.get("decided", {})
+                add("| %s | %d, %d to %d | %d | %s | %s | %s | %s | %s | %s |" % (label, h["rows"], h["iterations"][0], h["iterations"][1], h["episodes_held_out"], pct(h["concordance"], 1),
+                                                                         pct(h["concordance_pieces"], 1), pct(d.get("concordance"), 1), pct(d.get("concordance_pieces"), 1), f(h["halves_agree"], 2), f(d.get("halves_agree"), 2)))
+        ll = r.get("limit", {}).get("leads_lost")
+        if ll:
+            add("")
+            add("**Leads lost in the match** against the network of iteration %d. A first lead: the mean value of the searches over 200 plies is 0.9 or more for a side for the first time, "
+                "whether it holds or not. Of %d games %d have one: the side ahead wins %d, **loses %d** (%s), %d have no winner. Without the bonus it was 1 of 150, 1 of 164 and 2 of 151.%s" % (
+                    prev, ll["games"], ll["leads"], ll["won"], ll["lost"], pct(ll["rate"], 1), ll["no_winner"],
+                    " The guard on a match played with the bonus stops the run above %s." % pct(LEADS_LOST) if r.get("near") else ""))
+        if any(rep.get("leads") for rep in near_reports):
+            add("")
+            add("**Leads in self-play.** A lead: the first searched position of an episode valued at 0.9 or more for a side. T9 stops the run when, with the bonus, more than 1.5 % of the "
+                "leads of an iteration are lost, or more than 1.0 % over four iterations; without the bonus it was 0.34 %, at most 0.62 %.")
+            add("")
+            add("| Iteration | The bonus | Episodes | with a lead | The side ahead wins | loses | of the leads | of those with a winner | Cut at the horizon |")
+            add("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+            for rep in near_reports:
+                le = rep.get("leads")
+                if le:
+                    add("| %d | %s | %d | %d | %d | %d | %s | %s | %d (%s) |" % (rep["iteration"], "yes" if rep.get("near") else "no", le["episodes"], le["leads"], le["won"], le["lost"],
+                                                                         pct(le["lost"] / max(1, le["leads"]), 2), pct(le["lost"] / max(1, le["won"] + le["lost"]), 2), le["cut"], pct(le["cut"] / max(1, le["leads"]))))
+        if r.get("finishing_near"):
+            add("")
+            add("**Finishing with the bonus.** The finishing tests above are played without the bonus, so that they stay what they were and the guard on the fixed set means what it meant. "
+                "The same positions with the bonus, the baseline as the defender:")
+            add("")
+            add("| Positions | The search with the bonus wins | within 512 plies | within 1,024 | The search without it, within 1,024 | The baseline | With less without | With less the baseline | Loses | Cut at 2,048 | Plies of the wins, median (quartiles) |")
+            add("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+            for name, x in r["finishing_near"].items():
+                add("| %s | %s | %s | %s | %s | %s | %+.1f ± %.1f points | %+.1f ± %.1f points | %d | %s | %s |" % (
+                    "the fixed set" if "fixed" in name else "of iteration %d" % iteration, pct(x["wins"], 1), pct(x["within_512"], 1), pct(x["within_1024"], 1), pct(x["search_within_1024"], 1),
+                    pct(x["baseline_within_1024"], 1), 100 * x["less_search"][0], 100 * x["less_search"][1], 100 * x["less_baseline"][0], 100 * x["less_baseline"][1], x["lost"], pct(x["cut"], 1),
+                    quartiles(x["plies_of_wins"])))
     if "target_weight" in r:
         w = r["target_weight"]
         add("")
@@ -492,6 +619,7 @@ def main():
     p.add_argument("--finish-positions", type=int, default=400)
     p.add_argument("--no-weight", action="store_true")
     p.add_argument("--no-finish", action="store_true")
+    p.add_argument("--no-near", action="store_true", help="the matches without the bonus for the nearer win, also where the series plays with it")
     p.add_argument("--fixed", default=FIXED, help="the folder in RUN/probe/endings with the fixed set of the finishing test")
     p.add_argument("--publish", action="store_true", help="commit the report and push it")
     p = sub.add_parser("report")

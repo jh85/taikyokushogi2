@@ -564,6 +564,36 @@ def test_report():
     fired = lambda r, h=(): sorted(k for k, (f, _t) in report.tripwires(r, list(h), ref).items() if f)
     check(fired(rep()) == [], "nothing fires on a healthy report")
     check(fired(rep(since=11)) == ["T5"] and fired(rep(none=0.08)) == ["T7"], "T5, T7")
+    # the leads of self-play and the guard on leads lost, for iterations played with the bonus for the nearer win
+    row = np.dtype([("source", "u1"), ("mix", "<f4", (3,)), ("game", "<u4"), ("ply", "<u4"), ("kind", "u1"), ("end", "u1"), ("sample", [("result", "i1")])])
+    def episode(game, values, result, end=records.END_ROYALS, kind=records.KIND_SEARCHED, source=rows.SOURCE_SELFPLAY):
+        r = np.zeros(len(values), row)
+        r["source"], r["game"], r["ply"], r["kind"], r["end"] = source, game, np.arange(len(values)), kind, end
+        r["mix"][:, 0] = np.maximum(values, 0)
+        r["mix"][:, 2] = np.maximum(-np.asarray(values), 0)
+        r["sample"]["result"] = result           # for the mover of each row
+        return r
+    class Block:
+        rows = [np.concatenate([episode(1, [0.5, 0.95, -0.2, 0.99], [1, 1, -1, 1]),                # the mover leads and wins
+                                episode(2, [0.1, -0.92, 0.95], [1, -1, 1]),                        # the mover is behind and loses: the side ahead wins
+                                episode(3, [0.93, -0.99], [-1, 1])])[::-1],                         # the side ahead loses; the rows in another order
+                np.concatenate([episode(4, [0.91, 0.5], [0, 0], end=records.END_TRUNCATED),         # cut
+                                episode(5, [0.5, -0.89], [1, -1]),                                  # no lead
+                                episode(6, [0.99, 0.99], [1, -1], kind=records.KIND_WIN1),          # not a searched position
+                                episode(7, [-0.95], [0], end=2),                                    # a lead and no winner
+                                episode(8, [0.99], [1], source=rows.SOURCE_BASELINE)])]             # not self-play
+    le = report.leads_of(Block)
+    check(le == {"episodes": 7, "leads": 5, "won": 2, "lost": 1, "no_winner": 1, "cut": 1}, "leads of self-play: %s" % le)
+    lead = lambda lost, leads=750: {"episodes": 1500, "leads": leads, "won": 300, "lost": lost, "no_winner": 0, "cut": leads - 300 - lost}
+    audit = {"all": {"left_royal_avoidable_count": 30, "plies": 1000000, "left_royal_avoidable": 3e-5}}
+    plain = dict(rep(), leads=lead(40), audit=audit)
+    check("T9" not in report.tripwires(plain, [], ref) and "loses 40 (5.33 % of the leads" in report.reported(plain, [], ref)["leads"], "T9 judges only iterations played with the bonus; the leads are reported")
+    bonus = lambda lost: dict(rep(), leads=lead(lost), near={"since": 38}, audit=audit)
+    t9 = report.tripwires(bonus(3), [], ref)["T9"]
+    check(not t9[0] and "3 of 750 (0.40 %)" in t9[1] and fired(bonus(11)) == [] and fired(bonus(12)) == ["T9"], "T9 fires above 1.5 %% of the leads of one iteration: %s" % t9[1])
+    check(fired(bonus(8), [bonus(7)] * 3) == [] and fired(bonus(8), [bonus(8)] * 3) == ["T9"] and fired(bonus(8), [plain] * 5 + [bonus(8)] * 2) == [],
+          "T9 fires above 1.0 % over four iterations with the bonus, and not before there are four")
+    check("with the bonus for the nearer win since iteration 38" in report.reported(bonus(3), [], ref)["leads"], "the leads say that the bonus was on")
     # T4 is reported and stops nothing (a tripwire until 2026-12-16)
     check(fired(rep(t4=0.39)) == [] and "T4" not in report.tripwires(rep(t4=0.39), [], ref), "no tripwire on T4")
     check("39.0 % of 500 E episodes" in report.t4_text(rep(t4=0.39), ref) and "; below half of it" in report.t4_text(rep(t4=0.39), ref)
@@ -671,6 +701,20 @@ def test_schedule_and_days(tmp):
     days.set_schedule(run, "network", 25, "/somewhere/m.pt")
     check(loop.network_before(run, "iter2", 25) == "/somewhere/m.pt" and loop.network_before(run, "iter2", 26).endswith("iter2/0025/net.pt")
           and loop.network_before(run, "iter2", 24).endswith("iter2/0023/net.pt"), "a network is put in at one iteration only")
+    # the bonus for the nearer win holds from its iteration on, with the settings of the test unless the entry says otherwise
+    check(loop.near_of(run, "iter2", 40) is None, "near: without an entry self-play has no bonus")
+    days.set_schedule(run, "near", 38, {})
+    n38 = loop.near_of(run, "iter2", 38)
+    check(loop.near_of(run, "iter2", 37) is None and n38 == {"slope": 0.1, "cap": 0.03, "threshold": 0.9, "win": 0.0, "since": 38} and loop.near_of(run, "iter2", 60) == n38,
+          "near: the settings of the test, from its iteration on: %s" % n38)
+    check(loop.near_options(n38) == ["--near-slope", "0.1", "--near-cap", "0.03", "--near-threshold", "0.9", "--near-win", "0.0"], "near: the options of the search")
+    days.set_schedule(run, "near", 45, None)
+    days.set_schedule(run, "near", 50, {"cap": 0.02})
+    n52 = loop.near_of(run, "iter2", 52)
+    check(loop.near_of(run, "iter2", 44)["since"] == 38 and loop.near_of(run, "iter2", 47) is None and n52["since"] == 50 and n52["cap"] == 0.02 and n52["slope"] == 0.1,
+          "near: switched off and on again, with another setting")
+    import left
+    check(left.near_file("/x/iter2/0036/net.pt") == "/x/iter2/0036/net_near.pt", "near: the network with its head is kept next to the network")
     # the value far from the end against the floor of day 1
     unseen = lambda a, b: {"real_auc_value_1024": a, "real_auc_value_more": b}
     history = [{"iteration": i, "unseen": unseen(0.98 + 0.001 * i, 0.80 + 0.01 * i)} for i in range(1, 13)]
@@ -801,6 +845,13 @@ def test_limit():
     check(side == 0 and 200 <= start <= 300, "limit: a lead for a begins where the mean over 200 plies reaches 0.9")
     start_b, side_b = limit.lead_of(-v)
     check(side_b == 1 and start_b == start, "limit: the same for b")
+    # the first lead, whether it holds or not: what the guard on leads lost counts from
+    check(limit.first_lead(v) == (start, 0) and limit.first_lead(-v) == (start, 1) and limit.first_lead(np.zeros(1000)) == (None, None) and limit.first_lead(v[:150]) == (None, None),
+          "limit: the first lead is the lead that holds where it holds")
+    turned = np.concatenate([np.full(400, 0.95), np.full(600, -0.95)])
+    check(limit.first_lead(turned) == (0, 0) and limit.lead_of(turned)[1] == 1, "limit: a lead that is lost again is a first lead of the side that lost it")
+    ll = limit.leads_lost([{"first_lead_side": 0, "won_by": 1, "job": 7}, {"first_lead_side": 0, "won_by": 0}, {"first_lead_side": None, "won_by": 1}, {"first_lead_side": 1, "won_by": -1}, {"won_by": 0}])
+    check((ll["games"], ll["leads"], ll["won"], ll["lost"], ll["no_winner"]) == (5, 3, 1, 1, 1) and abs(ll["rate"] - 1 / 3) < 1e-12 and ll["lost_games"][0]["job"] == 7, "limit: leads lost: %s" % ll)
     dip = v.copy()
     dip[600:800] = 0.0
     check(limit.lead_of(dip)[0] > 600, "limit: a lead that falls under 0.5 begins again after that")
@@ -879,6 +930,34 @@ def test_checkpoint_report(tmp):
     json.dump(result, open(os.path.join(out, "result.json"), "w"))
     check(checkpoint.stop_reason(result) is None and checkpoint.stop_reason({}) is None and days.after(run, {"checkpoint": 12}, "checkpoint 24") is None
           and "| holds |" in open(checkpoint.write_report(run, "iter2", 24, folder=tmp)).read(), "checkpoint: within two standard errors the condition holds and nothing stops")
+    # the bonus for the nearer win: the heads, the leads lost in the match and their guard, finishing with it
+    head = {"rows": 200062, "iterations": [21, 36], "episodes_held_out": 4820, "concordance": 0.858, "concordance_pieces": 0.762, "halves_agree": 0.97,
+            "decided": {"concordance": 0.806, "concordance_pieces": 0.614, "halves_agree": 0.964}}
+    lost = lambda n: {"games": 200, "leads": 150, "won": 120, "lost": n, "no_winner": 30 - n, "rate": n / 150, "lost_games": []}
+    result["limit"]["leads_lost"] = lost(5)
+    check(checkpoint.stop_reason(result) is None, "checkpoint: leads lost stop nothing in a match played without the bonus")
+    json.dump(result, open(os.path.join(out, "result.json"), "w"))
+    text = open(checkpoint.write_report(run, "iter2", 24, folder=tmp)).read()
+    check("## The bonus for the nearer win, and the leads lost" in text and "The matches of this checkpoint are played without the bonus." in text and "**loses 5** (3.3 %)" in text
+          and "stops the run above" not in text, "checkpoint: the leads lost are in the page of a match without the bonus")
+    result["near"] = {"slope": 0.1, "cap": 0.03, "threshold": 0.9, "win": 0.0, "since": 38, "heads": {"network": head, "previous": head}}
+    check("leads lost in the match" in checkpoint.stop_reason(result) and "5 of 150" in checkpoint.stop_reason(result), "checkpoint: with the bonus, more than 3 % of the first leads lost stop the run")
+    result["limit"]["leads_lost"] = lost(4)
+    check(checkpoint.stop_reason(result) is None, "checkpoint: 4 of 150 do not")
+    result["finishing_near"] = {"finish_iter2_0024": {"positions": 400, "wins": 0.99, "within_1024": 0.885, "within_512": 0.695, "cut": 0.01, "lost": 0, "no_winner": 0, "plies_of_wins": [66.0, 266.0, 609.0],
+                                                      "search_within_1024": 0.662, "baseline_within_1024": 0.655, "less_search": [0.222, 0.025], "less_baseline": [0.23, 0.024]}}
+    json.dump(result, open(os.path.join(out, "result.json"), "w"))
+    text = open(checkpoint.write_report(run, "iter2", 24, folder=tmp)).read()
+    check("played with the bonus on both sides, each network with its own head" in text and "| iteration 24, in the match | 200062, 21 to 36 | 4820 | 85.8 % | 76.2 % | 80.6 % | 61.4 % | 0.97 | 0.96 |" in text
+          and "| iteration 12, in the match |" in text and "stops the run above 3 %" in text, "checkpoint: the heads of the match and the guard are in the page")
+    check("| of iteration 24 | 99.0 % | 69.5 % | 88.5 % | 66.2 % | 65.5 % | +22.2 ± 2.5 points | +23.0 ± 2.4 points | 0 | 1.0 % | 266 (66 to 609) |" in text, "checkpoint: finishing with the bonus is in the page")
+    s3 = {"arms": {"left": {"all": {"positions": 400, "wins": 0.99, "within": {"512": 0.7, "1024": 0.88}, "cut": 0.0075, "loses": 0.0025, "no_winner": 0.0, "plies_of_wins": [1.0, 2.0, 3.0]}},
+                   "search": {"all": {"within": {"1024": 0.66}}}, "baseline": {"all": {"within": {"1024": 0.65}}}},
+          "differences": {"left less search": {"all": {"1024": {"difference": 0.22, "standard_error": 0.02}}}, "left less baseline": {"all": {"1024": {"difference": 0.23, "standard_error": 0.03}}}}}
+    fn = checkpoint.finishing_near(s3)
+    check(fn["lost"] == 1 and fn["no_winner"] == 0 and fn["less_search"] == [0.22, 0.02] and fn["less_baseline"] == [0.23, 0.03] and fn["baseline_within_1024"] == 0.65, "checkpoint: what is kept of the finishing test with the bonus")
+    del result["near"], result["finishing_near"], result["limit"]["leads_lost"]
+    json.dump(result, open(os.path.join(out, "result.json"), "w"))
     # what days.py reads of it
     c = days.checkpoint_result(os.path.join(tmp, "run_checkpoint"), 24)
     check(c["previous"]["score"]["score"] == 0.5 and "standard_error" in c["previous"]["score"], "checkpoint: the run of the days reads the score and its standard error from the record")
