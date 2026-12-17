@@ -288,7 +288,9 @@ az/scripts/start_days.sh RUN --again                      # go on after a stop (
   network is not repeated, one that was cut short starts again from its self-play, and a
   checkpoint or a long training goes on from the parts it has. Starting it twice does no harm:
   the second start finds the lock held and ends.
-- **When it stops by itself**: a tripwire of an iteration, a checkpoint's match below 45 %, the
+- **When it stops by itself**: a tripwire of an iteration (T3, T5, T6, T7, T8; T4 is a reported
+  number since 2026-12-16), a checkpoint's match below 45 %, a checkpoint at which the search
+  does not finish as often as the baseline on the fixed set of positions (below), the
   early reading at size M below 35 %, or a step that failed. The reason is the
   last line of `RUN/days/log.txt` and in `status`. After a stop it does not start again without
   `--again`.
@@ -386,6 +388,33 @@ others (the prior on the capture, whether the search looks at it, its value agai
 moves, whether it is played, the policy target on it). `roots`: how far apart the search's
 values of the root moves are.
 
+**What a checkpoint guards and reports since 2026-12-16** (`python/checkpoint.py`; the method,
+6.2 and 6.3). The finishing test (positions the search values at 0.9 or more for a side, the
+baseline as the defender, the search and the baseline as the side ahead) is played from new
+positions and from the same 400 positions at every checkpoint, those of iteration 12 in
+`RUN/probe/endings/finish`. If the search wins within 1,024 plies less often than the baseline
+by more than two standard errors on that fixed set, the checkpoint ends with exit code 3 and the
+run stops. From the records of its match the checkpoint reports the games at the move limit,
+the games with a lead that holds with the plies from the lead to the win, and the positions in
+which a royal can be taken (the prior on the capture, whether the search looks at it).
+
+**The plies to the end** (`python/left.py`; writes to `RUN/probe/left`), a test next to the run
+([`REPORT_restart.md`](REPORT_restart.md), section 18); nothing of it is in the series.
+`features`, `head`: a linear head on the frozen network over classes of the plies to the end of
+the game, from the records of self-play (an episode that was cut counts as a lower bound), with
+episodes held out. `games`, `sisters`: what it says along the games of a match and between the
+root moves of decided positions, next to the network's own heads for a royal captured within 16
+and 64 plies. `net` writes network files that answer with a nearness of the win. `finish` and
+`on` play the finishing test and the last positions of games at the move limit with the search's
+bonus for the nearer win (`tk-az play --near-slope S --near-cap C`, off by default; the worker
+then asks the server for two more numbers a position). They need a build of the search that has
+the option, in a folder of its own while the run works on `az/build`:
+
+```
+cmake -S az -B az/build_near -DCMAKE_BUILD_TYPE=Release && cmake --build az/build_near -j 12
+TKAZ_BUILD=$PWD/az/build_near CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 .venv/bin/python az/python/left.py finish --run RUN --net 36 --set finish_iter2_0036 --arm left
+```
+
 **Probes** (`python/probe.py`), for the questions of [`REPORT_day1.md`](REPORT_day1.md). They
 change nothing of a run and write to `RUN/probe`. `free` lists the positions of a set of records
 in which a royal is free, by who decided the move (the root by rule, or the search), with the
@@ -417,6 +446,7 @@ ctest --test-dir az/build -R az_                     # players and encoder, the 
 .venv/bin/python az/python/tests/test_records.py     # records read, replayed, targets rebuilt; a match
 .venv/bin/python az/python/tests/test_server.py      # server and worker together, with fresh weights
 .venv/bin/python az/python/tests/test_train.py       # rows, losses, digest, archive, tripwires
+.venv/bin/python az/python/tests/test_left.py        # the plies to the end: classes, the loss with cut episodes, the summaries
 ```
 
 They run on the CPU.
@@ -448,7 +478,8 @@ They run on the CPU.
 | `python/endings.py` | games that do not end: the baseline from endgame starts by the number of pieces; positions near the end of the baseline's games played out by the search of self-play; positions the search calls won, played out by the search and the baseline as the side ahead and as the defender |
 | `python/where.py` | where the games of a match are won: the fall of the first royal, who takes it and what follows |
 | `python/limit.py` | the games at the move limit and the cut endgame episodes: what they are, and their last positions played on |
-| `python/checkpoint.py` | the daily checkpoint of a series and its report in `checkpoints/` |
+| `python/left.py` | the plies to the end as a head on the frozen network, and the test of the search's bonus for the nearer win |
+| `python/checkpoint.py` | the checkpoint of a series and its report in `checkpoints/`; the guard on the fixed set of the finishing test |
 | `python/days.py`, `scripts/start_days.sh` | days 2 and 3 of a series as one detached run: its steps, its rules for going on and stopping, its state |
 | `python/size.py` | the trunk at two sizes from fresh weights on the same rows: held-out scores, the speed through the server, a match |
 | `python/truth.py` | what the capture of a free royal is worth by real results: play-outs of the position after the capture and after the best other move, by the baseline and by the search of self-play; the value against real results by class of royals and number of pieces |

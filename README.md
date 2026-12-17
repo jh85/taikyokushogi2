@@ -45,7 +45,13 @@ iteration 24 scores 66 % against the one after iteration 12, the one after itera
 the run goes on in periods of two days with a checkpoint each; a network of size M is being
 trained and joins the series if it wins a match against the network of iteration 36. Games get
 longer: most games at the move limit are decided by the value and not finished
-(`az/REPORT_restart.md`, sections 16 and 17). How to see the state of the run and how to take it
+(`az/REPORT_restart.md`, sections 16 and 17). Since the evening of 2026-12-16 the share of
+endgame episodes that end (T4) is reported and stops nothing; a checkpoint stops the run if the
+search does not finish as often as the baseline on a fixed set of 400 decided positions, and
+reports the games at the move limit. As a remedy a head for the plies to the end of the game is
+being tested next to the run, with a bonus in the search for the nearer win: on the records it
+carries the signal, and the test in play has its limits named before it (section 18). Nothing of
+it is in the series. How to see the state of the run and how to take it
 up again: [`az/README.md`](az/README.md), "A run of more than a day"
 (in short: `.venv/bin/python az/python/days.py status --run az/data/run1`, and
 `az/scripts/start_days.sh az/data/run1` to start it again).
