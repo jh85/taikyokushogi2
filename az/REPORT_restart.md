@@ -3010,3 +3010,99 @@ halves do not agree. T9 fired in it, on one lead lost of 19; with 19 leads one l
 In the series an iteration has about 750 leads.
 
 With this, step 2 is built and tested. It waits for P.
+
+## 21. P, and step 2 begins with iteration 37
+
+### 21.1 P: the result
+
+Played from 22:33 on 16 December to 08:38 on 17 December, as named in 18.9: the last positions
+of the 85 games at the move limit of the three matches, played on by the same two networks for
+up to 10,000 plies more, the search of a match, with the bonus on both sides and each network
+with its own head, against the same positions played on without the bonus (17.3).
+
+| 85 positions, played on | Decided | within 1,000 plies more | 2,000 | 4,000 | 10,000 | For the side the searches leaned to | Against it | Plies more of the decided, median (quartiles) | At the move limit again |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| without the bonus | 38 | 7 | 11 | 26 | 38 | 38 | 0 | 3,206 (1,566 to 4,982) | 46 (and 1 repetition) |
+| the bonus by the plies to the end | 48 | 16 | 23 | 34 | 48 | 46 | 2 | 2,393 (545 to 4,448) | 37 |
+| the bonus by a royal within 64 plies | 57 | 23 | 30 | 42 | 57 | 55 | 2 | 1,586 (387 to 4,017) | 27 (and 1 repetition) |
+
+| Position by position, decided within | 1,000 plies more | 2,000 | 4,000 | 10,000 |
+| --- | --- | --- | --- | --- |
+| by the plies to the end, less without | +10.6 ± 4.7 points (13 more, 4 fewer) | **+14.1 ± 5.8** (19 more, 7 fewer) | +9.4 ± 6.2 (18 more, 10 fewer) | +11.8 ± 5.7 (17 more, 7 fewer) |
+| by a royal within 64 plies, less without | +18.8 ± 5.2 (19 more, 3 fewer) | +22.4 ± 5.4 (22 more, 3 fewer) | +18.8 ± 6.6 (25 more, 9 fewer) | +22.4 ± 5.9 (24 more, 5 fewer) |
+
+| The 40 positions led at 0.9 or more | The side ahead wins | within 2,000 plies more | Plies more of its wins, median (quartiles) | It loses | Its value under 0.5 at some time | The lowest it comes to |
+| --- | --- | --- | --- | --- | --- | --- |
+| without the bonus | 21 | 7 | 3,243 (1,465 to 4,771) | 0 | 0 | 0.70 |
+| the bonus by the plies to the end | 30 | 19 | 1,065 (327 to 3,205) | 0 | 0 | 0.74 |
+| the bonus by a royal within 64 plies | 35 | 24 | 596 (282 to 2,713) | 0 | 0 | 0.62 |
+
+**The arm by the plies to the end, which you took:**
+
+- **P1 passes.** Within 2,000 plies more it decides 23 games where 11 are decided without the
+  bonus: +14.1 ± 5.8 points position by position, 2.4 standard errors. The limit was two. It
+  is not far above it, and I say so.
+- **P2 passes.** Of the 40 led positions the side ahead loses none, and in none does its value
+  fall under 0.5; both counts were none without the bonus.
+
+It has passed F1, F2, F3, P1 and P2, and D1 and D2.
+
+**What the numbers say beyond the limits.**
+
+- The gain is all in the led positions: 30 of 40 won where 21 were, 19 within 2,000 plies
+  where 7 were, in a third of the plies. In the other 45 positions (thin leads, fought games,
+  games standing still) the bonus changes nothing I can see: 18 decided against 17, 4 within
+  2,000 plies in both. That is as built: it acts only where the root is at 0.9.
+- Ten of the 40 led positions are still not won after 10,000 plies more with the bonus. These
+  are the hardest positions the run has, and the bonus is not the whole remedy for them.
+- Two games end against the side the searches leaned to at the start, where none did without
+  the bonus. Both are positions that were not led at 0.9 (one thin, one fought), and both
+  games turned long before they ended (after 5,956 and 4,649 plies more); without the bonus
+  one of them was won by the other side and one reached the limit again. The arm by the
+  royal has two such games too, in other positions. P2 does not count them, since it was
+  named on the led positions; I put them here so that they are not lost. In a game that
+  turns, the bonus then works for the side that came to be ahead.
+- **The arm by a royal within 64 plies does better in this test**, and it is out all the same:
+  it failed F3 (one position lost against the baseline), the limits are not changed after the
+  results, and you took the first arm. For the record: 30 games within 2,000 plies against 23,
+  +8.2 ± 4.5 points position by position, which is under two standard errors; of the led
+  positions 35 won against 30. If you want it looked at again, it would be a new test with its
+  own limits, and F3's question (a position lost in 800) would need more than 800 positions to
+  answer.
+
+### 21.2 Step 2 begins
+
+All conditions are met: F, P and D passed, step 2 is built (20.2) and tested from end to end
+(20.8), the limits of the guards were named before (20.3). At 08:40 on 17 December:
+
+- **The run's binaries** in `az/build` are replaced by the tested build, by a rename; the old
+  ones are next to them as `tk-az.before_near` and `libtkaz_c.so.before_near`. With the option
+  off they write the same records (20.2).
+- **The schedule of the series** has the entry `"near": {"37": {}}`: **the bonus acts from
+  iteration 37**, the first iteration that has not started. No iteration was held for it: the
+  run has played none since the checkpoint of iteration 36, because it waits for the M (your
+  order of 16 December), and it goes on to iteration 37 by itself after the M's match and the
+  decision on the size.
+- The M's match against the network of iteration 36 is played without the bonus. If the M
+  joins the series, iteration 37 fits the head on the M and plays with it. The early reading
+  at size M (a match of 100 games after the first iterations at the new size, 6.5 of the
+  method) is not a checkpoint's match and is played without the bonus, so that its limit of
+  35 % means what it meant.
+- The first checkpoint with the bonus in its matches is the one after iteration 48 (at size S;
+  the period at size M is shorter).
+
+**From iteration 37 on, every iteration reports** the leads of self-play and T9, and the
+numbers of the head that played. **At the next checkpoint you read**, as you named: the games
+at the move limit (57 of 200 at iteration 36), the plies from the lead to the win, the endgame
+episodes with a real result, the finishing test on the fixed set (without the bonus, and once
+more with it), the score against the previous checkpoint, and the leads lost in the match and
+in self-play.
+
+**What I expect, so that it can be held against what comes.** In self-play more of the leads
+end within the horizon: 44 % were won in iterations 13 to 36; by test D I expect well above
+half. The share of endgame episodes with a real result rises with it. Leads lost stay near
+0.34 %; the warning of 20.6 about T9 stands. Games at the move limit in the checkpoint's match
+fall, since the bonus plays in the match; by P not to zero, as a quarter of the led positions
+stayed unwon over 10,000 plies. What I do not know: whether the policy learns anything of it
+while the target is without the bonus (the test of 20.4 asks that, with the records of
+iterations 37 to 44), and what the faster wins do to the value far from the end.
