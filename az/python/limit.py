@@ -86,6 +86,32 @@ def lead_of(value_a):
     return start + int(high[0]), 0 if sign > 0 else 1
 
 
+def first_lead(value_a):
+    """The first lead, whether it holds or not: (the ply from which the mean value over ROLL plies is 0.9 or more
+    for a side for the first time, the side: 0 agent a, 1 agent b), or (None, None). What the guard on leads
+    lost counts from (training v0.3, 3.3): lead_of leaves out a lead that is lost again by its definition."""
+    n = len(value_a)
+    if n < ROLL:
+        return None, None
+    c = np.concatenate([[0.0], np.cumsum(value_a)])
+    roll = (c[ROLL:] - c[:-ROLL]) / ROLL
+    high = np.nonzero(np.abs(roll) >= 0.9)[0]
+    if not len(high):
+        return None, None
+    k = int(high[0])
+    return k, 0 if roll[k] > 0 else 1
+
+
+def leads_lost(games):
+    """Of the games in which a side comes to a first lead (first_lead): how many it wins, loses, and how many
+    have no winner. `rate`: lost of all with a first lead."""
+    led = [g for g in games if g.get("first_lead_side") is not None]
+    won = sum(1 for g in led if g["won_by"] == g["first_lead_side"])
+    lost = sum(1 for g in led if g["won_by"] == 1 - g["first_lead_side"])
+    return {"games": len(games), "leads": len(led), "won": won, "lost": lost, "no_winner": len(led) - won - lost, "rate": lost / len(led) if led else 0.0,
+            "lost_games": [{"file": g.get("file"), "job": g.get("job"), "plies": g.get("plies"), "lead_from": g.get("first_lead_from")} for g in led if g["won_by"] == 1 - g["first_lead_side"]]}
+
+
 def games_file(path):
     enc = rows.encoder()
     surplus = lib.last_royal_surplus()
@@ -120,6 +146,7 @@ def games_file(path):
         v = value_for(game.plies[:n], agent_of, 0, last)
         mover = game.plies[:n]["mix"][:, 0].astype(np.float64) - game.plies[:n]["mix"][:, 2].astype(np.float64)
         lead_from, lead_side = lead_of(np.where(agent_of == 0, mover, -mover))
+        first_from, first_side = first_lead(np.where(agent_of == 0, mover, -mover))
         col = lambda agent: 0 if agent == sente_agent else 1                 # the column of an agent in the scan (Sente, Gote)
         lead = {} if lead_from is None else {
             "lead_from": lead_from + int(h["start_ply"]), "lead_side": lead_side, "plies_after_lead": n - lead_from,
@@ -138,7 +165,8 @@ def games_file(path):
             "free_royal_not_taken": [int((free & (agent_of == k)).sum()) for k in (0, 1)],
             "first_fall": int(took[0]) + int(h["start_ply"]) if len(took) else None, "falls": len(took),
             "pieces_at": {str(k): int(s["pieces"][k - int(h["start_ply"])].sum()) for k in (2000, 4000, 6000, 8000) if 0 <= k - int(h["start_ply"]) < n},
-            "sample": final[0].tobytes().hex() if int(h["end"]) == records.END_MOVE_LIMIT else None, **lead_fields})
+            "sample": final[0].tobytes().hex() if int(h["end"]) == records.END_MOVE_LIMIT else None,
+            "first_lead_from": None if first_from is None else first_from + int(h["start_ply"]), "first_lead_side": first_side, **lead_fields})
     return out
 
 
