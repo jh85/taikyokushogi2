@@ -2985,3 +2985,28 @@ decide.
 - **The order of what comes:** P; the M's match against the network of iteration 36 (without
   the bonus) and the decision on the size; then iteration 37, which is the first iteration that
   has not started, with the bonus if the arm has passed P1 and P2 by then.
+
+### 20.8 Step 2 tested from end to end
+
+Played from 06:32 to 07:22 on a small run of its own (the network of stage A, 20,000 plies an
+iteration, 30 steps of training, matches of 8 games cut at 400 plies), with the build that has
+the nearness in the records: an iteration without the bonus, the entry in the schedule, an
+iteration with it, and a checkpoint.
+
+- Iteration 1, before the entry: played as before; the flags of its records are those of the
+  run's records, no search has a nearness, the report has the leads and no T9.
+- Iteration 2: the head was fitted on the network before it played (7 seconds here), the
+  server answered from the network with the head, the iteration trained from the network
+  without it. In its records 3,974 full searches have the nearness of their root moves
+  (63,399 of 63,597 moves that were looked at; the rest are positions won by the rules or
+  moves without a visit), the bonus is other than zero for 9,809 moves and nowhere above the
+  cap of 0.03.
+- The checkpoint: a head for each of the two networks, both matches with the options of the
+  bonus, the finishing test without the bonus (the guard) and once more with it, the leads of
+  the match and of self-play, and the page with its section on the bonus.
+
+The numbers of this small run mean nothing: its head is fitted on 6,000 rows and its two
+halves do not agree. T9 fired in it, on one lead lost of 19; with 19 leads one loss is 5 %.
+In the series an iteration has about 750 leads.
+
+With this, step 2 is built and tested. It waits for P.
