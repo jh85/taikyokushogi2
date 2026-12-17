@@ -82,6 +82,17 @@ step is taken half-way first.
 | 4 | A checkpoint a day | A checkpoint every second day: after 24 iterations at size S, after 16 at size M. The run goes on from period to period by the same rules | 6.2, 6.4 |
 | 5 | | On a network of a new size the weight of the policy target is measured before its first iteration | 4.2, 6.5 |
 | 6 | T6 compares the policy alone with the best pooled score of all iterations before | After a change of size, with the best of the new network's own iterations | 6.3 |
+| 7 | T4 is a tripwire: the run stops if fewer than half the baseline's share of endgame episodes end | T4 is reported and stops nothing. The guard against a network that cannot finish is condition (2′) at every checkpoint, on the same 400 positions each time: if it fails there, the run stops | 6.2, 6.3 |
+| 8 | | Every checkpoint reports the games at the move limit, the plies from a lead that holds to the win, and, where a royal can be taken, the prior on the capture and whether the search looks at it | 6.2 |
+
+Why 7 and 8 (`az/REPORT_restart.md`, section 17): the games that reach the move limit are decided
+and not finished. One side leads by the value of both searches from about ply 1,200 and never
+loses the lead (0 of 448 such games lost), and the way from the lead to the win grew from 1,500
+to 2,470 plies over three checkpoints. Fewer endgame episodes end within their horizon for that
+reason, with a value that is right and a network that gains; a stop by T4 would say nothing new.
+What stays unchanged by decision of the same day: the horizon of endgame episodes (1,024), the
+mix (B1.5, with its rule for going back to B1), and the move limit of the rules (10,000). The
+number of games at the move limit is the measure of whether the side ahead learns to finish.
 
 ## Summary
 
@@ -276,7 +287,12 @@ Shares are of plies, not of episodes.
   episodes end less often because its defender is better (`az/REPORT_restart.md`, section 14),
   so the condition moves away as the agent improves. (2′) asks what it meant to ask, whether the
   agent brings a won endgame home, against a defender that does not get stronger with the agent.
-  T4 stays as a tripwire.
+  T4 stayed as a tripwire until 2026-12-16 and is a reported number since (6.3).
+- **Condition (2′) is also the guard against a network that cannot finish** (since 2026-12-16).
+  Every checkpoint measures it twice: on 400 positions of the latest iteration, as above, and on
+  a fixed set, the 400 positions of iteration 12 with the baseline's own play-outs from them, so
+  that only the side ahead changes from checkpoint to checkpoint. If it does not hold on the
+  fixed set, the run stops (6.2, 6.4).
 - **Both conditions held at the checkpoint after iteration 12** (2026-12-13: 77.8 % against
   77.5 % within 1,024 plies, +0.2 ± 2.4 points). The step is taken half-way first: **B1.5 from
   iteration 13**. Whether B2 follows is decided after a day of it, from where the games are won
@@ -534,8 +550,25 @@ day: after 24 iterations at size S, after 16 at size M.
    royal, who takes it, and what follows. No GPU.
 4. **The weight of the policy target** for the iterations that follow, by the rule of 4.2.
 5. **Finishing**: the two pairings of condition (2′) of 3.3, the search and the baseline as the
-   side ahead against the baseline as the defender. About 10 minutes.
-6. **Against the network of stage A** once more at the end of day 3, as the fixed yardstick.
+   side ahead against the baseline as the defender. About 10 minutes. Since 2026-12-16 a second
+   time on the fixed set (the 400 positions of iteration 12; the baseline's play-outs from them
+   are played once and kept): **if condition (2′) does not hold on the fixed set, the run
+   stops.** The page of a checkpoint shows the fixed set for every checkpoint so far.
+6. **Games that do not end** (since 2026-12-16), from the records of match 1 (`limit.py`), no
+   GPU:
+   - the games at the move limit, and what they are at their end;
+   - the games with a lead that holds (the mean value of the searches over 200 plies is 0.9 or
+     more for a side and never again under 0.5 for it): how many the side ahead wins and loses,
+     and the plies from the lead to the win;
+   - the positions in which the mover can take a royal, for each of the two networks, in decided
+     positions and in the others: the prior on the capture, whether it is first by prior,
+     whether the search looks at it, whether it is taken; and the prior on the capture at the
+     230 fixed starts of 6.1.
+
+   Nothing of this is judged. The move limit of the rules stays at 10,000; the number of games
+   that reach it (25, 44 and 57 of 200 after iterations 12, 24 and 36) is the measure of whether
+   a remedy for games that do not end works.
+7. **Against the network of stage A** once more at the end of day 3, as the fixed yardstick.
 
 All games count, a game without a winner as half. The time of a match is the time of its longest
 games, not the number of its games: all games run at once, and a game that reaches the move limit
@@ -551,8 +584,8 @@ errors. The time is an estimate: 99 games with size M on one side took 4 hours 4
 the match with size M on both sides will take longer; after 16 iterations of about 3 hours each
 it stays well under a fifth of the machine's time.
 
-**The run goes on into the next period without an answer** if no tripwire fired and match 1 is
-at 45 % or more; otherwise it stops (6.4). The match against the network of stage A was played
+**The run goes on into the next period without an answer** if no tripwire fired, match 1 is
+at 45 % or more and condition (2′) holds on the fixed set; otherwise it stops (6.4). The match against the network of stage A was played
 once more after iteration 36 (86.8 % ± 2.0) and is not part of the checkpoint.
 
 Until 2026-12-13 the checkpoint was 200 games against the baseline, 200 against the network of
@@ -598,13 +631,14 @@ archive with the same horizons.
 | --- | --- | --- |
 | T1 | Exit test of stage A | A stop condition of 2.1 |
 | T3 | Value loss on unseen episodes | Worse than the constant guess in 5 iterations in a row |
-| T4 | E episodes that start within 512 plies of the first royal's fall and end with a real result | Fewer than half the baseline's share |
+| T4 | E episodes that start within 512 plies of the first royal's fall and end with a real result | Does not fire since 2026-12-16: reported. Until then: fewer than half the baseline's share |
 | T5 | Median number of plies since the last capture or promotion | More than twice the baseline's |
 | T6 | Score against the baseline, pooled over two checkpoints | More than 10 points below the best pooled score before. Applied to the daily match and to the policy alone at every iteration. After a change of size the best before is the best of the new network's own iterations (2026-12-16); the early reading "S" covers its first ones |
 | T7 | Episodes without any capture or promotion | More than twice the baseline's share, and at least 5 points more |
 | T8 | AUC of the value against real results, up to 64 plies before the end | Below the material predictor's in 5 iterations in a row |
 | S | The early reading of strength: after iteration 4 against the network of stage A (6.2), and after the fourth iteration at a new size against the network it replaced (6.5) | The score is below 35 % |
 | C | The checkpoint's match against the network of the previous checkpoint (6.2) | Below 45 %: the run does not go on into the next day |
+| F | Condition (2′) on the fixed set of the finishing test, at every checkpoint (3.3, 6.2) | The search wins within 1,024 plies less often than the baseline by more than two standard errors of the difference: the run stops |
 
 For T4 an end at the bare-royal table counts as a real result, for the agent and for the baseline
 alike.
@@ -617,8 +651,15 @@ games give (6.1). The numbers are still reported: the positions and how many wer
 iteration and for the newest iterations that together have 800 positions; and the target against
 the prior over the newest 20 searches made in full.
 
-**T4 is the one to watch.** The weakness that real results do show is that episodes on thin
-boards do not end, and T4 is the tripwire on episodes that end.
+**T4 is reported and stops nothing** (since 2026-12-16). It was the tripwire on episodes that
+end, and it would have fired within a period or two (48 % after iteration 36, 44 % at its
+lowest, the limit 39.4 %) for a reason that is known: the endgame episodes end less often because
+the way from a lead to the win is longer, between two searches that both defend well, and not
+because the value or the network is failing (`az/REPORT_restart.md`, section 17). A lower limit
+would have been fitted to what was seen. Every iteration still reports the number, with the
+baseline's and with the side of the old limit it is on. What guards against a network that
+cannot finish is F: condition (2′) on a fixed set of positions, against a defender that does not
+change.
 
 The milestones are those agreed in the design review: M1 against the random players, M2 more than
 half against the baseline, M3 at least 90 % against the baseline.
@@ -635,8 +676,10 @@ to 36, ran as two days with a checkpoint each):
 
 - A period is two days of the machine and then the checkpoint: 24 iterations at size S, 16 at
   size M.
-- After every iteration: stop if a tripwire fired.
-- After the checkpoint: stop if match 1 is below 45 %; the mix goes back to B1 if the rule of
+- After every iteration: stop if a tripwire fired (T3, T5, T6, T7, T8; not T4 since
+  2026-12-16).
+- After the checkpoint: stop if condition (2′) does not hold on the fixed set of the finishing
+  test (since 2026-12-16), or if match 1 is below 45 %; the mix goes back to B1 if the rule of
   3.3 says so; the size by the rule of 6.5. Then the next period, without an answer. The run
   has no last period: it ends by one of these stops or by `days.py stop`.
 - Everything uses GPU 0 only; the run sets that for its steps itself.
