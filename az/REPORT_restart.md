@@ -3088,8 +3088,9 @@ All conditions are met: F, P and D passed, step 2 is built (20.2) and tested fro
   at size M (a match of 100 games after the first iterations at the new size, 6.5 of the
   method) is not a checkpoint's match and is played without the bonus, so that its limit of
   35 % means what it meant.
-- The first checkpoint with the bonus in its matches is the one after iteration 48 (at size S;
-  the period at size M is shorter).
+- The first checkpoint with the bonus in its matches is the one after iteration 60 if the
+  series stays at size S (a period is 24 iterations), after iteration 52 if it goes on at size
+  M (16 iterations).
 
 **From iteration 37 on, every iteration reports** the leads of self-play and T9, and the
 numbers of the head that played. **At the next checkpoint you read**, as you named: the games
