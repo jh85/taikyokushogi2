@@ -754,6 +754,123 @@ def net_main(a):
     print("%s: the head of the file and of the features differ by at most %.4f in log2" % (path, float(np.abs(-near[:, 0] - m).max())))
 
 
+# ---------------------------------------------------------------- step 2: the head of a network of the series
+
+SERIES_ROWS = 200000        # rows the head of a network of the series is fitted on, drawn evenly over all its episodes
+# Step 0 took whole parts, one in four: 1,000,000 rows of 5,000 episodes. The rows of one episode say nearly the
+# same thing, so what counts is the number of episodes: one row in 16 of the same episodes (50,000 rows) orders
+# 84.7 % of the held-out pairs where all rows order 84.2 % (2026-12-17). 200,000 rows over all parts of 16
+# iterations are four times the episodes of step 0 at a fifth of its cost.
+
+
+def near_file(net_file):
+    """Where the network with its head is kept: next to the network, net.pt -> net_near.pt."""
+    return os.path.splitext(net_file)[0] + "_near.pt"
+
+
+def series_rows(run, series, upto, window, target=SERIES_ROWS, seed=0):
+    """Rows of the self-play of the `window` iterations up to `upto`, drawn evenly from every part: (meta, samples)."""
+    import loop
+    blocks = [(i, rows.Block(os.path.join(loop.iteration_dir(run, series, i), "rows"))) for i in range(max(1, upto - window + 1), upto + 1)
+              if os.path.exists(os.path.join(loop.iteration_dir(run, series, i), "rows", "done"))]
+    total = sum(len(b) for _i, b in blocks)
+    if not total:
+        raise RuntimeError("no rows of the series %s up to iteration %d to fit the head on" % (series, upto))
+    step = max(1, total // target)
+    metas, samples = [], []
+    for i, block in blocks:
+        for p, part in enumerate(block.rows):
+            r = np.asarray(part[(seed + i + p) % step::step])
+            r = r[r["source"] == rows.SOURCE_SELFPLAY]
+            m = np.zeros(len(r), META)
+            m["iteration"], m["part"] = i, p
+            for name in ("game", "ply", "plies_to_end", "end", "start_kind", "kind", "royal"):
+                m[name] = r[name]
+            m["pieces"] = (r["sample"]["board"] > 0).sum(1)
+            m["mix"] = r["mix"][:, 0] - r["mix"][:, 2]
+            m["fold"] = [fold_of(i, p, int(g)) for g in r["game"]]
+            metas.append(m), samples.append(np.array(r["sample"]))
+    return np.concatenate(metas), np.concatenate(samples), [i for i, _b in blocks]
+
+
+def order_numbers(meta, m, m0, m1, r_net):
+    """What the head says about the order of held-out rows (the numbers of az/REPORT_restart.md, 18.3): m, m0, m1
+    are the mean of log2(plies) by the head on all training episodes and on each half; r_net the network's
+    royal heads."""
+    plies = meta["plies_to_end"].astype(np.int64)
+    exact = np.isin(meta["end"], ends())
+    logp = np.log2(np.maximum(plies, 1))
+    conc, pairs = concordance(m, plies, exact)
+    dec = np.abs(meta["mix"]) >= 0.9
+    royal = -np.maximum(r_net[:, 1], r_net[:, 3]).astype(float)
+    return {"rows_held_out": int(len(meta)), "ended": float(exact.mean()),
+            "episodes_held_out": int(len(np.unique(meta["iteration"].astype(np.int64) * 1000000000 + meta["part"].astype(np.int64) * 1000000 + meta["game"]))),
+            "spearman_ended": spearman(m[exact], logp[exact]), "concordance": conc, "pairs": pairs,
+            "concordance_pieces": concordance(meta["pieces"].astype(float), plies, exact)[0], "concordance_royal64": concordance(royal, plies, exact)[0],
+            "halves_agree": float(np.corrcoef(m0, m1)[0, 1]), "rmse_log2_ended": float(np.sqrt(np.mean((m[exact] - logp[exact]) ** 2))),
+            "decided": {"rows": int(dec.sum()), "concordance": concordance(m[dec], plies[dec], exact[dec])[0] if dec.sum() > 100 else None,
+                        "concordance_pieces": concordance(meta["pieces"][dec].astype(float), plies[dec], exact[dec])[0] if dec.sum() > 100 else None,
+                        "concordance_royal64": concordance(royal[dec], plies[dec], exact[dec])[0] if dec.sum() > 100 else None,
+                        "halves_agree": float(np.corrcoef(m0[dec], m1[dec])[0, 1]) if dec.sum() > 100 else None}}
+
+
+def series_head(run, series, net_file, upto, window=16, out_path=None, log=print, device=None, target=SERIES_ROWS):
+    """The head over the plies to the end of one network of a series, fitted on the frozen network: one linear
+    layer on the 256 numbers of its body, as in step 0, on rows of the self-play of the `window` iterations up to
+    `upto`. A fifth of the episodes is held out and gives the numbers. Writes the network with the head
+    (near_file(net_file), what the server answers a search with the bonus from) and its numbers next to it
+    (.json), and returns the numbers. Nothing of the network changes."""
+    import time
+    import torch
+    t0 = time.time()
+    run = os.path.abspath(run)
+    out_path = out_path or near_file(net_file)
+    meta, samples, iterations = series_rows(run, series, upto, window, target)
+    body = Body(net_file, device=device)
+    h, _v, r_net = body(samples)
+    device = body.device
+    del body
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
+    t1 = time.time()
+    plies = meta["plies_to_end"].astype(np.int64)
+    exact = np.isin(meta["end"], ends())
+    cls = class_of(plies)
+    heads = {}
+    for name, sel in (("all", meta["fold"] < 2), ("half0", meta["fold"] == 0), ("half1", meta["fold"] == 1)):
+        idx = np.nonzero(sel)[0]
+        w, b = fit(h[idx], left_loss(cls[idx], exact[idx], device), K, device=device, bias=np.log(class_frequencies(cls[idx], exact[idx])))
+        heads[name] = {"w": w, "b": b}
+    held = meta["fold"] == 2
+    m, m0, m1 = (apply_left(heads[n], h[held])[0] for n in ("all", "half0", "half1"))
+    numbers = dict(order_numbers(meta[held], m, m0, m1, r_net[held]), network=net_file, series=series, iterations=[int(iterations[0]), int(iterations[-1])], rows=int(len(meta)),
+                   rows_trained_on=int((meta["fold"] < 2).sum()), classes=K, seconds_features=t1 - t0, seconds=time.time() - t0)
+    ck = torch.load(net_file, map_location="cpu", weights_only=False)
+    state = dict(ck["state"])
+    state["left.weight"] = torch.as_tensor(heads["all"]["w"])
+    state["left.bias"] = torch.as_tensor(heads["all"]["b"])
+    state["left_centers"] = torch.as_tensor(CENTERS.astype(np.float32))
+    torch.save({"config": dict(ck["config"], left_classes=K), "state": state, "near": "left", "of": net_file, "edges": [int(x) for x in EDGES[:-1]], "numbers": numbers}, out_path + ".tmp")
+    os.replace(out_path + ".tmp", out_path)
+    json.dump(numbers, open(os.path.splitext(out_path)[0] + ".json", "w"), indent=1)
+    log("the head over the plies to the end of %s: %d rows of iterations %d to %d, %s" % (net_file, numbers["rows"], iterations[0], iterations[-1], series_head_text(numbers)))
+    return numbers
+
+
+def series_head_text(n):
+    d = n["decided"]
+    return "on %d held-out episodes it orders %.1f %% of the pairs (pieces %.1f %%), in decided positions %s; the halves agree %.2f; %.0f s" % (
+        n["episodes_held_out"], 100 * n["concordance"], 100 * n["concordance_pieces"], "-" if d["concordance"] is None else "%.1f %%" % (100 * d["concordance"]), n["halves_agree"], n["seconds"])
+
+
+def series_main(a):
+    """The head of one network, by hand: left.py series --run RUN --net 36 [--out FILE]."""
+    run = os.path.abspath(a.run)
+    path = net_path(run, a.net, a.series)
+    upto = a.upto if a.upto is not None else int(a.net)
+    series_head(run, a.series, path, upto, a.window, a.out)
+
+
 # ---------------------------------------------------------------- step 1: the search with the bonus for the nearer win
 
 ARMS = {"left": 0.0, "royal64": 1.0, "royal16": 1.0}        # the nearness of a win by the rules (SearchParams::nearWin)
@@ -802,7 +919,7 @@ def finish_main(a):
     name = "fin_%s_%s%s" % (a.set, a.arm, "_net" if by_net else "")
     csv_path = os.path.join(d, name + ".csv")
     if not os.path.exists(csv_path):
-        net = what["net"] if a.arm == "none" else os.path.join(d, "net_%s_%s.pt" % (tag, a.arm))
+        net = what["net"] if a.arm == "none" else (a.net_file or os.path.join(d, "net_%s_%s.pt" % (tag, a.arm)))
         for f in glob.glob(os.path.join(d, name + "-*.tkg")):
             os.remove(f)
         with sp.Server({0: net, 1: what["net"]} if by_net else {0: net}, os.path.join(d, name + ".server.log")) as server:
@@ -1121,6 +1238,13 @@ def main():
     p.add_argument("--run", required=True)
     p.add_argument("--series", default="iter2")
     p.add_argument("--net", required=True)
+    p = sub.add_parser("series")
+    p.add_argument("--run", required=True)
+    p.add_argument("--series", default="iter2")
+    p.add_argument("--net", required=True, help="an iteration of the series, or the file of a network")
+    p.add_argument("--upto", type=int, default=None, help="the last iteration whose rows are used (default: the network's own)")
+    p.add_argument("--window", type=int, default=16)
+    p.add_argument("--out", default=None, help="where the network with the head is written (default: next to the network, net_near.pt)")
     for name in ("finish", "on"):
         p = sub.add_parser(name)
         p.add_argument("--run", required=True)
@@ -1131,6 +1255,7 @@ def main():
         p.add_argument("--threshold", type=float, default=0.9, help="the root's value from which its mover counts as ahead")
         if name == "finish":
             p.add_argument("--net", required=True, help="the iteration whose network plays the side ahead")
+            p.add_argument("--net-file", default=None, help="the network with its nearness that plays the side ahead (default: RUN/probe/left/net_TAG_ARM.pt)")
             p.add_argument("--set", required=True, help="the folder of the finishing test in RUN/probe/endings")
             p.add_argument("--defender", default="baseline", choices=["baseline", "net"], help="who defends: the baseline, or the network of the set with the same search and no bonus")
     p = sub.add_parser("finished")
@@ -1143,7 +1268,7 @@ def main():
     p.add_argument("--run", required=True)
     p.add_argument("--net", required=True)
     a = ap.parse_args()
-    return {"features": features_main, "head": head_main, "games": games_main, "sisters": sisters_main, "net": net_main, "table": table_main, "finish": finish_main, "on": on_main,
+    return {"features": features_main, "head": head_main, "games": games_main, "sisters": sisters_main, "net": net_main, "series": series_main, "table": table_main, "finish": finish_main, "on": on_main,
             "finished": lambda a: finish_table(a.run, a.sets.split(","), a.defender), "played": lambda a: on_table(a.run)}[a.command](a)
 
 
