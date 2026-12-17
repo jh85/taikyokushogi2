@@ -2730,3 +2730,188 @@ the failure stands at the head of the report. The limits are not changed after t
 
 **Cost.** Two sides search, so about twice the evaluations of F for a ply: an hour or two for
 the four runs, on GPU 0 next to the training of the M and the positions played on.
+
+### 20.2 Step 2 as it is built
+
+Built and tested in the night, while P and D play. **Nothing of it acts yet**: it is switched
+on by one entry in the schedule of the series, which I write when the arm has passed P1 and P2
+and D2 holds, for the first iteration that has not started then. Until then every file of the
+series is made as before.
+
+**1. Self-play with the bonus as tested.** Slope 0.1 for a factor of two in the plies, cap 0.03,
+threshold 0.9, the side ahead only, never against the capture of a royal: the settings of 18.8,
+now the constants of `loop.py`. The server answers from the network with its head; the
+iteration trains from the network without it, so the head never enters the training.
+
+**2. The head: fitted on the frozen network after each iteration.** This is my choice between
+the two you named, for three reasons. The series' networks stay bit for bit what they would be
+without the head, so at the next checkpoint whatever has changed is the bonus and not a new
+loss in the training. It is what step 1 tested. And it can be taken away again without a trace.
+Training the head in the loop with a small weight, so that the body learns for it, is a
+separate change; it may be the better head (between sister moves half of what today's head
+says is noise, 18.5), and I would test it by itself later.
+
+It is not fitted as in step 0. Step 0 took whole parts of the rows, one in four: a million rows
+of 5,000 episodes. Measured this night on those features, on the same held-out rows:
+
+| Rows the head is fitted on | Rows | Pairs ordered right | in decided positions | Agreement with the head of step 0, decided positions |
+| --- | --- | --- | --- | --- |
+| step 0: all rows of one part in four, iterations 21 to 36 | 798,556 | 84.2 % | 79.4 % | |
+| the same of iterations 29 to 36 | 388,541 | 83.9 % | 79.2 % | 0.93 |
+| the same of iterations 33 to 36 | 194,239 | 84.7 % | 79.1 % | 0.90 |
+| a quarter of the episodes | 199,796 | 81.5 % | 76.1 % | 0.89 |
+| one row in 4 of all those episodes | 199,260 | 84.5 % | 79.5 % | 0.99 |
+| one row in 8 | 99,784 | 84.4 % | 79.8 % | 0.98 |
+| one row in 16 | 49,923 | 84.7 % | 79.9 % | 0.97 |
+
+The rows of one episode say nearly the same thing; what counts is the number of episodes. So
+the head of the series is fitted on 200,000 rows drawn evenly over *all* episodes of the last
+16 iterations: four times the episodes of step 0 at a fifth of its cost. For the network of
+iteration 36: 200,062 rows of iterations 21 to 36, 4,820 episodes held out, **85.8 %** of the
+pairs ordered right (the pieces 76.2 %), **80.6 %** in decided positions (the pieces 61.4 %),
+the two halves agree with 0.97; 136 seconds next to three other jobs on the GPU. With the head
+of step 0 it correlates 0.96. Every network gets its head before it plays, by its file, so the
+M gets one if the series changes to it. The numbers of 18.3 are in the report of every
+iteration and in a table of the checkpoint page.
+
+**3. From which iteration.** The page of the checkpoint says since which iteration the bonus
+acted, and for each iteration whether it was on.
+
+**4. Matches.** From the first checkpoint after the entry, the matches of the checkpoint are
+played with the bonus on both sides, each network with its own head (the previous checkpoint's
+network gets a head on the rows up to its own iteration). The match that decides the size is
+played without; it does not go through this code.
+
+**5. The records.** A game played with the bonus keeps, for every root move a full search
+looked at, the nearness of the position after it and the bonus it had: two half floats a move
+after the visited moves (`records.h`, a new flag; `records.py`, `Game.near`). The values in the
+record are without the bonus, as before. With the option off the new build writes the same
+bytes as the build of the run: checked on eight games with one thread, three builds. With the
+option on it plays the games of step 1's build.
+
+**6. The guard: 20.3.**
+
+**7. At the checkpoint, next to what you named**, one choice of mine: the finishing tests stay
+*without* the bonus, on the new positions and on the fixed set. With the bonus the search is 20
+points above the baseline and the guard F could no longer fail; without it the test goes on
+saying whether the network itself learns to finish, which is also what the test of the policy
+target will ask. Both sets are played once more with the bonus and reported next to it.
+
+**The build.** The run's binaries (`az/build`) are from the source before the bonus. When step
+2 starts I put the new binaries in their place by a rename, which does not disturb a process
+that has the old ones open. I say here that I will, because until now I had kept `az/build`
+untouched.
+
+**Tests.** `tkaz-worker-tests` 19,964,923 checks (the nearness in the records among them),
+`tkaz-search-tests` 5,476, `test_records.py` 748, `test_train.py` 672 (the schedule, the leads,
+T9, the first lead, the checkpoint's guard and page), `test_left.py` 64; no failures. One thing
+is not tested yet: an iteration from end to end with the bonus on a small run. The GPU has no
+room for it next to the M, P and D; it is played when D is done, before the entry is written.
+
+### 20.3 The guard on leads lost: a correction, and the limits named before
+
+**A correction first.** "None in 448 leads" (17.2, and the method document) is true and says
+less than it seems. It counts leads *that hold*: the mean value over 200 plies is 0.9 or more
+for a side and never again under 0.5. A lead that is lost again is by that definition not among
+them, so the count could hardly have found one. Counted from the **first** lead, whether it
+holds or not:
+
+| Match | Games | A first lead | of them a lead that holds | The side ahead wins | loses | No winner | Its value later under 0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 12 v 4 | 200 | 150 | 146 | 132 | 1 | 17 | 6 |
+| 24 v 12 | 200 | 164 | 158 | 124 | 1 | 39 | 9 |
+| 36 v 24 | 200 | 151 | 144 | 106 | 2 | 43 | 8 |
+
+**4 of 465 first leads are lost** (0.9 %), and in 23 the value of the side ahead falls under 0.5
+at some time. The reading of section 17 stands (the games at the limit are decided and not
+finished; 99 of 465 have no winner and 4 are lost), but "the side ahead does not lose once" was
+too strong, and it was my definition that made it so. The guard counts from the first lead.
+
+**In self-play** a lead is the first searched position of an episode that the search values at
+0.9 or more for a side, as in the finishing test. Iterations 13 to 36, without the bonus:
+
+| | Episodes | with a lead | The side ahead wins | loses | Cut at the horizon | Lost, of the leads | of those with a winner |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 24 iterations together | 38,092 | 18,201 | 8,038 | 62 | 10,100 | 0.34 % | 0.77 % |
+| one iteration, lowest to highest | 1,544 to 1,662 | 690 to 865 | 283 to 379 | 0 to 5 | 380 to 483 | 0.00 % to 0.62 % | 0.00 % to 1.37 % |
+
+The leads that are lost are thin ones: the value at the lead is 0.92 in the median and 0.95 or
+more in one in nine, and the loss comes a median of 234 plies later.
+
+**The limits**, named now, before any iteration with the bonus:
+
+- **T9, self-play, after every iteration played with the bonus:** the run stops if more than
+  **1.5 %** of the leads of the iteration are lost (12 of 750; the highest without the bonus
+  was 5 of 802), or more than **1.0 %** over the last four iterations with the bonus together
+  (three times the rate without). It counts of all leads and not of those with a winner,
+  because with the bonus more episodes will end and more of them can be lost for that reason
+  alone; if every cut lead ended at today's rate, 0.77 % would be lost, under both limits.
+- **L, the match of the checkpoint, when it is played with the bonus:** the run stops if more
+  than **3 %** of the first leads are lost (with 150 leads: 5 or more; without the bonus 1, 1
+  and 2).
+
+What they can see: T9 has about 750 leads an iteration and 3,000 over four, and sees a rate of
+three times today's almost surely. L has 150 leads and is weak: at four times today's rate it
+fires in about one match of two. Both numbers are in the page of every checkpoint whether a
+guard fires or not, and the leads of self-play are in the report of every iteration from now
+on, with or without the bonus.
+
+### 20.4 The policy target: the test I propose
+
+Not played and not built; it needs records of step 2. Your example is the design.
+
+**The question.** Does a network trained on the policy target *with* the bonus finish faster
+without help than one trained on the target without it?
+
+**The two networks.** After eight iterations with the bonus (about 60,000 full searches with
+the nearness of their root moves, in 12,000 episodes): from the network before the first of
+them, two trainings on the same rows in the same order with the same seed and the steps of the
+series for those iterations, as the M was trained (6.5 of the method).
+
+- A: the policy target as it is, built from the recorded values.
+- B: the same target with the bonus added to the values of the visited moves where the root
+  was at 0.9 or more, by the rule of the search from the recorded nearness (slope, median, cap,
+  never negative for the capture of a royal). Everything else of the row is the same.
+
+A is not the series' own network, though it should be near it: it is trained anew so that the
+two differ in the target and in nothing else.
+
+**The test.** The finishing test with the bonus **off** in the search, on 800 positions (400 of
+the last of those iterations and the fixed set), the baseline as the defender, cut at 2,048:
+each network as the side ahead, the same positions and seed.
+
+- *Q1, the policy has learned it:* B wins within 1,024 plies in more positions than A, by more
+  than two standard errors of the difference taken position by position, on the 800 together,
+  and the difference is above zero on each set of 400.
+- *Q2, it costs no game:* B loses or draws no more positions than A by more than two standard
+  errors, and by the cut at 2,048 does not win fewer by more than two standard errors.
+- *Q3, it costs no strength:* a match of 200 games B against A, the search of a match with the
+  bonus on both sides (as the agents then play): B is not below 50 % by more than two standard
+  errors.
+
+Reported without a limit: the same finishing test with the bonus on for both (does the target
+add to the bonus, or is it the same thing twice); the prior of A and of B on the move the
+search with the bonus played; the policy alone against the baseline.
+
+**What follows.** If Q1, Q2 and Q3 pass, I would propose that the target with the bonus enters
+the series, on your word. If Q1 fails, the bonus stays in the choice of the move only. If Q1
+passes and Q2 or Q3 fails, it is reported and not proposed.
+
+**What it costs.** Two trainings of 32,000 steps at size S, about three hours each, one after
+the other next to the run (more than twice that at size M); four finishing runs of 15 minutes;
+the match, about five hours. A day in all, beside the run. I would start it when eight
+iterations with the bonus exist, unless you want it sooner or on other limits.
+
+One thing I do not know and the test would show: whether a target that has moved by at most
+0.03 in value moves the prior at all. With the weight of the policy target at 1/2, 0.03 is
+about one logit at 15 visits; between moves of equal value that is not small.
+
+### 20.5 The state
+
+- D: playing since 01:20; four runs of 400 positions, slower than I wrote, next to the M and P.
+- P: playing since 22:33.
+- The M: in training, the end about 06:00; then its match without the bonus, and the decision.
+- Step 2: built as above, off. It is switched on for the first iteration that has not started
+  when P1, P2 and D2 are passed; if one of them fails it stays off and you decide.
+- The method document has the changes of this night as "Changes of 2026-12-17", marked as
+  holding only from the iteration at which the bonus is switched on.
