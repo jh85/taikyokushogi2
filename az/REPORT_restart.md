@@ -2102,3 +2102,388 @@ GPU next to the run and changes nothing in the series; then step 1 on the positi
   its rule, the rule for the size and what the M is trained on, the periods, T6 after a change
   of size. Nothing on the games that do not end. The engine is untouched. Tests pass (644
   checks).
+
+## 18. The plies to the end: step 0, and the limits of step 1
+
+Added on the evening of 2026-12-16, on your decisions of that evening: the horizon stays at
+1,024; the mix stays; T4 is reported and stops nothing, and the guard is condition (2′) on the
+same 400 positions at every checkpoint; the move limit stays at 10,000 and the games at the
+limit are reported at every checkpoint; remedy b is left out and its numbers are watched; of
+remedy a, steps 0 and 1 go ahead next to the run and step 2 waits for your word.
+
+**In short.**
+
+- *Your decisions are in the method and in the checkpoint* (18.1). On the fixed set condition
+  (2′) holds after iterations 12 and 36, by nothing: +0.2 and +0.0 points.
+- *Step 0: the head carries the signal* (18.2 to 18.5). One linear layer on the frozen network
+  of iteration 36 orders 84 % of the pairs of held-out positions by their plies to the end (the
+  pieces 77 %), falls as the win comes nearer in 85 % to 89 % of the games won and not in the
+  games at the limit, and tells the two kinds apart in the first 250 plies of a lead in 76 % to
+  86 % of the pairs. Between the root moves of a decided position it is coarse: about half of
+  what it says there is noise.
+- *The royal heads we have* (18.6) rise only in the last 250 plies before the win. Between
+  sister moves they are sharp and almost free of noise, and silent in most positions. The head
+  for 64 plies is the second arm of step 1.
+- *One thing was found that changed the design of the bonus* (18.7): a position's number differs
+  from the numbers after its moves by three times what the moves differ by among themselves.
+  The bonus compares sister moves with each other, not a move with its parent as in Leela.
+- *Step 1 is built and its limits are named here, before any game with the bonus is played*
+  (18.8, 18.9). Nothing of it touches the series.
+
+### 18.1 What was changed on your decisions
+
+In the method ([`docs/az_training_v0.3.md`](../docs/az_training_v0.3.md), changes 7 and 8 of
+2026-12-16, and 3.3, 6.2, 6.3, 6.4), in `python/tkaz/report.py`, `python/checkpoint.py` and
+`python/days.py`. The run that is working takes the changes with its next step, since every
+step is a process of its own; it was not stopped.
+
+- **T4** is no tripwire any more. The report of an iteration gives the number, the baseline's
+  and whether it is under half of it, as "reported".
+- **The fixed set.** Every checkpoint plays the finishing test twice: from new positions as
+  before, and from the 400 positions of iteration 12 (`probe/endings/finish`), with the
+  baseline's play-outs from them kept, so that only the side ahead changes. If the search wins
+  within 1,024 plies less often than the baseline by more than two standard errors on the fixed
+  set, the checkpoint ends with exit code 3 and the run stops there. On the new positions the
+  condition is reported.
+- **Games that do not end**, at every checkpoint, from the records of its match: the games at
+  the move limit and what they are, the games with a lead that holds with the plies from the
+  lead to the win, the score if a lead at the limit counted as a win, and the positions in which
+  a royal can be taken, with the prior on the capture and the share the search looks at.
+- The two checkpoints that exist were made anew with these parts
+  ([`checkpoints/iter2_0024.md`](checkpoints/iter2_0024.md),
+  [`checkpoints/iter2_0036.md`](checkpoints/iter2_0036.md)); their matches were not played
+  again.
+
+The fixed set so far (the side ahead against the baseline as the defender, cut at 2,048 plies;
+the baseline as the side ahead wins 77.5 % within 1,024):
+
+| After iteration | The search wins | within 512 plies | within 1,024 | Loses | Cut | Plies of the wins, median (quartiles) | The search less the baseline within 1,024 | Condition (2′) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 12 | 94.2 % | 58.8 % | 77.8 % | 0.0 % | 5.8 % | 317 (107 to 828) | +0.2 ± 2.4 points | holds |
+| 24 | being played as this is written; it is in the page of the checkpoint | | | | | | | |
+| 36 | 91.8 % | 58.0 % | 77.5 % | 0.0 % | 8.2 % | 284 (96 to 786) | +0.0 ± 2.5 points | holds |
+
+On the same positions the network of iteration 36 finishes as often as that of iteration 12 and
+as the baseline program: the guard holds, and the yardstick of step 1 starts from zero.
+
+### 18.2 Step 0: the head
+
+`python/left.py`; everything is in `probe/left` of the run. Nothing of the series was changed:
+the network of iteration 36 is frozen, and the head is one linear layer on the 256 numbers of
+its body, the layer the value head reads.
+
+- **Classes.** 26 classes of the plies to the end of the game, spaced by the logarithm, two
+  classes for a factor of two (1, 2, 3, 4, 6, 8, 11, 16, ... 8,192 and more). The number the
+  search would use is the mean of log2(plies) under the head.
+- **Cut episodes as lower bounds.** An episode that ends gives its class. An episode that is cut
+  at its horizon gives "this class or a later one": its loss is minus the logarithm of the
+  probability of all classes from the bound up.
+- **Rows.** One row in four of the self-play of iterations 21 to 36: 1,003,616 rows. The
+  episodes are split by a hash: 798,556 rows to train on, 205,060 rows of 1,239 episodes held
+  out. Of the held-out rows 21 % are in an episode that ended.
+- **Three heads**, to measure the noise: one on all training episodes and one on each half of
+  them. What the two halves agree on is in the features; what they do not is noise of the fit.
+- **The royal heads** (your first addition). The network has four already: a royal of the mover
+  and of the opponent captured within 16 and within 64 plies. They are used as they are. To
+  measure their noise the same linear layer was trained anew for these targets, on all episodes
+  and on the two halves. The layer trained anew is the network's head again: AUC 0.925, 0.893,
+  0.923, 0.895 against 0.927, 0.895, 0.924, 0.896 of the network's, and a correlation of 0.99
+  between the two. So its halves measure the noise of the network's own heads.
+
+One thing went wrong on the way and is repaired: my first fit was not converged (it said 2.2 %
+of the positions end within 16 plies where 0.5 % do). The bias now starts from the frequencies
+of the classes, with the cut rows counted as "later", and the fit runs 40 passes. The numbers
+below are from that fit.
+
+### 18.3 Does it order positions by the plies to the end?
+
+On the held-out episodes. "Pairs with a known order": two rows of which the shorter one is in an
+episode that ended, so that it is known which is nearer to the end.
+
+| Predictor of the plies to the end | Rank correlation with the real plies (ended episodes) | Pairs with a known order that it orders right |
+| --- | --- | --- |
+| The head | 0.685 | 84.2 % |
+| Pieces on the board | 0.556 | 76.6 % |
+| The size of the search's value | 0.520 | 79.3 % |
+| The network's head: a royal captured within 64 plies | 0.589 | 76.2 % |
+
+| Real plies to the end | Rows | Plies by the head, median (quartiles) | A royal captured within 64 plies, by the network's head |
+| --- | --- | --- | --- |
+| 1 to 15 | 919 | 125 (59 to 278) | 0.35 |
+| 16 to 63 | 3,234 | 193 (104 to 428) | 0.24 |
+| 64 to 255 | 9,952 | 360 (192 to 695) | 0.13 |
+| 256 to 1,023 | 16,295 | 737 (408 to 1,386) | 0.06 |
+| 1,024 and more | 13,043 | 1,980 (1,320 to 2,588) | 0.02 |
+
+| The game ends within | Rows that have that many plies before their horizon | It does | The head says | AUC |
+| --- | --- | --- | --- | --- |
+| 16 plies | 201,565 | 0.5 % | 0.5 % | 0.951 |
+| 64 plies | 190,123 | 2.1 % | 2.2 % | 0.935 |
+| 256 plies | 143,740 | 8.8 % | 9.0 % | 0.908 |
+| 512 plies | 79,961 | 21.7 % | 22.5 % | 0.873 |
+
+- **It orders them**, better than the number of pieces, the size of the value or the royal head
+  do: 84 % of the pairs. In decided positions (the search's value at 0.9 or more for a side:
+  60,186 rows, 42 % in an episode that ended) it orders 79.4 % of the pairs, the pieces 60.7 %,
+  the royal head 75.3 %. This is the case that matters, and there the pieces tell little.
+- **It is calibrated** on whether the game ends within 16 to 512 plies: where it says 80 % or
+  more, 83 % to 91 % end.
+- **It is coarse.** The error on ended episodes is 1.69 in log2, a factor of 3.2. It squeezes
+  the scale: a position 10 plies from the end is called 125, one beyond 1,024 is called 1,980.
+  It tells "soon" from "far", not 300 plies from 400.
+- The two halves' heads agree with a correlation of 0.85 over positions.
+
+### 18.4 Along the games with a lead that holds
+
+The games of the three matches in which a side comes to a lead that holds (17.2), at 40
+positions a game after the lead began, the side ahead to move. The network is that of iteration
+36 for all three matches. "At the limit": the game reaches the move limit with the lead.
+
+| Match | Positions (games won, at the limit) | The head against the plies to the win, rank correlation | It falls as the lead goes on: games won | games at the limit | Royal within 16 plies: rank correlation | rises in games won | at the limit | Royal within 64: rank correlation | rises in games won | at the limit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 36 v 24 | 5,760 (106, 35) | 0.53 | 85 % | 51 % | 0.33 | 69 % | 60 % | 0.38 | 73 % | 57 % |
+| 24 v 12 | 6,320 (125, 31) | 0.52 | 86 % | 35 % | 0.39 | 72 % | 45 % | 0.43 | 74 % | 42 % |
+| 12 v 4 | 5,840 (130, 16) | 0.48 | 89 % | 12 % | 0.33 | 70 % | 81 % | 0.36 | 76 % | 81 % |
+
+The heads by the real plies to the win, in the games won of 36 v 24 (the other two matches are
+alike):
+
+| Real plies to the win | Positions | Plies by the head, median (quartiles) | A royal of the side behind captured within 16 plies | within 64 | Pieces, median |
+| --- | --- | --- | --- | --- | --- |
+| 1 to 15 | 118 | 186 (86 to 441) | 0.13 | 0.29 | 128 |
+| 16 to 63 | 159 | 279 (168 to 435) | 0.04 | 0.16 | 151 |
+| 64 to 255 | 755 | 552 (326 to 813) | 0.02 | 0.08 | 168 |
+| 256 to 1,023 | 1,332 | 868 (614 to 1,322) | 0.01 | 0.04 | 174 |
+| 1,024 to 4,095 | 1,554 | 1,275 (852 to 1,700) | 0.00 | 0.02 | 200 |
+| 4,096 and more | 322 | 1,487 (1,017 to 1,828) | 0.01 | 0.05 | 272 |
+
+And the question of 17.8: at the same time since the lead began, does the head tell the games
+that will be won from those that will reach the limit? The AUC is the share of pairs, one
+position of each kind, in which the game that will be won is rated nearer to its end.
+
+| Plies since the lead began | 36 v 24: plies by the head, games won later; at the limit | AUC of the head | of the royal head (64) | 24 v 12: AUC of the head | of the royal head | 12 v 4: AUC of the head | of the royal head |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 to 249 | 857; 2,000 | 0.86 | 0.67 | 0.81 | 0.64 | 0.76 | 0.64 |
+| 250 to 499 | 793; 1,846 | 0.83 | 0.63 | 0.79 | 0.57 | 0.82 | 0.67 |
+| 500 to 999 | 961; 1,821 | 0.76 | 0.53 | 0.79 | 0.55 | 0.79 | 0.66 |
+| 1,000 to 1,999 | 1,005; 1,612 | 0.72 | 0.49 | 0.74 | 0.50 | 0.77 | 0.63 |
+| 2,000 to 3,999 | 1,046; 1,648 | 0.76 | 0.51 | 0.67 | 0.55 | 0.69 | 0.58 |
+| 4,000 and more | 918; 1,660 | 0.76 | 0.55 | 0.74 | 0.59 | 0.64 | 0.53 |
+
+- **The head falls as the win comes nearer**, in 85 % to 89 % of the games that are won, and it
+  does not fall in the games that reach the limit (12 % to 51 %). It moves with the game and
+  not with the clock.
+- **It knows early which games will not end.** In the first 250 plies of a lead it calls the
+  games that will be won 860 to 910 plies from their end and those that will reach the limit
+  1,600 to 2,000, and it tells them apart in 76 % to 86 % of the pairs. The number of pieces
+  tells nothing there (AUC 0.3 to 0.5). The remedy does not end at step 0.
+- **Its scale is squeezed here too**: 186 plies at 10 from the win, 1,500 at 4,000 and more.
+
+### 18.5 Between the root moves of one position
+
+This is the question the bonus stands on: two root moves of a decided position differ by little,
+and the head is coarse. 1,044 decided positions of 87 games of the match 36 v 24 in which
+iteration 36 is ahead, up to 12 a game, and the positions after each of the 16 root moves the
+search looked at (16,677 moves). The search's values of these moves have a standard deviation of
+0.0315 within a position, and the best is 0.0047 above the median (17.6).
+
+| | Between the moves of a position: standard deviation | Range, median | The two halves' heads agree (correlation) | What both carry (signal), standard deviation | Noise of one half | Correlation with the search's value | with the prior's logit | The move played is the nearest | The nearest move less the move played, median (quartiles) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| The head, log2 of the plies to the end | 0.185 | 0.362 | 0.54 | 0.143 | 0.133 | +0.15 | +0.04 | 9 % | 0.11 (0.04 to 0.29) |
+| The network's head: a royal of the side behind captured within 16 plies | 0.024 | 0.002 | 0.98 | 0.024 | 0.003 | -0.01 | -0.02 | 7 % | 0.00 (0.00 to 0.01) |
+| within 64 plies | 0.027 | 0.013 | 0.98 | 0.026 | 0.004 | +0.01 | +0.01 | 7 % | 0.01 (0.00 to 0.02) |
+
+- **The head differs between sister moves by more than its noise, but not by much more.** The
+  moves of a position are 0.185 apart in log2 (a factor of 1.14), with a range of 0.36 (a
+  factor of 1.28). Two heads trained on different episodes agree on this with a correlation of
+  0.54: the part both carry has a standard deviation of 0.143, the noise of one of them 0.133.
+  In the 872 positions without any capture among the moves the correlation is 0.43 (0.110 and
+  0.127). The head trained on all episodes has less noise than a half; how much less I did not
+  measure.
+- **What it says is not what the search already knows.** The correlation with the search's
+  value of the move is 0.15 and with the prior 0.04. The move played is the nearest by the head
+  in 9 % of the positions, where chance gives 6 %: the search does not choose by it today.
+- **A bonus of the size of the cap can turn the choice.** The move played has a score at the
+  root that is 0.14 logits above that of the nearest move in the median (0.03 to 0.79), which is
+  0.002 in value.
+- **One error of the head, found here.** The position after the capture of a royal that is not
+  the last is rated *farther* from the end than its sisters, by 0.59 in log2; after any other
+  capture the difference is 0.00. There are only two such moves in the sample (both were
+  played), so the number is weak, but the direction is plain and has a reason: the positions
+  the head was trained on in which a royal has just fallen are positions of a side that still
+  has one, far from the end. The royal heads do the same, for another reason: after the capture
+  the royal that was attacked is gone, and the sisters still have it attacked (lower by 0.17 and
+  0.18). A bonus must not count against the capture of a royal (18.7).
+
+### 18.6 The heads we have: a royal captured within 16 and within 64 plies
+
+Your two questions.
+
+**Do they rise as the win comes nearer? Yes, but late.** In the games won the head for 64 plies
+stands at 0.01 to 0.02 beyond 1,024 plies from the win, at 0.03 to 0.04 between 256 and 1,023,
+at 0.07 to 0.08 between 64 and 255, at 0.15 to 0.16 between 16 and 63 and at 0.22 to 0.29 in
+the last 15; the head for 16 plies at 0.00 to 0.02 until 64 plies before the win and 0.10 to
+0.13 in the last 15. Over a whole game they rise in 69 % to 76 % of the games won, against 85 %
+to 89 % for the new head, and they rise as often in the games at the limit of the first match
+(81 %). At the start of a lead they tell the games that will be won from those at the limit in
+64 % to 67 % of the pairs (the new head: 76 % to 86 %), and after 1,000 plies of lead not at
+all. They are what they were trained to be: a view of 16 and 64 plies. On the way from the lead
+to the win, 1,500 to 2,500 plies, they are silent for all but the last 250.
+
+**Do they differ between sister moves by more than their noise? Yes, clearly, where they speak
+at all.** The two halves agree with a correlation of 0.98: the part both carry is 0.024 and
+0.026, the noise 0.003 and 0.004. This is far cleaner than the new head (0.54). But the
+differences are small and rare: the median range between the sixteen moves of a position is
+0.002 for 16 plies and 0.013 for 64. In most decided positions no move brings a royal within
+64 plies, and the head says so of all sixteen.
+
+**So the head for 64 plies carries a signal**: sharp and without noise near the capture,
+nothing far from it. By your rule it is the second arm of step 1, as it is, without any new
+head. Between sister moves it and the new head agree in part (a correlation of 0.61 of the
+nearness by the one with the probability by the other, carried by the positions in which the
+royal head speaks); far from the capture only the new head says anything. The head for 16 plies
+says the same as the one for 64 with a shorter view (0.88 between sisters) and is not a third
+arm.
+
+### 18.7 What step 0 says, and what it changed in the design
+
+**The remedy goes on to step 1, with two arms**: the new head, and the network's own head for a
+royal captured within 64 plies.
+
+**The bonus compares sister moves with each other.** In Leela a move's bonus is its child's
+moves left less its parent's. I had built that, and before fixing its scale I measured it on
+the 1,044 positions of 18.5: the head's number after a move less its number before it.
+
+| | After a move less before it: median (quartiles) | Standard deviation | Of the mean over a position's moves | Between the moves of a position |
+| --- | --- | --- | --- | --- |
+| The head, log2 of the plies | +0.10 (-0.21 to +0.36) | 0.59 | 0.56 | 0.185 |
+| A royal within 64 plies | 0.000 (-0.006 to +0.006) | 0.050 | | 0.027 |
+
+A position and the positions after its moves have different sides to move, and the head rates
+them apart by 0.56 in log2 from position to position, without a lean to either side (mean
++0.07). That is three times what the moves differ by among themselves. Against the parent's
+number all sixteen moves would be beyond a cap of 0.3 on the same side in 24 % of the positions,
+and the bonus would tell nothing there. So the bonus of a move is now its number less the
+*median* of the numbers of the node's moves that the search looked at: the comparison that 18.5
+measured. It also follows that a mean over the visits below a move, as in Leela, would mix
+positions of both sides to move; the number of a move is that of the position it leads to, and
+nothing deeper.
+
+**The bonus never counts against the capture of a royal** (18.5): for such a move it is not
+negative.
+
+### 18.8 Step 1: what is built
+
+- **The search** (`src/search.cpp`, options `--near-slope`, `--near-cap`, `--near-threshold`,
+  `--near-win` of `tk-az play`; off by default). Where the root's value is at the threshold or
+  more for its mover, a move of the root, and of every node below it at which that side moves,
+  gets `slope × (its nearness − the median of its sisters')`, capped, added to its value in the
+  choice of the move only. The values that are recorded and the improved policy, which is the
+  policy target, are without it, as you ordered for the test. The side behind gets no bonus. A
+  move that wins by the rules is as near as can be. A record played with the option says so in
+  its game header (flag 8).
+- **The server** answers a request that asks for it with two more numbers a position, the
+  nearness of a win for the mover and for the opponent; what they are is said by the network
+  file. Requests and answers of before are unchanged, and a network of the series has no such
+  file.
+- **With the option off nothing changes**: the records and the CSV of the new build are byte for
+  byte those of the installed one (one thread, the same seed). With the option on and a
+  threshold that is never reached, only the flag differs. The run's binaries in `az/build` were
+  not rebuilt; the new build is in `az/build_near`.
+- Tests: the search (5,476 checks), the worker (19,964,237), the server with both builds (61),
+  `tests/test_left.py` (57), `tests/test_train.py` (652); no failure.
+
+**The two arms and their settings**, fixed here and not fitted. One setting an arm; a second
+setting after the results would be a new test with limits of its own.
+
+| Arm | The nearness of a move | Slope | Cap | Threshold | A win by the rules |
+| --- | --- | --- | --- | --- | --- |
+| Plies | minus the mean of log2(plies to the end) under the new head, in the position after the move | 0.1 a unit of log2 | 0.03 | 0.9 | 0 (one ply) |
+| Royal | the network's own head: a royal of the side behind captured within 64 plies | 0.6 a unit of probability | 0.03 | 0.9 | 1 |
+
+- *The cap, 0.03 in value (win less loss).* It is the standard deviation of the search's values
+  between the root moves of a decided position (0.0315) and near Leela's (0.0345). At the root
+  it is one logit of the score in a full search and 0.8 in a fast one. It can turn the choice
+  between moves the search values alike (the move played is 0.14 logits above the nearest move
+  in the median); it cannot buy a move that the search values 0.06 lower.
+- *The slope: the cap is reached at twice the standard deviation of the signal between sister
+  moves* (18.5): 0.29 in log2 for the plies, a factor of 1.22; 0.05 in probability for the
+  royal head. The same rule for both arms.
+- *The threshold, 0.9*, is the value from which a position counts as decided everywhere in
+  section 17.
+- *What to expect of the plies arm, from 18.5:* the nearest of sixteen moves gets about +0.02,
+  and about half of that is noise of the head. Its effect, if it has one, has to come from many
+  moves in a row, each leaning a little.
+
+For the positions played on, each network answers with its own head. The head was fitted on the
+frozen networks of iterations 24, 12 and 4 as on that of 36, on the same rows:
+
+| Network of iteration | Rank correlation with the real plies (ended episodes held out) | Pairs with a known order that it orders right | in decided positions | The two halves' heads agree | Error in log2 |
+| --- | --- | --- | --- | --- | --- |
+| 36 | 0.685 | 84.2 % | 79.4 % | 0.85 | 1.69 |
+| 24 | 0.676 | 83.9 % | 78.8 % | 0.86 | 1.71 |
+| 12, 4 | being fitted as this is written; added here when done | | | | |
+
+### 18.9 The limits of step 1, named before the test
+
+Two tests. In both, the arm without the bonus is the same search from the same positions.
+
+**F. Finishing against the baseline: the yardstick.** The finishing test of the checkpoint: 800
+positions that the search values at 0.9 or more for a side (the 400 of the checkpoint after
+iteration 36 and the 400 of the fixed set), the search of self-play with the network of
+iteration 36 as the side ahead, the baseline as the defender, cut at 2,048 plies. Today the
+search wins within 1,024 plies as often as the baseline does as the side ahead: +0.8 ± 2.6 and
++0.0 ± 2.5 points.
+
+- *F1, the limit:* with the bonus the search wins within 1,024 plies in more positions than the
+  baseline, by more than **three** standard errors of the difference taken position by
+  position, on the 800 positions together; and the difference is above zero on each set of 400.
+  Three and not two because you ask for "clearly"; with a standard error of about 1.8 points it
+  means more than 5 points.
+- *F2, that the gain is the bonus's:* it also wins within 1,024 plies in more positions than
+  the same search without the bonus, by more than two standard errors. The search without the
+  bonus is played once more for this with the new build, and the limit is against that run; the
+  checkpoint's own run is reported next to it, so that the two show what a repeat alone changes.
+- *F3, the bonus must not cost a win:* the side ahead with the bonus does not lose or draw more
+  positions than without (today it loses none), and by the cut at 2,048 plies it does not win
+  fewer by more than two standard errors.
+
+Reported without a limit: the wins within 128, 512 and 2,048 plies, the plies of the wins, and
+the ratio of the plies where both arms win.
+
+**P. The last positions of games at the limit, played on** (17.3): the 85 positions, the same
+two networks in the same colours, the search of a match, another 10,000 plies; both networks
+answer with the nearness of the arm and the bonus acts for whichever side is ahead. Without the
+bonus 38 of 85 end, 7 within 1,000 plies more and 14 within 2,500.
+
+- *P1, the limit:* more games decided within 2,000 plies more than without the bonus, by more
+  than two standard errors of the difference taken position by position.
+- *P2:* no more leads lost than without. Of the 40 positions led at 0.9 or more, the games the
+  side ahead loses (none without), and the games in which its value, as a mean over 200 plies,
+  falls under 0.5 at some time; neither count may be higher than without.
+
+**What follows.** An arm that passes F1, F2, F3, P1 and P2 is one I would propose for step 2,
+on your word, with the question of the policy target for you to decide on its numbers. An arm
+that passes F and not P, or P and not F, is reported as that and not proposed. If neither arm
+passes F1, the remedy in this form ends, and I say so. The limits are not changed after the
+results.
+
+**What it costs.** A finishing run of 400 positions takes 13 minutes of the GPU alone and
+longer next to the run; there are six (two sets, the search again, and the two arms). The
+positions played on took 7 hours without the bonus, and take about that for each arm. All of it
+runs detached on GPU 0 next to the run, with `TKAZ_BUILD` at the new build; the series' files
+and binaries are not touched.
+
+### 18.10 The state
+
+- Changed in the method on the evening of 16 December, on your decisions: T4, the fixed set and
+  its stop, what a checkpoint reports. The engine is untouched.
+- The run: the network of size M is in training (128,000 of 245,270 steps at 20:50; the end is
+  now expected about 06:00 on 17 December). Then its match of 100 games against the network of
+  iteration 36, the decision on the size, and the next period, by themselves.
+- Step 0 is done; its numbers are in `probe/left` of the run (`head_0036.json`,
+  `games_0036.json`, `sisters_0036.json`), the commands in the head of `python/left.py`.
+- Step 1: built and tested. Played so far: only the search *without* the bonus, once more, on
+  the finishing positions (started before this section was pushed; it has no bonus). No game
+  with the bonus has been played. The arms start when this section is pushed.
+- Step 2 waits for your word.
