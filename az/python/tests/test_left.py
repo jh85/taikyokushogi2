@@ -151,8 +151,9 @@ def test_options():
     class a:
         arm, slope, cap, threshold = "left", 0.1, 0.03, 0.9
     check(left.near_options(a) == ["--near-slope", "0.1", "--near-cap", "0.03", "--near-threshold", "0.9", "--near-win", "0.0"], "the options of the search with the bonus")
-    a.arm = "royal64"
-    check(left.near_options(a)[-1] == "1.0", "a win by the rules is as near as a royal head can say")
+    a.arm, a.slope = "royal64", None
+    check(left.near_options(a) == ["--near-slope", "0.6", "--near-cap", "0.03", "--near-threshold", "0.9", "--near-win", "1.0"],
+          "the slope of the arm, and a win by the rules as near as a royal head can say")
     a.arm = "none"
     check(left.near_options(a) == [], "none: the same search without")
 

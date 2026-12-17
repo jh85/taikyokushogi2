@@ -757,6 +757,12 @@ def net_main(a):
 # ---------------------------------------------------------------- step 1: the search with the bonus for the nearer win
 
 ARMS = {"left": 0.0, "royal64": 1.0, "royal16": 1.0}        # the nearness of a win by the rules (SearchParams::nearWin)
+# The bonus on the value (win less loss) for one unit of nearness: the cap of 0.03 is reached at twice the
+# standard deviation that two heads trained on different episodes both carry between the root moves of a
+# decided position (0.143 in log2 of the plies; 0.026 in the probability of a royal within 64 plies). Named
+# before the test (az/REPORT_restart.md, 18.8) and not fitted.
+SLOPES = {"left": 0.1, "royal64": 0.6, "royal16": 0.6}
+CAP = 0.03
 SEED_FINISH, SEED_ON = 20261212, 20261216                   # the seeds of the arms without the bonus (endings.py finish, limit.py play)
 
 
@@ -764,7 +770,8 @@ def near_options(a):
     """The options of `tk-az play` for the bonus; arm "none": the same search without it."""
     if a.arm == "none":
         return []
-    return ["--near-slope", str(a.slope), "--near-cap", str(a.cap), "--near-threshold", str(a.threshold), "--near-win", str(ARMS[a.arm])]
+    slope = SLOPES[a.arm] if a.slope is None else a.slope
+    return ["--near-slope", str(slope), "--near-cap", str(a.cap), "--near-threshold", str(a.threshold), "--near-win", str(ARMS[a.arm])]
 
 
 def needs_bonus():
@@ -1091,8 +1098,8 @@ def main():
         p.add_argument("--run", required=True)
         p.add_argument("--series", default="iter2")
         p.add_argument("--arm", required=True, choices=["none"] + list(ARMS), help="what the nearness of a win is; none: the same search without the bonus")
-        p.add_argument("--slope", type=float, default=0.1, help="the bonus on the value (win less loss) for one unit of nearness")
-        p.add_argument("--cap", type=float, default=0.03, help="the bonus at most")
+        p.add_argument("--slope", type=float, default=None, help="the bonus on the value (win less loss) for one unit of nearness (default: SLOPES of the arm)")
+        p.add_argument("--cap", type=float, default=CAP, help="the bonus at most")
         p.add_argument("--threshold", type=float, default=0.9, help="the root's value from which its mover counts as ahead")
         if name == "finish":
             p.add_argument("--net", required=True, help="the iteration whose network plays the side ahead")
