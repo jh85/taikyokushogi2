@@ -612,6 +612,149 @@ static void testTrace(const PieceValues& v) {
     CHECK(one == 8 && fifteen == 2 && n.traceMoves.empty() && n.trace.empty());
 }
 
+// The test of the bonus for the nearer win (SearchParams::nearSlope): the nearness comes with the answers.
+static bool g_nearFlip = false;
+static float nearOf(const Encoded& e, int which) {
+    uint64_t h = 1469598103934665603ULL;
+    for (int s = 0; s < NSQ; ++s) h = (h ^ e.board[s]) * 1099511628211ULL;
+    const float x = float((h >> 20) % 1000) / 1000.0f;
+    return (g_nearFlip ? 1.0f - x : x) + (which ? 0.25f : 0.0f);      // for the mover, for the opponent
+}
+
+static SearchResult runNear(Search& s, Game& game, const SearchParams& p, Rng& rng, const Net& net, bool give = true) {
+    s.start(game, Context(), p, rng);
+    std::vector<float> logits;
+    float value[3];
+    while (!s.done()) {
+        const std::vector<EvalRequest> pend = s.pending();
+        for (const EvalRequest& r : pend) {
+            net(*r.enc, value, logits);
+            const float near[2] = {nearOf(*r.enc, 0), nearOf(*r.enc, 1)};
+            s.supply(r.node, value, logits.data(), give ? near : nullptr);
+        }
+        s.advance();
+    }
+    return s.result();
+}
+
+static void testNear(const PieceValues& v) {
+    Encoder enc(v);
+    Search s(v, enc);
+    Position start;
+    loadSfen(kStartSfen, start);
+    // a search of one ply, no noise: every sampled move has one visit, a position at which the other side moves
+    SearchParams p;
+    p.gumbelScale = 0;
+    p.m = 16;
+    p.n = 16;
+    auto same = [](const SearchResult& a, const SearchResult& b) {
+        bool ok = a.move == b.move && a.moves.size() == b.moves.size() && a.mix.scalar() == b.mix.scalar();
+        for (size_t i = 0; ok && i < a.moves.size(); ++i)
+            ok = a.moves[i].move == b.moves[i].move && a.moves[i].visits == b.moves[i].visits && a.moves[i].q.scalar() == b.moves[i].q.scalar();
+        return ok;
+    };
+    Game game(start);
+    Rng r0(3), r1(3), r2(3), r3(3), r4(3), r5(3);
+    const SearchResult plain = run(s, game, Context(), p, r0, uniformNet);
+    // off: the nearness that comes with the answers changes nothing
+    const SearchResult off = runNear(s, game, p, r1, uniformNet);
+    CHECK(!s.wantsNear() && same(plain, off) && off.moves[0].bonus == 0);
+    // on, the root's mover always "ahead": the move whose position is nearest is chosen, with the bonus the rule gives
+    SearchParams on = p;
+    on.nearSlope = 0.1f;
+    on.nearCap = 1;
+    on.nearThreshold = -1;
+    const SearchResult a = runNear(s, game, on, r2, uniformNet);
+    CHECK(s.wantsNear() && a.moves.size() == 16 && a.rootNear >= 0 && a.rootNear < 1);
+    float best = -1;
+    bool rule = true, differ = false;
+    for (const RootMove& m : a.moves) {
+        best = std::max(best, m.near);
+        rule &= m.visits == 1 && m.near >= 0.25f && std::fabs(m.bonus - 0.1f * (m.near - a.rootNear)) < 1e-6f;       // the opponent moves there: its second number
+        differ |= m.near != a.moves[0].near;
+    }
+    CHECK(rule && differ && a.moves[0].near == best && a.move == int(a.moves[0].move));
+    // with the nearness turned round the choice is another move: the farthest of before
+    g_nearFlip = true;
+    Rng r7(3);
+    const SearchResult t = runNear(s, game, on, r7, uniformNet);
+    g_nearFlip = false;
+    float worst = 2;
+    uint16_t farthest = 0;
+    for (const RootMove& m : a.moves)
+        if (m.near < worst) {
+            worst = m.near;
+            farthest = m.move;
+        }
+    CHECK(t.move == int(farthest) && t.move != a.move);
+    // the values that are recorded are without the bonus
+    for (const RootMove& m : a.moves) CHECK(std::fabs(m.q.scalar()) < 1e-6f);
+    // the cap
+    on.nearCap = 0.001f;
+    const SearchResult c = runNear(s, game, on, r3, uniformNet);
+    for (const RootMove& m : c.moves) CHECK(std::fabs(m.bonus) <= 0.001f + 1e-9f);
+    CHECK(c.moves[0].bonus == 0.001f);
+    // the root's mover is not ahead (its value is 0, the threshold 0.5): no bonus, the same search as without
+    on.nearCap = 1;
+    on.nearThreshold = 0.5f;
+    const SearchResult b = runNear(s, game, on, r4, uniformNet);
+    CHECK(same(plain, b) && b.moves[0].bonus == 0);
+    // deeper: the bonus acts inside the tree only where the root's mover moves, and the search still spends its simulations
+    SearchParams deep = on;
+    deep.m = 4;
+    deep.n = 64;
+    deep.nearThreshold = -1;
+    const SearchResult d = runNear(s, game, deep, r5, uniformNet);
+    int visits = 0;
+    for (const RootMove& m : d.moves) visits += m.visits;
+    CHECK(visits == 64 && d.kind == RootKind::Searched);
+    // a visit that ends in a win by the rules for the root's mover has the nearness nearWin
+    const Position pos = build(SENTE, {{"19jj", "KI"}, {"18jj", "CP"}, {"30a", "ki"}, {"30e", "RO"}});
+    Game won(pos);
+    SearchParams w = on;
+    w.rootWins = false;          // or the root would play the win at once
+    w.rootTest = false;
+    w.m = 400;
+    w.n = 400;
+    w.nearThreshold = -1;
+    w.nearWin = 7;
+    Rng r6(5);
+    const SearchResult e = runNear(s, won, w, r6, uniformNet);
+    int wins = 0;
+    for (const RootMove& m : e.moves)
+        if (m.visits && m.q.w >= 1.0f) {
+            ++wins;
+            CHECK(m.near == 7.0f);
+        }
+    CHECK(wins >= 1);
+    const Move& m = s.rootLegal()[size_t(e.engineMove)];
+    won.play(m, s.rootLegal().capsOf(m));
+    CHECK(won.pos.royals[GOTE] == 0);
+    // the bonus of a move that captures a royal is not negative, whatever the nearness after it
+    const Position two = build(SENTE, {{"19jj", "KI"}, {"18jj", "CP"}, {"19a", "ki"}, {"30a", "cp"}, {"30e", "RO"}});
+    Game g2(two);
+    SearchParams c2 = on;
+    c2.m = 400;
+    c2.n = 400;
+    c2.nearThreshold = -1;
+    c2.nearSlope = 10;           // with it every move is at the cap, above or below
+    c2.nearCap = 0.02f;
+    Rng r8(5);
+    const SearchResult k = runNear(s, g2, c2, r8, uniformNet);
+    const Encoded& re = s.rootEncoded();
+    int captures = 0, below = 0;
+    for (const RootMove& mv : k.moves) {
+        if (!mv.visits) continue;
+        if (re.royalsCaptured[mv.move] > 0) {
+            ++captures;
+            CHECK(mv.bonus >= 0);
+        } else if (mv.bonus < 0) {
+            ++below;
+        }
+    }
+    CHECK(captures >= 1 && below >= 1);
+}
+
 int main() {
     initTables();
     PieceValues v;
@@ -632,6 +775,7 @@ int main() {
     testAids(v);
     testRootTest(v);
     testTrace(v);
+    testNear(v);
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

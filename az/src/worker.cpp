@@ -110,6 +110,17 @@ public:
         }
         return "";
     }
+    std::string evaluateNear(uint32_t network, const std::vector<const Encoded*>& batch, std::vector<float>& values, std::vector<float>& logits,
+                             std::vector<float>& near) override {
+        near.clear();
+        for (const Encoded* e : batch) {
+            uint64_t h = 1469598103934665603ULL ^ network;
+            for (int s = 0; s < NSQ; ++s) h = (h ^ e->board[s]) * 1099511628211ULL;
+            h = splitmix64(h ^ uint64_t(e->mover) ^ 0x6E656172ULL);
+            for (uint64_t k = 0; k < 2; ++k) near.push_back(float(splitmix64(h + k) >> 40) * (1.0f / 16777216.0f));     // in [0, 1)
+        }
+        return evaluate(network, batch, values, logits);
+    }
 };
 
 }  // namespace
@@ -139,6 +150,7 @@ struct Slot {
     const Job* job = nullptr;
     size_t jobIndex = 0;
     uint32_t plies = 0, network = 0;
+    bool near = false;           // its search wants the nearness of a win with the answers (a test)
     bool waiting = false;        // its search has positions out
     bool last = false;           // that search is of the last position of a truncated episode
     bool full = false;
@@ -195,7 +207,7 @@ private:
         std::vector<const Encoded*> batch;
         std::vector<std::pair<Slot*, int>> refs;
         std::vector<uint32_t> networks;
-        std::vector<float> values, logits;
+        std::vector<float> values, logits, near;
         while (!sh_.failed) {
             for (Slot& s : slots_)
                 while (!s.job && take(s)) drive(s);
@@ -206,19 +218,21 @@ private:
             for (uint32_t net : networks) {
                 batch.clear();
                 refs.clear();
+                bool wantNear = false;
                 for (Slot& s : slots_) {
                     if (!s.waiting || s.network != net) continue;
+                    wantNear |= s.near;
                     for (const EvalRequest& r : s.search->pending()) {
                         batch.push_back(r.enc);
                         refs.emplace_back(&s, r.node);
                     }
                 }
-                const std::string err = evaluator_->evaluate(net, batch, values, logits);
+                const std::string err = wantNear ? evaluator_->evaluateNear(net, batch, values, logits, near) : evaluator_->evaluate(net, batch, values, logits);
                 if (!err.empty()) return sh_.fail(err);
                 ++frames_;
                 size_t at = 0;
                 for (size_t i = 0; i < batch.size(); ++i) {
-                    refs[i].first->search->supply(refs[i].second, values.data() + 3 * i, logits.data() + at);
+                    refs[i].first->search->supply(refs[i].second, values.data() + 3 * i, logits.data() + at, wantNear ? near.data() + 2 * i : nullptr);
                     at += batch[i]->moves();
                 }
             }
@@ -269,8 +283,9 @@ private:
         g.archiveId = job.archiveId;
         g.startKind = job.startKind;
         g.senteAgent = job.senteAgent;
+        const bool nearBonus = opt_.agent[0].params.nearSlope > 0 || opt_.agent[1].params.nearSlope > 0;
         g.flags = uint8_t((opt_.endAtBareRoyals ? kGameBareRoyalsEnd : 0) | (opt_.recordFastDetail ? kGameFastDetail : 0) |
-                          (opt_.finalSearch ? kGameFinalSearch : 0));
+                          (opt_.finalSearch ? kGameFinalSearch : 0) | (nearBonus ? kGameNearBonus : 0));
         g.horizon = job.horizon;
         g.moveLimit = uint32_t(opt_.moveLimit);
         g.ctx = s.ctx;
@@ -319,6 +334,7 @@ private:
             }
             s.last = last;
             s.network = a.network;
+            s.near = p.nearSlope > 0;
             s.search->start(game, s.ctx, p, s.rng);
             if (!s.search->done()) {
                 s.waiting = true;
@@ -436,7 +452,8 @@ std::string runWorker(const WorkerOptions& opt, const PieceValues& values, const
                   "EpisodeEnd starts with the engine's EndReason");
     for (const AgentSpec& a : opt.agent)
         if (a.kind == AgentKind::Search && (a.params.m < 1 || a.params.n < 0 || a.fastM < 1 || a.fastN < 0 || a.params.m > 65535 ||
-                                            a.params.n > 65535 || a.params.evenVisits < 0 || a.params.evenVisits > 65535))
+                                            a.params.n > 65535 || a.params.evenVisits < 0 || a.params.evenVisits > 65535 ||
+                                            a.params.nearSlope < 0 || a.params.nearCap < 0))
             return "search settings out of range";
     if (opt.endAtBareRoyals && !(opt.bareRoyalTable && opt.bareRoyalTable->loaded())) return "the stop at bare royals needs the bare-royal table";
     summaries.assign(jobs.size(), GameSummary());

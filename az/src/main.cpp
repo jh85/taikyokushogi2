@@ -576,6 +576,11 @@ int playMain(Args a) {
         else if (opt == "--no-final-search") w.finalSearch = false;
         else if (opt == "--fast-detail") w.recordFastDetail = true;
         else if (opt == "--even-visits") sp.evenVisits = std::atoi(a.value(opt));    // a measurement, not a search
+        // a test, off by default: the bonus for the nearer win (SearchParams::nearSlope)
+        else if (opt == "--near-slope") sp.nearSlope = float(std::atof(a.value(opt)));
+        else if (opt == "--near-cap") sp.nearCap = float(std::atof(a.value(opt)));
+        else if (opt == "--near-threshold") sp.nearThreshold = float(std::atof(a.value(opt)));
+        else if (opt == "--near-win") sp.nearWin = float(std::atof(a.value(opt)));
         else if (opt == "--trace-q") w.tracePath = a.value(opt);
         else if (opt == "--b-match") bMatch = true;
         else if (opt == "--threads") w.threads = std::atoi(a.value(opt));
@@ -714,6 +719,7 @@ int main(int argc, char** argv) {
                      "                  [--material-scale 0.1] [--material-flat 0] [--root-temp 1] [--sample-improved 0] [--limit L]\n"
                      "                  [--bare-royals-end [--bare-royals-table FILE]] [--no-final-search] [--fast-detail]\n"
                      "                  [--b-match] [--even-visits K --trace-q FILE] [--threads T] [--slots G] [--seed S]\n"
+                     "                  [--near-slope X --near-cap X --near-threshold X --near-win X]   (a test: the bonus for the nearer win)\n"
                      "players: random, avoid, nomate, baseline\n"
                      "agents: net[:ID] (the network with the search), policy[:ID] (the network's policy alone), or a player\n");
         return 2;

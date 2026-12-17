@@ -17,6 +17,7 @@ namespace {
 
 constexpr uint32_t kVersion = 1;
 constexpr uint32_t kRequest = 0x51524B54, kReply = 0x50524B54;       // "TKRQ", "TKRP"
+constexpr uint32_t kRequestNear = 0x4E524B54, kReplyNear = 0x4E504B54;   // "TKRN", "TKPN": with the nearness of a win
 constexpr uint32_t kHello = 0x49484B54, kWelcome = 0x4F484B54;       // "TKHI", "TKHO"
 constexpr uint32_t kError = 0x52454B54;                              // "TKER"
 
@@ -28,7 +29,7 @@ void put(std::vector<uint8_t>& out, const T* data, size_t count) {
 
 }  // namespace
 
-void packRequest(uint32_t network, const std::vector<const Encoded*>& batch, std::vector<uint8_t>& out) {
+void packRequest(uint32_t network, const std::vector<const Encoded*>& batch, std::vector<uint8_t>& out, bool near) {
     size_t moves = 0, caps = 0;
     for (const Encoded* e : batch) {
         moves += e->moves();
@@ -36,7 +37,7 @@ void packRequest(uint32_t network, const std::vector<const Encoded*>& batch, std
     }
     out.clear();
     out.reserve(24 + batch.size() * (NSQ * 2 + size_t(kPlanes) * NSQ + size_t(kGlobals) * 4 + 4) + moves * 8 + caps * 6);
-    const uint32_t header[6] = {kRequest, kVersion, network, uint32_t(batch.size()), uint32_t(moves), uint32_t(caps)};
+    const uint32_t header[6] = {near ? kRequestNear : kRequest, kVersion, network, uint32_t(batch.size()), uint32_t(moves), uint32_t(caps)};
     put(out, header, 6);
     for (const Encoded* e : batch) put(out, e->board, NSQ);
     for (const Encoded* e : batch) put(out, &e->planes[0][0], size_t(kPlanes) * NSQ);
@@ -118,7 +119,18 @@ public:
 
     std::string evaluate(uint32_t network, const std::vector<const Encoded*>& batch, std::vector<float>& values,
                          std::vector<float>& logits) override {
-        packRequest(network, batch, frame_);
+        return ask(network, batch, values, logits, nullptr);
+    }
+    std::string evaluateNear(uint32_t network, const std::vector<const Encoded*>& batch, std::vector<float>& values,
+                             std::vector<float>& logits, std::vector<float>& near) override {
+        return ask(network, batch, values, logits, &near);
+    }
+
+private:
+    // The reply to a request: value logits [n, 3], with `near` the nearness [n, 2], then one logit per move.
+    std::string ask(uint32_t network, const std::vector<const Encoded*>& batch, std::vector<float>& values, std::vector<float>& logits,
+                    std::vector<float>* near) {
+        packRequest(network, batch, frame_, near != nullptr);
         if (!sendAll(frame_.data(), frame_.size())) return std::string("sending to the server: ") + std::strerror(errno);
         uint32_t header[6];
         if (!recvAll(header, sizeof(header))) return "the server closed the connection or did not answer";
@@ -128,17 +140,21 @@ public:
         }
         size_t moves = 0;
         for (const Encoded* e : batch) moves += e->moves();
-        if (header[0] != kReply || header[3] != batch.size() || header[4] != moves) return "the reply does not fit the request";
-        half_.resize(batch.size() * 3 + moves);
+        if (header[0] != (near ? kReplyNear : kReply) || header[3] != batch.size() || header[4] != moves) return "the reply does not fit the request";
+        const size_t extra = near ? batch.size() * 2 : 0;
+        half_.resize(batch.size() * 3 + extra + moves);
         if (!recvAll(half_.data(), half_.size() * 2)) return "the server closed the connection or did not answer";
         values.resize(batch.size() * 3);
         logits.resize(moves);
         for (size_t i = 0; i < values.size(); ++i) values[i] = fromHalf(half_[i]);
-        for (size_t i = 0; i < moves; ++i) logits[i] = fromHalf(half_[values.size() + i]);
+        if (near) {
+            near->resize(extra);
+            for (size_t i = 0; i < extra; ++i) (*near)[i] = fromHalf(half_[values.size() + i]);
+        }
+        for (size_t i = 0; i < moves; ++i) logits[i] = fromHalf(half_[values.size() + extra + i]);
         return "";
     }
 
-private:
     bool sendAll(const void* data, size_t size) {
         const char* p = static_cast<const char*>(data);
         while (size > 0) {

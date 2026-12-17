@@ -56,6 +56,8 @@ int Search::newNode() {
     nd.irreversibleIn = nd.checkIn = nd.decided = nd.expanded = false;
     nd.visits = 0;
     nd.raw = Wdl();
+    nd.rootSide = true;
+    nd.near = 0;
     return int(used_++);
 }
 
@@ -218,6 +220,7 @@ int Search::makeChild(int parent, int move) {
     makeMove(nd.pos, m, caps, u);
     nd.parent = parent;
     nd.parentMove = uint16_t(move);
+    nd.rootSide = !pn.rootSide;
     nd.irreversibleIn = m.ncap > 0 || m.promote;
     nd.checkIn = (pn.enc.flags[size_t(move)] & kFlagCheck) != 0;
     nd.ctx.ply = pn.ctx.ply + 1;
@@ -226,7 +229,7 @@ int Search::makeChild(int parent, int move) {
     nd.ctx.lastFrom = m.from;
     nd.ctx.lastTo = m.to;
     nd.ctx.lastCaptured.assign(caps, caps + m.ncap);
-    pn.edges.push_back(Edge{uint16_t(move), c, 0, Wdl()});
+    pn.edges.push_back(Edge{uint16_t(move), c, 0, Wdl(), 0.0f});
     if (decide(c)) return c;
     if (!prepare(c)) return c;
     pending_.push_back(EvalRequest{&nd.enc, c});
@@ -285,8 +288,10 @@ void Search::applyAids(Node& nd) {
     }
 }
 
-void Search::supply(int node, const float* valueLogits, const float* moveLogits) {
+void Search::supply(int node, const float* valueLogits, const float* moveLogits, const float* near) {
     Node& nd = *nodes_[size_t(node)];
+    nd.near = near ? near[nd.rootSide ? 0 : 1] : 0.0f;
+    if (node == 0) result_.rootNear = nd.near;
     const size_t n = nd.enc.moves();
     const float temp = node == 0 ? params_.rootPriorTemp : 1.0f;
     for (size_t i = 0; i < n; ++i)
@@ -301,6 +306,13 @@ void Search::supply(int node, const float* valueLogits, const float* moveLogits)
 void Search::backup(int node, Wdl value) {
     int c = node;
     ++nodes_[size_t(c)]->visits;
+    // The nearness of a win for the root's mover that this visit ends with (SearchParams::nearSlope).
+    float near = 0;
+    if (params_.nearSlope > 0) {
+        const Node& leaf = *nodes_[size_t(node)];
+        if (!leaf.decided) near = leaf.near;
+        else near = (leaf.rootSide ? leaf.raw.w : leaf.raw.l) >= 1.0f ? params_.nearWin : nodes_[0]->near;
+    }
     while (nodes_[size_t(c)]->parent >= 0) {
         Node& cn = *nodes_[size_t(c)];
         Node& pn = *nodes_[size_t(cn.parent)];
@@ -310,9 +322,19 @@ void Search::backup(int node, Wdl value) {
         e->sum.w += value.w;
         e->sum.d += value.d;
         e->sum.l += value.l;
+        e->sumNear += near;
         ++pn.visits;
         c = cn.parent;
     }
+}
+
+float Search::nearBonus(const Node& nd, const Edge& e) const {
+    if (params_.nearSlope <= 0 || !nd.rootSide || !e.visits) return 0.0f;
+    if (mixValue(*nodes_[0]).scalar() < params_.nearThreshold) return 0.0f;       // the root's mover is not ahead
+    const float bonus = std::clamp(params_.nearSlope * (e.sumNear / float(e.visits) - nd.near), -params_.nearCap, params_.nearCap);
+    // A capture of a royal is never held back: the nearness is not trained to compare the position
+    // after it with positions in which that royal still stands to be taken.
+    return nd.enc.royalsCaptured[e.move] > 0 ? std::max(bonus, 0.0f) : bonus;
 }
 
 Wdl Search::mixValue(const Node& nd) const {
@@ -345,8 +367,13 @@ int Search::selectInterior(const Node& nd) {
     work_.resize(n);
     const float base = sigma(mix01, most);
     for (size_t i = 0; i < n; ++i) work_[i] = nd.logit[i] + base;
+    const bool near = params_.nearSlope > 0 && nd.rootSide;
     for (const Edge& e : nd.edges)
-        if (e.visits) work_[e.move] = nd.logit[e.move] + sigma((e.sum.scalar() / e.visits + 1) * 0.5f, most);
+        if (e.visits) {
+            float q = e.sum.scalar() / e.visits;
+            if (near) q += nearBonus(nd, e);
+            work_[e.move] = nd.logit[e.move] + sigma((q + 1) * 0.5f, most);
+        }
     float mx = kNegInf;
     for (float x : work_) mx = std::max(mx, x);
     double sum = 0;
@@ -395,7 +422,9 @@ std::vector<std::pair<int, int>> Search::schedule(int candidates, int n) {
 
 float Search::score(const RootMove& c, int maxVisits) const {
     const Node& root = *nodes_[0];
-    const float q01 = c.visits ? (c.q.scalar() + 1) * 0.5f : (mixValue(root).scalar() + 1) * 0.5f;
+    float q = c.visits ? c.q.scalar() : mixValue(root).scalar();
+    if (params_.nearSlope > 0 && c.visits) q += c.bonus;
+    const float q01 = (q + 1) * 0.5f;
     return c.gumbel + root.logit[c.move] + sigma(q01, maxVisits);
 }
 
@@ -525,6 +554,10 @@ void Search::finishPhase() {
         const Edge* e = findEdge(root, cands_[a].move);
         cands_[a].visits = e ? e->visits : 0;
         if (e && e->visits) cands_[a].q = Wdl{e->sum.w / e->visits, e->sum.d / e->visits, e->sum.l / e->visits};
+        if (params_.nearSlope > 0 && e && e->visits) {
+            cands_[a].near = e->sumNear / float(e->visits);
+            cands_[a].bonus = nearBonus(root, *e);
+        }
     }
     std::stable_sort(cands_.begin(), cands_.begin() + long(alive_),
                      [&](const RootMove& a, const RootMove& b) { return score(a, most) > score(b, most); });
@@ -595,6 +628,7 @@ void Search::finish() {
         const Edge* e = findEdge(root, c.move);
         c.visits = e ? e->visits : 0;
         if (e && e->visits) c.q = Wdl{e->sum.w / e->visits, e->sum.d / e->visits, e->sum.l / e->visits};
+        if (params_.nearSlope > 0 && e && e->visits) c.near = e->sumNear / float(e->visits);     // the bonus stays the one of the last ranking
     }
     int chosen = 0;                              // cands_ is sorted by the final score: the survivor is first
     result_.moves = cands_;

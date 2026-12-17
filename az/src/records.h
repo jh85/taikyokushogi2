@@ -90,6 +90,7 @@ struct GameHeader {
 constexpr uint8_t kGameBareRoyalsEnd = 1;    // the option was on
 constexpr uint8_t kGameFastDetail = 2;       // the detail of fast searches was recorded too
 constexpr uint8_t kGameFinalSearch = 4;      // a truncated episode ends with a search of its last position
+constexpr uint8_t kGameNearBonus = 8;        // an agent searched with the bonus for the nearer win (SearchParams::nearSlope, a test)
 
 struct PlyRecord {
     uint16_t from, to, mid[3];   // the move, as the engine's Move (engine squares)

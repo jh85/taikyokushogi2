@@ -22,15 +22,23 @@ public:
     // what went wrong.
     virtual std::string evaluate(uint32_t network, const std::vector<const Encoded*>& batch, std::vector<float>& values,
                                  std::vector<float>& logits) = 0;
+    // The same with the nearness of a win (SearchParams::nearSlope, a test): near has two numbers per
+    // position, for the mover and for the opponent; higher is nearer. An evaluator that has none
+    // answers with zeros.
+    virtual std::string evaluateNear(uint32_t network, const std::vector<const Encoded*>& batch, std::vector<float>& values,
+                                     std::vector<float>& logits, std::vector<float>& near) {
+        near.assign(batch.size() * 2, 0.0f);
+        return evaluate(network, batch, values, logits);
+    }
 };
 using EvaluatorFactory = std::function<std::unique_ptr<Evaluator>(std::string& error)>;   // one per thread
 
 // Stand-ins for tests and for measuring the worker alone. "uniform": all logits 0. "hash": logits
-// that depend on the position only, in a fixed pseudo-random way.
+// that depend on the position only, in a fixed pseudo-random way (and so does its nearness of a win).
 EvaluatorFactory standInEvaluator(const std::string& name);
 
-// The frame of a request (az/python/tkaz/wire.py).
-void packRequest(uint32_t network, const std::vector<const Encoded*>& batch, std::vector<uint8_t>& out);
+// The frame of a request (az/python/tkaz/wire.py). near: one that asks for the nearness of a win too.
+void packRequest(uint32_t network, const std::vector<const Encoded*>& batch, std::vector<uint8_t>& out, bool near = false);
 // The checksum of the piece values in the handshake: FNV-1a over the table of tkaz_value_table.
 uint32_t valueChecksum(const PieceValues& v);
 // A connection to the server. `address`: host:port.

@@ -5,6 +5,7 @@
 engine/build/
 az/measure/build/
 az/build/
+az/build_*/
 
 # Python virtual environment (PyTorch for az/)
 .venv/

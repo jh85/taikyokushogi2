@@ -59,6 +59,19 @@ struct SearchParams {
     // The move played is drawn from the improved policy over all moves, not the survivor of the halving.
     bool sampleFromImproved = false;
 
+    // ---- A test (az/REPORT_restart.md, section 18): a bonus for the nearer win. Off by default (nearSlope
+    // 0); not a part of the method, and not on in self-play or in a match of the series. With its
+    // answer for a position the network then gives two more numbers: how near a win is for the mover
+    // and for the opponent (higher is nearer; Search::supply). Where the root's value (v_mix, win less
+    // loss) is nearThreshold or more for its mover, a move of the root, and of every node below it at
+    // which the root's mover moves, counts with
+    //     min(nearCap, max(-nearCap, nearSlope * (mean nearness of the move's visits - the node's own)))
+    // added to its value (win less loss), in the choice of the move only: the values that are
+    // recorded and the improved policy are without it. A visit that ends in a win by the rules for
+    // the root's mover has the nearness nearWin; one that ends otherwise by the rules, the root's own.
+    // The bonus of a move that captures a royal is not negative.
+    float nearSlope = 0, nearCap = 0, nearThreshold = 0.9f, nearWin = 0;
+
     // ---- A measurement, not a search (az/python/probe.py), and never on in self-play or a match.
     // Every sampled move gets this many visits and none is dropped; n is ignored. The result then
     // has the value of every sampled move after kTraceVisits visits (SearchResult::trace). 0: off.
@@ -76,6 +89,9 @@ struct RootMove {
     Wdl q;                       // mean result of its visits, for the mover of the root
     float gumbel = 0;            // its noise
     bool provenLoss = false;     // by the root test: the opponent has a win in 3 after it. Not visited
+    // With SearchParams::nearSlope: the mean nearness of a win for the root's mover over the move's
+    // visits, and the bonus its value had in the choice (0 where the root's mover is not ahead).
+    float near = 0, bonus = 0;
 };
 
 enum class RootKind : uint8_t {
@@ -105,6 +121,7 @@ struct SearchResult {
     std::vector<float> trace;
     int evaluations = 0;         // positions sent to the network
     int nodes = 0;
+    float rootNear = 0;          // with SearchParams::nearSlope: the nearness of a win for the root's mover at the root
 };
 
 // One position the search wants evaluated.
@@ -125,8 +142,11 @@ public:
     // The positions to evaluate before the search can go on. Empty exactly if done().
     const std::vector<EvalRequest>& pending() const { return pending_; }
     // The answer for one pending position: three value logits (win, draw, loss for its side to move)
-    // and one logit per move of its sorted list.
-    void supply(int node, const float* valueLogits, const float* moveLogits);
+    // and one logit per move of its sorted list. With SearchParams::nearSlope also `near`: how near
+    // a win is for its side to move and for the other side (two numbers; higher is nearer).
+    void supply(int node, const float* valueLogits, const float* moveLogits, const float* near = nullptr);
+    // Whether the answers have to come with the nearness (SearchParams::nearSlope is on).
+    bool wantsNear() const { return params_.nearSlope > 0; }
     // After every pending position was supplied.
     void advance();
     const SearchResult& result() const { return result_; }
@@ -148,6 +168,7 @@ private:
         int32_t child;
         uint16_t visits = 0;
         Wdl sum;              // of the results, for the parent's mover
+        float sumNear = 0;    // of the nearness of a win for the root's mover (SearchParams::nearSlope)
     };
     struct Node {
         Position pos;
@@ -163,6 +184,8 @@ private:
         bool decided = false;    // an ending by the rules, or a proven result: never expanded
         bool expanded = false;   // has priors
         int visits = 0;          // simulations through this node
+        bool rootSide = true;    // the mover of the node is the mover of the root
+        float near = 0;          // the network's nearness of a win for the root's mover (SearchParams::nearSlope)
     };
 
     int newNode();
@@ -195,6 +218,8 @@ private:
     void finish();
     void finishExact(RootKind kind, int engineMove, Wdl value);
     float score(const RootMove& c, int maxVisits) const;
+    // The bonus for the nearer win on the value of the move of edge `e` of node `nd`: see SearchParams.
+    float nearBonus(const Node& nd, const Edge& e) const;
     float sigma(float q01, int maxVisits) const { return (params_.cVisit + float(maxVisits)) * params_.cScale * q01; }
     double uniform();
 
