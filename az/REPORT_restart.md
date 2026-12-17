@@ -2679,3 +2679,54 @@ costs no value that can be measured here.
   the training of the M on GPU 0; about seven hours or more. Limits P1 and P2 as in 18.9.
 - Step 2, and whether the bonus enters the policy target, wait for your word, after P.
 - The run: the M is in training; then its match, the decision on the size, the next period.
+
+## 20. After your word of 17 December
+
+Added in the night of 2026-12-17, on your answer to section 19: you take the arm by the plies
+to the end; if it passes P1 and P2, step 2 begins without another word from you, in the choice
+of the move only; the policy target is decided later on a test; and in either case one more
+test is played, the finishing test with the network as the defender, with its limits named
+before. This section starts with that test. What is built for step 2 follows below as it is
+done.
+
+### 20.1 Test D: finishing against the network, the limits named before
+
+**The test.** The 800 positions of F (the 400 of the checkpoint after iteration 36 and the 400
+of the fixed set). The side ahead is the search of self-play with the network of iteration 36,
+once without the bonus and once with the bonus by the plies to the end, settings of 18.8. The
+defender is the same network with the same search, **without the bonus in both arms**: the
+server answers it with a nearness of zero, so that the two arms differ in the side ahead and
+in nothing else. Cut at 2,048 plies, the seed of F, one play-out a position and arm. The arm by
+a royal within 64 plies is not played; it is out by F3.
+
+This differs from self-play in one thing: there the bonus acts for whichever side is ahead, so
+a defender that turns the game gets it. Here it does not, so that a position lost with the
+bonus is lost by the play of the side ahead and not finished sooner by the other.
+
+**What is known before.** With the network of iteration 12 on the fixed set (section 14): the
+side ahead wins 82 % against itself, 57 % within 1,024 plies, loses 2 %, and 16 % are cut. So
+here, other than in F, the search without the bonus loses some positions, and a limit of "not
+one more" would be decided by chance. I name the limit with its noise, now, and for that
+reason.
+
+- *D1, the bonus shortens the wins against a network too:* with the bonus the side ahead wins
+  within 1,024 plies in more positions than without, by more than two standard errors of the
+  difference taken position by position, on the 800 together; and the difference is above zero
+  on each set of 400.
+- *D2, the bonus must not cost the game:* the positions the side ahead loses or that end
+  without a winner are not more than without by more than two standard errors of the
+  difference taken position by position; and by the cut at 2,048 plies it does not win fewer
+  by more than two standard errors.
+
+Reported without a limit: the wins within 128, 512 and 2,048 plies, the plies of the wins, the
+ratio of the plies where both arms win, and the same by the number of pieces.
+
+**What follows.** By your word step 2 hangs on P alone. I add one thing, stricter than your
+word, and say it before the result: **if D2 fails, I do not start step 2**, also if P passes.
+D is the test nearest to what self-play meets, and a bonus that loses won games there would
+write those games into the records of the series. The run then goes on without the bonus, and
+you decide. D1 decides nothing: if it fails while P passes, step 2 begins as you ordered and
+the failure stands at the head of the report. The limits are not changed after the results.
+
+**Cost.** Two sides search, so about twice the evaluations of F for a ply: an hour or two for
+the four runs, on GPU 0 next to the training of the M and the positions played on.
