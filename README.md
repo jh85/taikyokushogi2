@@ -50,8 +50,11 @@ endgame episodes that end (T4) is reported and stops nothing; a checkpoint stops
 search does not finish as often as the baseline on a fixed set of 400 decided positions, and
 reports the games at the move limit. As a remedy a head for the plies to the end of the game is
 being tested next to the run, with a bonus in the search for the nearer win: on the records it
-carries the signal, and the test in play has its limits named before it (section 18). Nothing of
-it is in the series. How to see the state of the run and how to take it
+carries the signal (section 18), and in play, from 800 positions the search calls won, the search
+with the bonus wins within 1,024 plies in 91 % against the baseline as the defender where it won
+in 72 % without, in half the plies (section 19). The bonus in self-play is built and off; it is
+switched on by an entry in the schedule of the series only when the remaining tests pass
+(section 20 says whether they did and from which iteration). How to see the state of the run and how to take it
 up again: [`az/README.md`](az/README.md), "A run of more than a day"
 (in short: `.venv/bin/python az/python/days.py status --run az/data/run1`, and
 `az/scripts/start_days.sh az/data/run1` to start it again).

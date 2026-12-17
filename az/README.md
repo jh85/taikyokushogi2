@@ -289,7 +289,8 @@ az/scripts/start_days.sh RUN --again                      # go on after a stop (
   checkpoint or a long training goes on from the parts it has. Starting it twice does no harm:
   the second start finds the lock held and ends.
 - **When it stops by itself**: a tripwire of an iteration (T3, T5, T6, T7, T8; T4 is a reported
-  number since 2026-12-16), a checkpoint's match below 45 %, a checkpoint at which the search
+  number since 2026-12-16; with the bonus for the nearer win also T9, leads lost in self-play,
+  and at the checkpoint the leads lost in its match), a checkpoint's match below 45 %, a checkpoint at which the search
   does not finish as often as the baseline on the fixed set of positions (below), the
   early reading at size M below 35 %, or a step that failed. The reason is the
   last line of `RUN/days/log.txt` and in `status`. After a stop it does not start again without
@@ -398,15 +399,29 @@ run stops. From the records of its match the checkpoint reports the games at the
 the games with a lead that holds with the plies from the lead to the win, and the positions in
 which a royal can be taken (the prior on the capture, whether the search looks at it).
 
-**The plies to the end** (`python/left.py`; writes to `RUN/probe/left`), a test next to the run
-([`REPORT_restart.md`](REPORT_restart.md), section 18); nothing of it is in the series.
+**The bonus for the nearer win in a series** ([`REPORT_restart.md`](REPORT_restart.md), section
+20; method 3.4). Off unless the schedule of the series has an entry for it:
+`SERIES/schedule.json`, `"near": {"38": {}}` switches it on from iteration 38 with the settings
+of the test (`loop.NEAR`), `null` at a later iteration switches it off again. From then on the
+loop fits a head over the plies to the end on every network before it plays (`left.py series`;
+written next to the network as `net_near.pt` with its numbers in `net_near.json`), self-play
+plays with the bonus in the choice of the move, the records keep the nearness of the root moves
+(`Game.near` in `tkaz/records.py`), and the checkpoint plays its matches with the bonus on both
+sides. The policy target is built without it. It needs binaries built from the current source.
+
+```
+CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 .venv/bin/python az/python/left.py series --run RUN --net 36     # the head of one network, by hand
+```
+
+**The plies to the end** (`python/left.py`; writes to `RUN/probe/left`), the tests next to the run
+([`REPORT_restart.md`](REPORT_restart.md), sections 18 to 20).
 `features`, `head`: a linear head on the frozen network over classes of the plies to the end of
 the game, from the records of self-play (an episode that was cut counts as a lower bound), with
 episodes held out. `games`, `sisters`: what it says along the games of a match and between the
 root moves of decided positions, next to the network's own heads for a royal captured within 16
 and 64 plies. `net` writes network files that answer with a nearness of the win. `finish` and
-`on` play the finishing test and the last positions of games at the move limit with the search's
-bonus for the nearer win (`tk-az play --near-slope S --near-cap C`, off by default; the worker
+`on` play the finishing test (`--defender net`: against the network in place of the baseline) and
+the last positions of games at the move limit with the search's bonus for the nearer win (`tk-az play --near-slope S --near-cap C`, off by default; the worker
 then asks the server for two more numbers a position). They need a build of the search that has
 the option, in a folder of its own while the run works on `az/build`:
 
