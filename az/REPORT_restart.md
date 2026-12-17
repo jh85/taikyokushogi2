@@ -2494,3 +2494,188 @@ and binaries are not touched.
   the finishing positions (started before this section was pushed; it has no bonus). No game
   with the bonus has been played. The arms start when this section is pushed.
 - Step 2 waits for your word.
+
+## 19. Step 1: the bonus for the nearer win
+
+Added on the night of 2026-12-16. The limits are those of 18.9, named and pushed before any game
+with the bonus was played; none is changed here. This section has the finishing test (F). The
+positions played on (P) are running and are added when they are done.
+
+**In short.**
+
+- *The yardstick you care most about is met, clearly.* With the bonus the search of iteration
+  36 wins within 1,024 plies in 91.1 % (by the plies to the end) and 89.8 % (by a royal within
+  64 plies) of the 800 positions; the baseline as the side ahead in 71.5 %, the same search
+  without the bonus in 72.0 %. Against the baseline that is +19.6 ± 1.6 and +18.2 ± 1.6 points:
+  twelve and eleven standard errors where the limit asked for three.
+- *The games that were cut nearly vanish.* Without the bonus 84 of 800 positions are not won by
+  2,048 plies; with it 7 and 13. The wins take half the plies: median 197 and 187 against 368.
+- *The arm by the plies to the end passes F1, F2 and F3.* *The arm by a royal within 64 plies
+  passes F1 and F2 and fails F3 by one position*: it loses one of the 800, where the search
+  without the bonus loses none. By the rule of 18.9 it is reported and not proposed. The game
+  is described in 19.4.
+- *The two arms do the same work*: they differ by 1.4 ± 1.2 points within 1,024 plies and by
+  nothing in the plies of the wins. The network's own head, with no fit, gains what the new
+  head gains.
+- *Nothing follows yet.* Whether an arm is proposed for step 2 needs P1 and P2 as well.
+
+### 19.1 The finishing test
+
+As named in 18.9: the 400 positions of the checkpoint after iteration 36 and the 400 of the
+fixed set (iteration 12), each valued at 0.9 or more for a side by the search; the search of
+self-play with the network of iteration 36 plays the side ahead, the baseline defends; cut at
+2,048 plies. The arms differ in the options of the bonus and in nothing else; seed, positions
+and network are the same. Bonus: where the root is valued at 0.9 or more for its mover, slope
+0.1 for a factor of two in the plies (first arm) or 0.6 for a unit of probability (second arm),
+cap 0.03.
+
+All 800 positions:
+
+| The side ahead, against the baseline as the defender | Wins | within 128 plies | within 512 | within 1,024 | Loses | Cut at 2,048 | Plies of the wins, median (quartiles) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| the baseline | 91.6 % | 22.1 % | 49.0 % | 71.5 % | 2.2 % (18) | 6.1 % (49) | 452 (140 to 951) |
+| the search, the checkpoint's run | 89.6 % | 26.5 % | 52.5 % | 71.9 % | none | 10.4 % (83) | 368 (95 to 885) |
+| the search, played again with the new build | 89.5 % | 26.5 % | 52.5 % | 72.0 % | none | 10.5 % (84) | 368 (95 to 885) |
+| the search with the bonus by the plies to the end | 99.1 % | 40.9 % | 74.4 % | **91.1 %** | none | 0.9 % (7) | 197 (51 to 511) |
+| the search with the bonus by a royal within 64 plies | 98.4 % | 41.5 % | 71.5 % | **89.8 %** | 0.1 % (1) | 1.5 % (12) | 187 (52 to 568) |
+
+No game ends without a winner. Position by position, wins within so many plies, in points:
+
+| | within 512 | within 1,024 | within 2,048 |
+| --- | --- | --- | --- |
+| the search again, less the baseline | +3.5 ± 1.8 | +0.5 ± 1.8 | -2.1 ± 1.3 |
+| the search again, less the checkpoint's run | +0.0 ± 0.0 | +0.1 ± 0.2 | -0.1 ± 0.4 |
+| by the plies to the end, less the baseline | +25.4 ± 1.8 | **+19.6 ± 1.6** | +7.5 ± 1.0 |
+| by the plies to the end, less the search again | +21.9 ± 1.7 | **+19.1 ± 1.6** | +9.6 ± 1.1 |
+| by a royal within 64, less the baseline | +22.5 ± 1.8 | **+18.2 ± 1.6** | +6.8 ± 1.1 |
+| by a royal within 64, less the search again | +19.0 ± 1.6 | **+17.8 ± 1.6** | +8.9 ± 1.1 |
+
+Each set of 400, wins within 1,024 plies:
+
+| | the baseline | the search again | by the plies to the end | less the baseline | by a royal within 64 | less the baseline |
+| --- | --- | --- | --- | --- | --- | --- |
+| the positions of iteration 36 | 65.5 % | 66.2 % | 88.5 % | +23.0 ± 2.4 | 87.5 % | +22.0 ± 2.4 |
+| the fixed set (iteration 12) | 77.5 % | 77.8 % | 93.8 % | +16.2 ± 2.2 | 92.0 % | +14.5 ± 2.2 |
+
+The search played again repeats the checkpoint's run: 1 % of the positions differ in their
+plies. What a repeat alone changes is nothing next to these differences.
+
+### 19.2 Against the limits
+
+| Limit of 18.9 | by the plies to the end | by a royal within 64 plies |
+| --- | --- | --- |
+| **F1**: within 1,024 plies more than the baseline by more than three standard errors on the 800 | +19.6 ± 1.6: 12 standard errors. **Passes** | +18.2 ± 1.6: 11 standard errors. **Passes** |
+| F1: above zero on each set of 400 | +23.0 and +16.2. Passes | +22.0 and +14.5. Passes |
+| **F2**: more than the same search without the bonus by more than two standard errors | +19.1 ± 1.6. **Passes** | +17.8 ± 1.6. **Passes** |
+| **F3**: no more positions lost or drawn than without (none, none) | none lost, none drawn. Passes | **one lost**, none drawn. **Fails** |
+| F3: wins by 2,048 plies not lower by more than two standard errors | +9.6 ± 1.1, higher. Passes | +8.9 ± 1.1, higher. Passes |
+
+One lost position of 800 against none is not a difference that can be measured (the baseline
+as the side ahead loses 18 of the same 800), and the arm wins 71 positions more than the search
+without the bonus. But the limit says "not more than without", I named it before the test, and
+it stands: the arm by a royal within 64 plies fails F3.
+
+### 19.3 Where the gain comes from
+
+Against the same search without the bonus, position by position:
+
+| | by the plies to the end | by a royal within 64 plies |
+| --- | --- | --- |
+| Of the 84 positions cut at 2,048 plies without the bonus: won | 78, of them 55 within 1,024 plies | 76, of them 49 within 1,024 |
+| Of the 716 won without the bonus: won | 715 (1 is cut) | 711 (4 are cut, 1 is lost) |
+| Within 1,024 plies: only with the bonus / only without | 175 / 22 | 162 / 20 |
+| Where both win: the bonus is shorter / equal / longer | 72 % / 7 % / 22 % | 70 % / 6 % / 24 % |
+| Where both win: plies with the bonus over plies without, median | 0.57 | 0.56 |
+| Shorter by a factor of two or more / longer by a factor of two or more | 324 / 61 | 320 / 54 |
+| All plies played in the 800 games | 292,858 against 563,388 | 312,481 against 563,388 |
+
+The gain is in every kind of position, and largest where the search without the bonus took
+longest. Median plies of the win with the bonus, by the plies the search without the bonus
+needed:
+
+| The search without the bonus won in | Positions | its median | by the plies to the end | by a royal within 64 |
+| --- | --- | --- | --- | --- |
+| up to 128 plies | 212 | 47 | 36 | 29 |
+| 129 to 512 | 208 | 280 | 139 | 144 |
+| 513 to 1,024 | 156 | 765 | 342 | 338 |
+| 1,025 to 2,048 | 140 | 1,390 | 484 | 525 |
+
+So the search without the bonus was not held up by the defender: from the same positions,
+against the same defender, with the same network and the same number of simulations, it wins
+in half the plies once the choice between moves of equal value goes to the one nearer the end.
+That is the reading of section 17 (the networks know they are winning and do not know how to
+end), now seen from the other side.
+
+Against the baseline as the side ahead: where both win, the search with the bonus takes 0.47
+(first arm) and 0.50 (second arm) of the baseline's plies at the median and is shorter in 76 %
+and 77 % of the positions; without the bonus the ratio was 0.99 and 50 %. Of the 67 positions
+the baseline does not win (18 lost, 49 cut) the first arm wins all 67, the second 65.
+
+**The two arms against each other.** Within 1,024 plies the plies to the end are ahead by
+1.4 ± 1.2 points (within 512 by 2.9 ± 1.5, within 128 behind by 0.6 ± 1.4); where both win the
+plies are equal (mean of the logarithm of the ratio -0.00 ± 0.04). They are not told apart by
+this test, except by the one position lost.
+
+**Is the gain a head fitted to these positions?** The head for the plies to the end was fitted
+on one row in four of the self-play of iterations 21 to 36, and the 400 positions of iteration
+36 are from that self-play; the fixed set of iteration 12 is not. The gain is there on the
+fixed set too, and the second arm uses the network's own head, fitted to nothing here, and
+gains the same. So it is not.
+
+### 19.4 The position the second arm lost
+
+Position 366 of the set of iteration 36: the side ahead has one royal left, the other side two;
+the search valued it at 0.90. From it the baseline as the side ahead wins after 1,102 plies,
+the search without the bonus after 1,880, the first arm after 892. The second arm loses its
+royal at ply 75.
+
+From the record: the game leaves the game without the bonus at its seventh search (ply 13).
+Up to ply 69 the network values every position at 0.88 to 0.94 for the side ahead. At ply 69,
+a full search, the move played is of the two most visited moves the one with the higher value,
+0.93 against 0.80: the bonus, at most 0.03, did not decide between them. The baseline answers
+with a capture. At ply 71 the network still says 0.95; the search, a fast one of 8 simulations,
+finds its candidates losing and the value of the root falls to 0.36, under the threshold, so
+no bonus acts there. At ply 73 every move loses.
+
+So the bonus did not choose a move against the value at the end. It led the game into another
+line, and in that line a danger to the last royal was two plies deep and the network's value
+did not see it. I cannot say that the same would not have happened on that line without the
+bonus, nor that the bonus is innocent of it: a search that hurries towards the other side's
+royals with one royal of its own may meet such positions more often. One game cannot tell.
+The first arm, which hurries as much, loses none of the 800.
+
+### 19.5 What the bonus costs in value
+
+The bonus is added in the choice of the move only. What the chosen moves give up in value, at
+the full searches with the root at 0.9 or more, from the records (the values there are without
+the bonus): the value of the best of the most visited moves less the value of the move played.
+
+| | Searches with the root at 0.9 or more | The move played is the best of the most visited | Value given up: mean | 95th percentile | largest |
+| --- | --- | --- | --- | --- | --- |
+| without the bonus | 91.8 % | 52.8 % | 0.0007 | 0.004 | 0.06 |
+| by the plies to the end | 86.4 % | 54.6 % | 0.0009 | 0.005 | 0.08 |
+| by a royal within 64 plies | 87.1 % | 54.2 % | 0.0010 | 0.005 | 0.08 |
+
+The search without the bonus gives up as much: among moves of a decided position the values
+differ by less than the noise of the choice. The bonus spends that noise in one direction and
+costs no value that can be measured here.
+
+### 19.6 What this test does not show
+
+- The defender is the baseline program, which does not defend as a network does. The games at
+  the move limit are between two networks; whether the bonus ends those is test P.
+- In this test nearly every search is above the threshold (the positions were chosen so). How
+  the bonus behaves in a whole game, where the threshold is reached late or by the wrong side,
+  is not tested; that would be step 2.
+- The search here is the search of self-play, with its noise and its fast searches. P uses the
+  search of a match.
+
+### 19.7 The state
+
+- F is played and judged: the arm by the plies to the end passes; the arm by a royal within 64
+  plies fails F3 by one position and is not proposed, whatever P says. Its P is played all the
+  same (it was started with the other), and reported.
+- P: the 85 positions are being played on with both arms since 22:33 on 16 December, next to
+  the training of the M on GPU 0; about seven hours or more. Limits P1 and P2 as in 18.9.
+- Step 2, and whether the bonus enters the policy target, wait for your word, after P.
+- The run: the M is in training; then its match, the decision on the size, the next period.
