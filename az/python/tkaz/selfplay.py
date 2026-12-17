@@ -151,11 +151,12 @@ def make_openings(path, count=100, plies=24, seed=20261209):
     return path
 
 
-def match(server, a, b, openings, out_dir, name, threads=12, slots=10, seed=1, limit=10000, wait=True):
+def match(server, a, b, openings, out_dir, name, threads=12, slots=10, seed=1, limit=10000, wait=True, extra=()):
     """A match on the openings: no Gumbel noise, every move searched in full, no aids, the rules alone.
+    extra: further options of the search that are part of how the agents play (the bonus for the nearer win).
     Returns the score of agent a (or, with wait = False, the process: call finish_match later)."""
     kw = dict(jobs=openings, a=a, b=b, server=server.address if server else None, out=os.path.join(out_dir, name), csv_path=os.path.join(out_dir, name + ".csv"),
-              threads=threads, slots=slots, seed=seed, extra=["--match", "--limit", str(limit)])
+              threads=threads, slots=slots, seed=seed, extra=["--match", "--limit", str(limit)] + list(extra))
     for f in os.listdir(out_dir):
         if f.startswith(name + "-") and f.endswith(".tkg"):
             os.remove(os.path.join(out_dir, f))

@@ -95,6 +95,44 @@ def drift(net, device, blocks, per_block=1500, seed=0):
     return out
 
 
+LEAD = 0.9          # the search's value of a position, win less loss, from which its side counts as ahead
+
+
+def leads_of(block):
+    """The leads of the self-play episodes of a block of rows, and what became of them. A lead: the first
+    searched position of an episode that the search values at LEAD or more for a side (the positions of the
+    finishing test). won, lost: the episode ended with a win of that side, of the other; cut: at its horizon."""
+    from . import records, rows
+    out = {"episodes": 0, "leads": 0, "won": 0, "lost": 0, "no_winner": 0, "cut": 0}
+    for part in block.rows:
+        part = np.asarray(part)
+        part = part[part["source"] == rows.SOURCE_SELFPLAY]
+        if not len(part):
+            continue
+        v = part["mix"][:, 0].astype(np.float64) - part["mix"][:, 2]
+        game, ply = part["game"].astype(np.int64), part["ply"].astype(np.int64)
+        out["episodes"] += len(np.unique(game))
+        idx = np.nonzero((part["kind"] == records.KIND_SEARCHED) & (np.abs(v) >= LEAD))[0]
+        if not len(idx):
+            continue
+        idx = idx[np.lexsort((ply[idx], game[idx]))]
+        first = idx[np.concatenate([[True], game[idx][1:] != game[idx][:-1]])]          # the first such row of each episode
+        result = part["sample"]["result"][first].astype(np.int64) * np.where(v[first] > 0, 1, -1)       # for the side ahead
+        cut = part["end"][first] == records.END_TRUNCATED
+        out["leads"] += len(first)
+        out["cut"] += int(cut.sum())
+        out["won"] += int((~cut & (result > 0)).sum())
+        out["lost"] += int((~cut & (result < 0)).sum())
+        out["no_winner"] += int((~cut & (result == 0)).sum())
+    return out
+
+
+# The guard on leads lost (T9), for iterations played with the bonus for the nearer win. Named on 2026-12-17
+# before the first such iteration, from the 24 iterations 13 to 36 without the bonus: 62 leads lost of 18,201
+# (0.34 %), at most 5 of 802 in one iteration (0.62 %).
+T9_ONE, T9_FOUR = 0.015, 0.010
+
+
 def tripwires(report, history, reference, network_since=None):
     """Which tripwires fire on the report of an iteration. history: the reports of the iterations before
     it, oldest first; reference: the baseline's numbers. network_since: the iteration at which the series
@@ -134,6 +172,14 @@ def tripwires(report, history, reference, network_since=None):
     s = report["real"]["all"]
     out["T8"] = (len(below) == 5 and all(below), "AUC against real results up to 64 plies before the end: value %s, material %s; fires when below in 5 iterations in a row (now %d of the last %d)" % (
         fmt(s.get("auc_value_64")), fmt(s.get("auc_material_64")), sum(below), len(below)))
+    if report.get("near") and report.get("leads"):
+        le = report["leads"]
+        four = [r["leads"] for r in (history + [report]) if r.get("near") and r.get("leads")][-4:]
+        lost4, leads4 = sum(x["lost"] for x in four), sum(x["leads"] for x in four)
+        fired = le["lost"] > T9_ONE * le["leads"] or (len(four) == 4 and lost4 > T9_FOUR * leads4)
+        out["T9"] = (fired, "leads lost in self-play with the bonus for the nearer win: %d of %d (%.2f %%), over the last %d such iterations %d of %d (%.2f %%); fires above %.1f %% in one "
+                            "iteration or %.1f %% over four (without the bonus: 0.34 %%, at most 0.62 %%)" % (
+                                le["lost"], le["leads"], 100 * le["lost"] / max(1, le["leads"]), len(four), lost4, leads4, 100 * lost4 / max(1, leads4), 100 * T9_ONE, 100 * T9_FOUR))
     return out
 
 
@@ -183,6 +229,18 @@ def reported(report, history, reference):
     out = royals.reported(report["free_royal"], [h.get("free_royal") for h in history], report["audit"]["all"],
                           reference.get("audit", {}).get("all"))
     out["T4"] = t4_text(report, reference)
+    le = report.get("leads")
+    if le:
+        decided = le["won"] + le["lost"]
+        out["leads"] = "leads in self-play (a searched position valued at %.1f or more for a side): %d of %d episodes; the side ahead wins %d, loses %d (%.2f %% of the leads, %.2f %% of those with a winner), %d are cut%s" % (
+            LEAD, le["leads"], le["episodes"], le["won"], le["lost"], 100 * le["lost"] / max(1, le["leads"]), 100 * le["lost"] / max(1, decided), le["cut"],
+            "; with the bonus for the nearer win since iteration %d" % report["near"]["since"] if report.get("near") else "")
+    if report.get("near") and report["near"].get("head"):
+        h = report["near"]["head"]
+        d = h.get("decided", {})
+        out["head"] = "the head over the plies to the end of the network that played: fitted on %d rows of iterations %d to %d; on %d held-out episodes it orders %.1f %% of the pairs (pieces %.1f %%), in decided positions %s; the halves agree %.2f" % (
+            h["rows"], h["iterations"][0], h["iterations"][1], h["episodes_held_out"], 100 * h["concordance"], 100 * h["concordance_pieces"],
+            "-" if d.get("concordance") is None else "%.1f %%" % (100 * d["concordance"]), h["halves_agree"])
     return out
 
 

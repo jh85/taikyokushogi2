@@ -167,8 +167,8 @@ def reference_main(a):
 
 
 def schedule(run, series):
-    """What changes in the course of a series: SERIES/schedule.json, {"mix": {"13": "B1.5"}, "network": {"25": PATH}}.
-    An entry holds from its iteration on."""
+    """What changes in the course of a series: SERIES/schedule.json, {"mix": {"13": "B1.5"}, "network": {"25": PATH},
+    "near": {"38": {}}}. An entry holds from its iteration on."""
     path = os.path.join(run, series, "schedule.json") if series else None
     return json.load(open(path)) if path and os.path.exists(path) else {}
 
@@ -177,6 +177,46 @@ def scheduled(run, series, what, i, default=None):
     """The entry of the schedule for `what` that holds at iteration i (the one with the greatest iteration up to i)."""
     entries = {int(k): v for k, v in schedule(run, series).get(what, {}).items() if int(k) <= i}
     return entries[max(entries)] if entries else default
+
+
+# The bonus for the nearer win in the choice of the move (training v0.3, 3.3; az/REPORT_restart.md, 18 to 20): the
+# settings of the test. An entry "near" of the schedule switches it on from its iteration ({}: these settings;
+# other values replace them; null switches it off again).
+NEAR = {"slope": 0.1, "cap": 0.03, "threshold": 0.9, "win": 0.0}
+
+
+def near_of(run, series, i):
+    """The settings of the bonus for the nearer win that self-play of iteration i plays with, and the iteration
+    since which it is on ("since"); None: without the bonus."""
+    entries = {int(k): v for k, v in schedule(run, series).get("near", {}).items() if int(k) <= i}
+    since = None
+    for k in sorted(entries):
+        since = None if entries[k] is None else (k if since is None else since)
+    return None if since is None else dict(NEAR, **entries[max(entries)], since=since)
+
+
+def near_options(near):
+    """The options of `tk-az play` for the bonus."""
+    return ["--near-slope", str(near["slope"]), "--near-cap", str(near["cap"]), "--near-threshold", str(near["threshold"]), "--near-win", str(near["win"])]
+
+
+def needs_bonus():
+    """The build must have the bonus for the nearer win."""
+    import subprocess
+    r = subprocess.run([sp.TK_AZ], capture_output=True, text=True)
+    if "--near-slope" not in r.stdout + r.stderr:
+        raise RuntimeError("%s has no bonus for the nearer win, and the schedule of the series asks for it: build the current source" % sp.TK_AZ)
+
+
+def near_net(run, series, net_path, upto, cfg, log=print, device=None):
+    """The network with its head over the plies to the end (left.series_head), fitted if it is not there yet on the
+    rows of the iterations up to `upto`: (the file the server loads, the numbers of the head)."""
+    import left
+    path = left.near_file(net_path)
+    numbers = os.path.splitext(path)[0] + ".json"
+    if not (os.path.exists(path) and os.path.exists(numbers)):
+        left.series_head(run, series, net_path, upto, cfg["window"], log=log, device=device)
+    return path, json.load(open(numbers))
 
 
 def mix_name(cfg, run=None, series=None, i=0):
@@ -521,6 +561,16 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
     # ---- self-play, and next to it the policy alone against the baseline
     jobs = os.path.join(d_iter, "jobs.txt")
     done = os.path.join(d_iter, "selfplay.json")
+    # with the bonus for the nearer win the server answers from the same network with its head over the plies
+    # to the end, fitted on the frozen network before it plays; the network the iteration trains from is net_path
+    near = near_of(run, series, i)
+    play_net, play_options = net_path, selfplay_options(cfg)
+    if near and not os.path.exists(done):
+        needs_bonus()
+        play_net, head = near_net(run, series, net_path, i - 1, cfg, lambda text: say(run, "%s %d: %s" % (series, i, text)), gpu.require_one_gpu())
+        torch.cuda.empty_cache()
+        play_options = play_options + near_options(near)
+        near = dict(near, network=play_net, head=head)
     if not os.path.exists(done):
         arc.expire(i)
         rng = np.random.default_rng(cfg["seed"] * 1000 + i)
@@ -534,21 +584,22 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
         for f in glob.glob(os.path.join(d_iter, "games", "*.tkg")):
             os.remove(f)
         openings = sp.make_openings(os.path.join(run, "openings.txt"), seed=cfg["seed"])
-        with sp.Server({0: net_path}, os.path.join(d_iter, "server.log")) as server:
+        with sp.Server({0: play_net}, os.path.join(d_iter, "server.log")) as server:
             pm = sp.match(server, "policy:0", "baseline", openings, d_iter, "policy_match", threads=8, slots=25, seed=cfg["seed"],
                           limit=cfg["match_limit"], wait=False)
             output = sp.play(os.path.join(d_iter, "play.log"), jobs=jobs, a="net:0", b="net:0", server=server.address,
                              out=os.path.join(d_iter, "games", "g"), csv_path=os.path.join(d_iter, "selfplay.csv"), threads=cfg["threads"],
-                             slots=cfg["slots"], seed=cfg["seed"] * 1000 + i, extra=selfplay_options(cfg))
+                             slots=cfg["slots"], seed=cfg["seed"] * 1000 + i, extra=play_options)
             if pm.wait() != 0:
                 raise RuntimeError("the match of the policy alone failed")
             stats = json.loads(server.stats())
         arc.save()
         write_json(done, {"plan": {A.START_NAMES[k]: v for k, v in count.items()}, "play": sp.totals_of(output),
                           "policy_match": sp.finish_match(d_iter, "policy_match"), "server": stats,
-                          "seconds": time.time() - t_start})
+                          "seconds": time.time() - t_start, "near": near})
     selfplay = json.load(open(done))
     rep["selfplay"] = selfplay
+    rep["near"] = selfplay.get("near")           # what the games were played with
     rep["policy_match"] = dict(selfplay["policy_match"], network=net_path)
     files = sorted(glob.glob(os.path.join(d_iter, "games", "g-*.tkg")))
 
@@ -570,6 +621,7 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
     block = rows.Block(rows_dir)
     c = block.counted()
     rep["rows"] = len(block)
+    rep["leads"] = report.leads_of(block)
     rep["search"] = {
         "searched_rows": c["searched"], "proven_rows": c["proven"],
         "sampled_moves_outside_top16": c["sampled_outside"] / max(1, c["sampled"]),
@@ -696,6 +748,8 @@ def summary_line(rep):
              "AUC<=64 value %s material %s" % (f(rep["real"]["all"].get("auc_value_64")), f(rep["real"]["all"].get("auc_material_64"))),
              "policy alone %.1f %%" % (100 * rep["policy_match"]["score"]),
              "outside top16: sampled %s, policy %s" % (f(rep["search"]["sampled_moves_outside_top16"]), f(rep["search"]["improved_policy_outside_top16"]))]
+    if rep.get("leads"):
+        parts.append("leads lost %d of %d%s" % (rep["leads"]["lost"], rep["leads"]["leads"], ", with the bonus for the nearer win" if rep.get("near") else ""))
     return "; ".join(parts)
 
 

@@ -105,7 +105,7 @@ def checkpoint_result(run, i):
 def set_schedule(run, what, iteration, value):
     path = os.path.join(run, SERIES, "schedule.json")
     s = json.load(open(path)) if os.path.exists(path) else {}
-    if s.get(what, {}).get(str(iteration)) == value:
+    if str(iteration) in s.get(what, {}) and s[what][str(iteration)] == value:
         return False
     s.setdefault(what, {})[str(iteration)] = value
     with open(path + ".tmp", "w") as f:
