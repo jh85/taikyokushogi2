@@ -2863,8 +2863,9 @@ Not played and not built; it needs records of step 2. Your example is the design
 **The question.** Does a network trained on the policy target *with* the bonus finish faster
 without help than one trained on the target without it?
 
-**The two networks.** After eight iterations with the bonus (about 60,000 full searches with
-the nearness of their root moves, in 12,000 episodes): from the network before the first of
+**The two networks.** After eight iterations with the bonus (about two million full searches
+with the nearness of their root moves, in 12,500 episodes; the bonus is other than zero in those
+whose root is at 0.9 or more): from the network before the first of
 them, two trainings on the same rows in the same order with the same seed and the steps of the
 series for those iterations, as the M was trained (6.5 of the method).
 
@@ -2897,9 +2898,9 @@ search with the bonus played; the policy alone against the baseline.
 the series, on your word. If Q1 fails, the bonus stays in the choice of the move only. If Q1
 passes and Q2 or Q3 fails, it is reported and not proposed.
 
-**What it costs.** Two trainings of 32,000 steps at size S, about three hours each, one after
-the other next to the run (more than twice that at size M); four finishing runs of 15 minutes;
-the match, about five hours. A day in all, beside the run. I would start it when eight
+**What it costs.** Two trainings of 32,000 steps at size S, about 80 minutes each (an iteration
+trains for 10), one after the other next to the run (more than twice that at size M); four finishing runs of 15 minutes;
+the match, about five hours. Under a day in all, beside the run. I would start it when eight
 iterations with the bonus exist, unless you want it sooner or on other limits.
 
 One thing I do not know and the test would show: whether a target that has moved by at most
