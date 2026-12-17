@@ -2424,7 +2424,12 @@ frozen networks of iterations 24, 12 and 4 as on that of 36, on the same rows:
 | --- | --- | --- | --- | --- | --- |
 | 36 | 0.685 | 84.2 % | 79.4 % | 0.85 | 1.69 |
 | 24 | 0.676 | 83.9 % | 78.8 % | 0.86 | 1.71 |
-| 12, 4 | being fitted as this is written; added here when done | | | | |
+| 12 | 0.666 | 83.5 % | 78.5 % | 0.86 | 1.74 |
+| 4 | 0.670 | 84.2 % | 78.5 % | 0.86 | 1.71 |
+
+The four heads are alike: what the head reads is in the body of the network since iteration 4.
+(The rows of iterations 12 and 4 were added when their fits were done, before any game with the
+bonus.)
 
 ### 18.9 The limits of step 1, named before the test
 
