@@ -39,6 +39,7 @@ def random_network(encoder, size="S", trunk="R", seed=0):
 def load_checkpoint(encoder, path):
     ck = torch.load(path, map_location="cpu", weights_only=False)
     net = model.Net(model.Config(**ck["config"]), tables_of(encoder))
+    net.near_mode = ck.get("near")          # a test: what the network answers as the nearness of a win (model.Net.nearness)
     missing, unexpected = net.load_state_dict(ck["state"], strict=False)
     # A checkpoint from before a head was added (the networks of Phase 0) loads with that head untrained.
     if unexpected or any(not k.startswith(("short.", "fate.")) for k in missing):
@@ -100,7 +101,7 @@ class Server:
             # From here on only the evaluating thread writes to the connection.
             while True:
                 header = wire.HEADER.unpack(wire.recv_exact(conn, wire.HEADER.size))
-                if header[0] == wire.REQUEST:
+                if header[0] in (wire.REQUEST, wire.REQUEST_NEAR):
                     _magic, _version, _net, n, moves, caps = header
                     if not (0 < n <= MAX_POSITIONS and moves <= n * MAX_MOVES_PER_POSITION and caps <= moves * 255):
                         self.pending.put(("error", conn, header, wire.BAD_FRAME))
@@ -168,11 +169,18 @@ class Server:
             out = net(batch)
             policy = out["policy"].to(torch.float16).cpu().numpy()
             value = out["value"].to(torch.float16).cpu().numpy()
+            near = None
+            if any(f[1][0] == wire.REQUEST_NEAR for f in frames):          # a test: the nearness of a win, for the frames that ask
+                near = net.nearness(out).to(torch.float16).cpu().numpy()
         at = 0
         for i, (conn, header, _r) in enumerate(frames):
             k = header[3]
-            self._send(conn, wire.HEADER.pack(wire.REPLY, wire.VERSION, network_id, k, header[4], 0) + value[at:at + k].tobytes() +
-                       policy[move_base[i]:move_base[i + 1]].tobytes())
+            if header[0] == wire.REQUEST_NEAR:
+                self._send(conn, wire.HEADER.pack(wire.REPLY_NEAR, wire.VERSION, network_id, k, header[4], 0) + value[at:at + k].tobytes() +
+                           near[at:at + k].tobytes() + policy[move_base[i]:move_base[i + 1]].tobytes())
+            else:
+                self._send(conn, wire.HEADER.pack(wire.REPLY, wire.VERSION, network_id, k, header[4], 0) + value[at:at + k].tobytes() +
+                           policy[move_base[i]:move_base[i + 1]].tobytes())
             at += k
         s = self.stats
         s["batches"] += 1

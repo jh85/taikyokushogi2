@@ -51,6 +51,19 @@ def ask(sock, enc, recs, network_id):
     return header, np.frombuffer(body, "<f2", n * 3).reshape(n, 3).astype(np.float32), np.frombuffer(body, "<f2", moves, n * 6).astype(np.float32)
 
 
+def ask_near(sock, enc, recs, network_id):
+    """A request that asks for the nearness of a win too (a test: the bonus for the nearer win)."""
+    e = enc.encode(recs)
+    sock.sendall(wire.pack_request(e, network_id, near=True))
+    header = wire.HEADER.unpack(wire.recv_exact(sock, wire.HEADER.size))
+    if header[0] != wire.REPLY_NEAR:
+        return header, None, None, None
+    n, moves = header[3], header[4]
+    body = wire.recv_exact(sock, wire.reply_size(n, moves, near=True))
+    return (header, np.frombuffer(body, "<f2", n * 3).reshape(n, 3).astype(np.float32), np.frombuffer(body, "<f2", n * 2, n * 6).reshape(n, 2).astype(np.float32),
+            np.frombuffer(body, "<f2", moves, n * 10).astype(np.float32))
+
+
 def close(a, b):
     """Equal up to the half floats of the reply."""
     return a.shape == b.shape and np.all(np.abs(a - b) <= 2e-3 * (1 + np.abs(b)))
@@ -157,6 +170,52 @@ def main():
             r = subprocess.run([TK, "play", "--games", "1", "--horizon", "2", "--server", address, "--values", other], cwd=lib.ROOT,
                                capture_output=True, text=True)
             check(r.returncode != 0 and "other piece values" in r.stderr, "the server refuses a worker with other piece values: " + r.stderr)
+
+            # ---- a test, off in every run of the series: the nearness of a win with the answers
+            _h, plain_value, plain_policy = ask(c, enc, recs, 0)
+            header, value, near, policy = ask_near(c, enc, recs, 0)
+            check(header[:4] == (wire.REPLY_NEAR, wire.VERSION, 0, len(recs)) and np.array_equal(value, plain_value) and np.array_equal(policy, plain_policy)
+                  and near.shape == (4, 2) and not near.any(), "a request for the nearness: the same answer, and zeros from a network that has none")
+            # a network that answers with one of its royal heads
+            path = os.path.join(tmp, "royal.pt")
+            torch.save({"config": net7.config_dict(), "state": net7.state_dict(), "near": "royal64"}, path)
+            check(wire.control(c, wire.LOAD, 11, path)[0] == 0, "a network with a nearness is loaded")
+            e = enc.encode(recs)
+            batch, _labels = data.to_torch(recs, e, torch.device("cpu"))
+            with torch.inference_mode():
+                out = net7(batch)
+            p = torch.sigmoid(out["royals"]).numpy()
+            _h, value, near, policy = ask_near(c, enc, recs, 11)
+            check(close(near, p[:, [3, 1]]) and close(value, out["value"].numpy()) and close(policy, out["policy"].numpy()),
+                  "the nearness from the royal head: a royal of the other side, then of the mover, within 64 plies")
+            check(close(ask(c, enc, recs, 11)[1], out["value"].numpy()), "the same network answers a plain request as before")
+            # a network with the head over the plies to the end
+            cfg = dict(net7.config_dict(), left_classes=5)
+            from tkaz import model
+            torch.manual_seed(3)
+            left = model.Net(model.Config(**cfg), server.tables_of(enc)).eval()
+            left.load_state_dict(net7.state_dict(), strict=False)
+            left.left_centers.copy_(torch.tensor([0.0, 2.0, 4.0, 6.0, 8.0]))
+            path = os.path.join(tmp, "left.pt")
+            torch.save({"config": left.config_dict(), "state": left.state_dict(), "near": "left"}, path)
+            check(wire.control(c, wire.LOAD, 12, path)[0] == 0, "a network with the head over the plies to the end is loaded")
+            with torch.inference_mode():
+                out = left(batch)
+            m = (torch.softmax(out["left"], 1) * left.left_centers).sum(1).numpy()
+            _h, value, near, policy = ask_near(c, enc, recs, 12)
+            check(close(near[:, 0], -m) and close(near[:, 1], -m) and m.min() > 0 and close(value, out["value"].numpy()), "the nearness from the head: minus the mean of log2(plies)")
+            # the worker asks for it when the bonus is on, and the record says so
+            usage = subprocess.run([TK], cwd=lib.ROOT, capture_output=True, text=True)
+            if "--near-slope" in usage.stderr + usage.stdout:
+                prefix = os.path.join(tmp, "n")
+                r = subprocess.run([TK, "play", "--games", "2", "--alternate", "--horizon", "4", "--m", "4", "--n", "8", "--a", "net:12", "--b", "net:11", "--server", address,
+                                    "--threads", "1", "--slots", "2", "--out", prefix, "--near-slope", "0.1", "--near-cap", "0.03", "--near-threshold", "-1"],
+                                   cwd=lib.ROOT, capture_output=True, text=True)
+                check(r.returncode == 0 and "truncated 2" in r.stdout, "the worker played with the bonus: " + r.stdout + r.stderr)
+                games = list(records.read_games(prefix + "-0.tkg"))
+                check(len(games) == 2 and all(int(g.header["flags"]) & 8 for g in games) and all(g.moves == 4 for g in games), "the records say that the bonus was on")
+            else:
+                print("(the build at %s has no bonus for the nearer win: its part of the test is left out)" % lib.BUILD)
         c.close()
         r = subprocess.run([sys.executable, os.path.join(lib.ROOT, "az", "python", "serve.py"), "--stop", address], cwd=lib.ROOT)
         check(r.returncode == 0 and proc.wait(timeout=60) == 0, "the server stops on command")

@@ -4,6 +4,9 @@ Request:  header, then board u16 [n, 1296], planes u8 [n, 14, 1296], global f32 
           position u32 [n], and per move from u16, to u16, flags u8, ncap u8, royals captured u8,
           royals after u8; then the pooled emptied squares: move index within the frame u32, square u16.
 Reply:    header, then value logits f16 [n, 3] and one logit f16 per move.
+          A request with the magic REQUEST_NEAR (a test: the bonus for the nearer win) is the same frame
+          and is answered with REPLY_NEAR: value logits f16 [n, 3], the nearness of a win f16 [n, 2] (for
+          the mover, for the opponent), then one logit f16 per move.
 Header:   magic, format version, network id, positions, moves, emptied squares (six u32, little endian).
 
 Every frame starts with six u32. Besides requests and replies:
@@ -24,6 +27,7 @@ from . import lib
 
 VERSION = 1
 REQUEST, REPLY = 0x51524B54, 0x50524B54      # "TKRQ", "TKRP"
+REQUEST_NEAR, REPLY_NEAR = 0x4E524B54, 0x4E504B54      # "TKRN", "TKPN"
 HELLO, WELCOME = 0x49484B54, 0x4F484B54      # "TKHI", "TKHO"
 ERROR = 0x52454B54                           # "TKER"
 CONTROL, CONTROL_REPLY = 0x54434B54, 0x52434B54      # "TKCT", "TKCR"
@@ -35,11 +39,11 @@ PER_MOVE = [("from", np.uint16), ("to", np.uint16), ("flags", np.uint8), ("ncap"
             ("royals_captured", np.uint8), ("royals_after", np.uint8)]
 
 
-def pack_request(enc, network_id=0):
-    """A request frame from the arrays of tkaz.lib.Encoder.encode."""
+def pack_request(enc, network_id=0, near=False):
+    """A request frame from the arrays of tkaz.lib.Encoder.encode. near: one that asks for the nearness too."""
     n = len(enc["board"])
     begin = enc["move_begin"]
-    parts = [HEADER.pack(REQUEST, VERSION, network_id, n, len(enc["from"]), len(enc["cap_sq"])),
+    parts = [HEADER.pack(REQUEST_NEAR if near else REQUEST, VERSION, network_id, n, len(enc["from"]), len(enc["cap_sq"])),
              enc["board"].tobytes(), enc["planes"].tobytes(), enc["global"].tobytes(), np.diff(begin).astype(np.uint32).tobytes()]
     parts += [enc[name].astype(dtype, copy=False).tobytes() for name, dtype in PER_MOVE]
     parts += [enc["cap_move"].astype(np.uint32).tobytes(), enc["cap_sq"].tobytes()]
@@ -50,8 +54,8 @@ def request_size(n, moves, caps):
     return n * (lib.NSQ * 2 + len(lib.PLANES) * lib.NSQ + 26 * 4 + 4) + moves * 8 + caps * 6
 
 
-def reply_size(n, moves):
-    return n * 6 + moves * 2
+def reply_size(n, moves, near=False):
+    return n * (10 if near else 6) + moves * 2
 
 
 def unpack_request(header, body):

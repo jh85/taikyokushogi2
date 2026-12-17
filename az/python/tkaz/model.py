@@ -40,6 +40,9 @@ class Config:
     # "flat": every royal at the value it has next to another royal; the network computes the four
     # numbers itself, from the board and the threat planes (tested on 2026-12-10 and not adopted: az/REPORT_restart.md, section 1).
     royal_sums: str = "last"
+    # A test (az/REPORT_restart.md, section 18), 0 in every network of the series: a head over this many
+    # classes of the plies to the end of the game (az/python/left.py).
+    left_classes: int = 0
 
     @staticmethod
     def of_size(size, trunk="H", **kw):
@@ -185,6 +188,12 @@ class Net(nn.Module):
         self.royals = nn.Linear(256, 4)       # mover loses a royal within 16, 64; opponent loses one within 16, 64
         self.short = nn.Linear(256, 3)        # the short-term value: win, draw, loss over the next plies
         self.fate = nn.Linear(c, 1)           # per square: the piece on it is captured within the fate horizon
+        # ---- a test, in no network of the series: the plies to the end of the game, and what the server
+        # answers as the nearness of a win (nearness()). near_mode is set by the one who loads the network.
+        self.near_mode = None
+        if cfg.left_classes > 0:
+            self.left = nn.Linear(256, cfg.left_classes)
+            self.register_buffer("left_centers", torch.zeros(cfg.left_classes))      # log2 of the plies of each class
 
     # -- pieces of forward
 
@@ -334,9 +343,29 @@ class Net(nn.Module):
         h = self.pooled(f, batch["board"], glob)
         out = {"value": self.value(h), "tactic": self.tactic(h).squeeze(-1), "material": self.material(h), "royals": self.royals(h),
                "short": self.short(h), "fate": self.fate(f).squeeze(-1)}
+        if self.cfg.left_classes > 0:
+            out["left"] = self.left(h)
         if "moves" in batch:
             out["policy"] = self.score_moves(f, feats, batch["board"], batch["moves"])
         return out
+
+    def nearness(self, out):
+        """For the test of the bonus for the nearer win (SearchParams::nearSlope): [n, 2], how near a win is
+        for the mover and for the opponent, higher is nearer, from the outputs of forward(). By near_mode:
+        "left": minus the mean of log2(plies to the end) under the head, the same for both sides;
+        "royal16", "royal64": the probability that a royal of the other side is captured within that many
+        plies. Without a mode: zeros."""
+        mode = self.near_mode
+        if mode == "left":
+            m = (torch.softmax(out["left"].float(), 1) * self.left_centers).sum(1)
+            return torch.stack([-m, -m], 1)
+        if mode in ("royal16", "royal64"):
+            p = torch.sigmoid(out["royals"].float())            # mover within 16, 64; opponent within 16, 64
+            k = 0 if mode == "royal16" else 1
+            return torch.stack([p[:, 2 + k], p[:, k]], 1)
+        if mode is not None:
+            raise ValueError("unknown nearness %r" % mode)
+        return torch.zeros(out["value"].shape[0], 2, device=out["value"].device)
 
     def config_dict(self):
         return asdict(self.cfg)
