@@ -987,8 +987,8 @@ def on_summary(run):
         arms.update({arm: os.path.join(d, "on_%s_%s" % (arm, name)) for arm in ARMS})
         ahead = {}
         for job, g in enumerate(head["games"]):
-            v = limit.value_of(g)
-            ahead[job] = None if v is None or abs(v) < 0.9 else (0 if v > 0 else 1)
+            # led at 0.9 or more: both searches value it so for the same side (limit.kind_of, the 40 positions of 17.3)
+            ahead[job] = (0 if limit.value_of(g) > 0 else 1) if limit.kind_of(g) == "lead" else None
         for arm, prefix in arms.items():
             if not os.path.exists(prefix + ".csv"):
                 continue
