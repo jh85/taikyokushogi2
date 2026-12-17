@@ -145,6 +145,24 @@ def test_finish():
         check(r["positions"] == 4 and abs(r["mean_log2_ratio"] - 0.5 * (np.log2(0.5) + np.log2(0.2))) < 1e-9 and r["shorter"] == 1.0, "the plies where both win: %s" % r)
         r = s["plies_where_both_win"]["left over search"]
         check(r["positions"] == 6 and abs(r["median_ratio"] - 0.45) < 1e-9, "against the search: %s" % r)
+        # the network as the defender: its own files, the search without the bonus and with it
+        for name, leaders in (("one", [0, 1, 0, 1]), ("two", [1, 0, 0, 1])):
+            # without the bonus: wins in 400, wins in 1,500, is cut, loses; with it: wins in 100, in 500, in 2,000, loses
+            write_csv(os.path.join(left.out_dir(run), "fin_%s_none_net.csv" % name), [won(leaders[0], 400), won(leaders[1], 1500), (-1, "truncated", 2048), (1 - leaders[3], "royals", 300)])
+            write_csv(os.path.join(left.out_dir(run), "fin_%s_left_net.csv" % name), [won(leaders[0], 100), won(leaders[1], 500), won(leaders[2], 2000), (1 - leaders[3], "royals", 80)])
+        n = left.finish_summary(run, ["one", "two"], "net")
+        check(n["defender"] == "net" and set(n["arms"]) == {"none", "left"}, "against the network: only the arms played against it: %s" % sorted(n["arms"]))
+        check(n["arms"]["none"]["all"]["within"]["1024"] == 0.25 and n["arms"]["left"]["all"]["within"]["1024"] == 0.5 and n["arms"]["left"]["all"]["loses"] == 0.25, "its shares")
+        d = n["differences"]["left less none"]["all"]["1024"]
+        check(list(n["differences"]) == ["left less none"] and abs(d["difference"] - 0.25) < 1e-12, "the difference against the search without the bonus: %s" % d)
+        q = n["not_won"]["left less none"]
+        check(q["lost_or_no_winner"]["all"] == {"with": 2, "without": 2, "difference": 0.0, "standard_error": 0.0}, "the positions lost: %s" % q["lost_or_no_winner"]["all"])
+        x = np.array([0, 0, -1, 0] * 2, float)
+        check(q["not_won"]["all"]["with"] == 2 and q["not_won"]["all"]["without"] == 4 and abs(q["not_won"]["all"]["difference"] + 0.25) < 1e-12
+              and abs(q["not_won"]["all"]["standard_error"] - x.std(ddof=1) / np.sqrt(8)) < 1e-12, "the positions not won: %s" % q["not_won"]["all"])
+        r = n["plies_where_both_win"]["left over none"]
+        check(r["positions"] == 4 and abs(r["median_ratio"] - 2 ** (0.5 * (np.log2(0.25) + np.log2(1 / 3)))) < 1e-9, "the plies where both win against the network: %s" % r)
+        check("not_won" in s and s["not_won"] == {} and "left over none" not in s["plies_where_both_win"], "against the baseline nothing is added where the search was not played again")
 
 
 def test_options():

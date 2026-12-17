@@ -787,7 +787,9 @@ def finish_main(a):
     """The finishing test of the checkpoint (endings.py finish: positions the search values at 0.9 or more for a
     side, the baseline as the defender, cut after 2,048 plies) with the search of self-play as the side ahead
     playing with the bonus. --set: the folder of the test in RUN/probe/endings, which has the positions and the
-    two arms without the bonus (the search, and the baseline as the side ahead)."""
+    two arms without the bonus (the search, and the baseline as the side ahead).
+    --defender net: the defender is the network of the set with the same search and without the bonus in every
+    arm (the server answers it with a nearness of zero); the files are fin_SET_ARM_net.*."""
     import loop
     from tkaz import selfplay as sp
     needs_bonus()
@@ -796,20 +798,23 @@ def finish_main(a):
     d, tag = out_dir(run), tag_of(a.net)
     src = os.path.join(run, "probe", "endings", a.set)
     what = json.load(open(os.path.join(src, "what.json")))
-    name = "fin_%s_%s" % (a.set, a.arm)
+    by_net = a.defender == "net"
+    name = "fin_%s_%s%s" % (a.set, a.arm, "_net" if by_net else "")
     csv_path = os.path.join(d, name + ".csv")
     if not os.path.exists(csv_path):
         net = what["net"] if a.arm == "none" else os.path.join(d, "net_%s_%s.pt" % (tag, a.arm))
         for f in glob.glob(os.path.join(d, name + "-*.tkg")):
             os.remove(f)
-        with sp.Server({0: net}, os.path.join(d, name + ".server.log")) as server:
-            out = sp.play(os.path.join(d, name + ".log"), server=server.address, jobs=os.path.join(src, "search_baseline.jobs.txt"), a="net:0", b="baseline",
+        with sp.Server({0: net, 1: what["net"]} if by_net else {0: net}, os.path.join(d, name + ".server.log")) as server:
+            out = sp.play(os.path.join(d, name + ".log"), server=server.address, jobs=os.path.join(src, "search_search.jobs.txt" if by_net else "search_baseline.jobs.txt"),
+                          a="net:0", b="net:1" if by_net else "baseline",
                           csv_path=csv_path + ".tmp", out=os.path.join(d, name), threads=cfg["threads"], slots=cfg["slots"], seed=SEED_FINISH,
                           extra=list(what["options"]) + near_options(a))
         os.replace(csv_path + ".tmp", csv_path)
-        json.dump({"net": net, "options": list(what["options"]) + near_options(a), "set": a.set, "arm": a.arm}, open(os.path.join(d, name + ".json"), "w"))
+        json.dump({"net": net, "options": list(what["options"]) + near_options(a), "set": a.set, "arm": a.arm, "defender": a.defender},
+                  open(os.path.join(d, name + ".json"), "w"))
         print(name + ": " + out.strip().splitlines()[0], flush=True)
-    finish_table(run, [a.set])
+    finish_table(run, [a.set], a.defender)
 
 
 WITHIN = (128, 512, 1024, 2048)
@@ -824,9 +829,10 @@ def finish_arm(positions, path):
     return res, np.array([int(games[j]["plies"]) for j in range(len(positions))])
 
 
-def finish_summary(run, sets):
+def finish_summary(run, sets, defender="baseline"):
     """The arms of the finishing test on the positions of `sets` together and on each: how often the side ahead
-    wins within so many plies, and the differences position by position."""
+    wins within so many plies, and the differences position by position. defender "net": the arms played
+    against the network as the defender (fin_SET_ARM_net.csv), the search without the bonus and with it."""
     run = os.path.abspath(run)
     d = out_dir(run)
     arms, of_set = {}, []
@@ -834,13 +840,16 @@ def finish_summary(run, sets):
         src = os.path.join(run, "probe", "endings", name)
         positions = json.load(open(os.path.join(src, "positions.json")))["positions"]
         of_set += [k] * len(positions)
-        paths = {"baseline": os.path.join(src, "baseline_baseline.csv"), "search": os.path.join(src, "search_baseline.csv")}
-        paths.update({arm: os.path.join(d, "fin_%s_%s.csv" % (name, arm)) for arm in ["none"] + list(ARMS)})
+        if defender == "net":
+            paths = {arm: os.path.join(d, "fin_%s_%s_net.csv" % (name, arm)) for arm in ["none"] + list(ARMS)}
+        else:
+            paths = {"baseline": os.path.join(src, "baseline_baseline.csv"), "search": os.path.join(src, "search_baseline.csv")}
+            paths.update({arm: os.path.join(d, "fin_%s_%s.csv" % (name, arm)) for arm in ["none"] + list(ARMS)})
         for arm, path in paths.items():
             if os.path.exists(path):
                 arms.setdefault(arm, {})[k] = finish_arm(positions, path)
     of_set = np.array(of_set)
-    out = {"sets": list(sets), "positions": int(len(of_set)), "arms": {}, "differences": {}}
+    out = {"sets": list(sets), "defender": defender, "positions": int(len(of_set)), "arms": {}, "differences": {}, "not_won": {}}
     full = {}
     for arm, parts in arms.items():
         if len(parts) != len(sets):
@@ -864,12 +873,21 @@ def finish_summary(run, sets):
         for y in ("baseline", "search", "none"):
             if y in full and x != y and x not in ("baseline", "search"):
                 out["differences"]["%s less %s" % (x, y)] = {g: {str(w): difference(x, y, sel, w) for w in WITHIN} for g, sel in groups}
+    # the positions the side ahead loses or does not win by a decision (lost or no winner), and those it does not
+    # win at all (the cut ones too), against the search without the bonus, position by position
+    for x in full:
+        if "none" in full and x not in ("baseline", "search", "none"):
+            def less(of):
+                a = of(full[x][0]).astype(float) - of(full["none"][0]).astype(float)
+                return {g: {"with": int(of(full[x][0])[sel].sum()), "without": int(of(full["none"][0])[sel].sum()), "difference": float(a[sel].mean()),
+                            "standard_error": float(a[sel].std(ddof=1) / np.sqrt(sel.sum()))} for g, sel in groups}
+            out["not_won"]["%s less none" % x] = {"lost_or_no_winner": less(lambda r: (r == -1) | (r == 0)), "not_won": less(lambda r: r != 1)}
     if "search" in full and "baseline" in full:
         out["differences"]["search less baseline"] = {g: {str(w): difference("search", "baseline", sel, w) for w in WITHIN} for g, sel in groups}
     # the plies of the games both arms win, position by position
     out["plies_where_both_win"] = {}
     for x in full:
-        for y in ("baseline", "search"):
+        for y in ("baseline", "search") + (("none",) if defender == "net" else ()):
             if y in full and x != y and x not in ("baseline", "search"):
                 both = (full[x][0] == 1) & (full[y][0] == 1)
                 if both.any():
@@ -883,13 +901,18 @@ ARM_NAMES = {"baseline": "the baseline", "search": "the search (the checkpoint's
              "royal64": "the search with the bonus by a royal within 64 plies", "royal16": "the search with the bonus by a royal within 16 plies"}
 
 
-def finish_table(run, sets):
-    s = finish_summary(run, sets)
-    json.dump(s, open(os.path.join(out_dir(run), "finish_%s.json" % "+".join(sets)), "w"), indent=1)
+def finish_table(run, sets, defender="baseline"):
+    s = finish_summary(run, sets, defender)
+    by_net = defender == "net"
+    json.dump(s, open(os.path.join(out_dir(run), "finish_%s%s.json" % ("+".join(sets), "_net" if by_net else "")), "w"), indent=1)
     pc = lambda x: "%.1f %%" % (100 * x)
+    ARM_NAMES = dict(globals()["ARM_NAMES"], none="the search without the bonus") if by_net else globals()["ARM_NAMES"]
+    if not s["arms"]:
+        print("no arm is played on every set")
+        return
     for g in next(iter(s["arms"].values())):
         print("\n**%s** (%d positions)\n" % ("the positions of %s" % " and ".join(sets) if g == "all" else g, next(iter(s["arms"].values()))[g]["positions"]))
-        print("| The side ahead, against the baseline as the defender | Wins | within 128 plies | within 512 | within 1,024 | Loses | No winner | Cut at 2,048 | Plies of the wins, median (quartiles) |")
+        print("| The side ahead, against %s as the defender | Wins | within 128 plies | within 512 | within 1,024 | Loses | No winner | Cut at 2,048 | Plies of the wins, median (quartiles) |" % ("the same network without the bonus" if by_net else "the baseline"))
         print("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
         for arm in ARM_NAMES:
             if arm in s["arms"]:
@@ -902,6 +925,11 @@ def finish_table(run, sets):
         for name, dd in s["differences"].items():
             x, y = name.split(" less ")
             print("| %s less %s | %s |" % (ARM_NAMES[x], ARM_NAMES[y], " | ".join("%+.1f ± %.1f points" % (100 * dd[g][w]["difference"], 100 * dd[g][w]["standard_error"]) for w in ("512", "1024", "2048"))))
+        for name, r in s["not_won"].items():
+            x = name.split(" less ")[0]
+            for key, text in (("lost_or_no_winner", "lost or without a winner"), ("not_won", "not won by the cut")):
+                q = r[key][g]
+                print("\n%s, positions %s: %d against %d without the bonus, %+.1f ± %.1f points" % (ARM_NAMES[x], text, q["with"], q["without"], 100 * q["difference"], 100 * q["standard_error"]))
     if s["plies_where_both_win"]:
         print("\n| Where both win, the plies of the first over the second | Positions | Median ratio | Mean of log2 of the ratio | The first is shorter |")
         print("| --- | --- | --- | --- | --- |")
@@ -1104,9 +1132,11 @@ def main():
         if name == "finish":
             p.add_argument("--net", required=True, help="the iteration whose network plays the side ahead")
             p.add_argument("--set", required=True, help="the folder of the finishing test in RUN/probe/endings")
+            p.add_argument("--defender", default="baseline", choices=["baseline", "net"], help="who defends: the baseline, or the network of the set with the same search and no bonus")
     p = sub.add_parser("finished")
     p.add_argument("--run", required=True)
     p.add_argument("--sets", required=True, help="the folders of the finishing test, comma separated: their positions are taken together")
+    p.add_argument("--defender", default="baseline", choices=["baseline", "net"])
     p = sub.add_parser("played")
     p.add_argument("--run", required=True)
     p = sub.add_parser("table")
@@ -1114,7 +1144,7 @@ def main():
     p.add_argument("--net", required=True)
     a = ap.parse_args()
     return {"features": features_main, "head": head_main, "games": games_main, "sisters": sisters_main, "net": net_main, "table": table_main, "finish": finish_main, "on": on_main,
-            "finished": lambda a: finish_table(a.run, a.sets.split(",")), "played": lambda a: on_table(a.run)}[a.command](a)
+            "finished": lambda a: finish_table(a.run, a.sets.split(","), a.defender), "played": lambda a: on_table(a.run)}[a.command](a)
 
 
 if __name__ == "__main__":
