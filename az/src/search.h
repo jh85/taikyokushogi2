@@ -65,11 +65,15 @@ struct SearchParams {
     // and for the opponent (higher is nearer; Search::supply). Where the root's value (v_mix, win less
     // loss) is nearThreshold or more for its mover, a move of the root, and of every node below it at
     // which the root's mover moves, counts with
-    //     min(nearCap, max(-nearCap, nearSlope * (mean nearness of the move's visits - the node's own)))
+    //     min(nearCap, max(-nearCap, nearSlope * (nearness after the move - the median of it over
+    //                                             the node's moves that were looked at)))
     // added to its value (win less loss), in the choice of the move only: the values that are
-    // recorded and the improved policy are without it. A visit that ends in a win by the rules for
-    // the root's mover has the nearness nearWin; one that ends otherwise by the rules, the root's own.
-    // The bonus of a move that captures a royal is not negative.
+    // recorded and the improved policy are without it. The nearness after a move is the network's
+    // number for the position the move leads to, for the root's mover. Sister moves are compared
+    // with each other and not with the node's own number: that one is of a position with the other
+    // side to move, and differs from its moves' by more than they differ among themselves. A move
+    // that wins by the rules has the nearness nearWin; one whose position is decided otherwise by
+    // the rules has none and no bonus. The bonus of a move that captures a royal is not negative.
     float nearSlope = 0, nearCap = 0, nearThreshold = 0.9f, nearWin = 0;
 
     // ---- A measurement, not a search (az/python/probe.py), and never on in self-play or a match.
@@ -89,8 +93,8 @@ struct RootMove {
     Wdl q;                       // mean result of its visits, for the mover of the root
     float gumbel = 0;            // its noise
     bool provenLoss = false;     // by the root test: the opponent has a win in 3 after it. Not visited
-    // With SearchParams::nearSlope: the mean nearness of a win for the root's mover over the move's
-    // visits, and the bonus its value had in the choice (0 where the root's mover is not ahead).
+    // With SearchParams::nearSlope: the nearness of a win for the root's mover after the move, and
+    // the bonus its value had in the choice (0 where the root's mover is not ahead).
     float near = 0, bonus = 0;
 };
 
@@ -121,7 +125,7 @@ struct SearchResult {
     std::vector<float> trace;
     int evaluations = 0;         // positions sent to the network
     int nodes = 0;
-    float rootNear = 0;          // with SearchParams::nearSlope: the nearness of a win for the root's mover at the root
+    float nearReference = 0;     // with SearchParams::nearSlope: the median nearness of the root's moves at the last ranking
 };
 
 // One position the search wants evaluated.
@@ -168,7 +172,6 @@ private:
         int32_t child;
         uint16_t visits = 0;
         Wdl sum;              // of the results, for the parent's mover
-        float sumNear = 0;    // of the nearness of a win for the root's mover (SearchParams::nearSlope)
     };
     struct Node {
         Position pos;
@@ -218,8 +221,14 @@ private:
     void finish();
     void finishExact(RootKind kind, int engineMove, Wdl value);
     float score(const RootMove& c, int maxVisits) const;
-    // The bonus for the nearer win on the value of the move of edge `e` of node `nd`: see SearchParams.
-    float nearBonus(const Node& nd, const Edge& e) const;
+    // The bonus for the nearer win (see SearchParams). nearOf: the nearness of a win for the root's
+    // mover in the position of node `child`, if it has one. nearReference: what the moves of `nd`
+    // are compared with, the median over its moves that were looked at; NaN where no bonus is given
+    // (the option is off, the other side moves at `nd`, or the root's mover is not ahead).
+    // nearBonus: on the value of the move of edge `e` of `nd`.
+    bool nearOf(const Node& child, float& near) const;
+    float nearReference(const Node& nd) const;
+    float nearBonus(const Node& nd, const Edge& e, float reference) const;
     float sigma(float q01, int maxVisits) const { return (params_.cVisit + float(maxVisits)) * params_.cScale * q01; }
     double uniform();
 
@@ -244,6 +253,7 @@ private:
     int roundInPhase_ = 0;
     MoveList scratch_, scratch2_;
     std::vector<float> work_;
+    mutable std::vector<float> nearWork_;
 };
 
 }  // namespace tkaz

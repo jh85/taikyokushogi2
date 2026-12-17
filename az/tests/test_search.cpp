@@ -659,21 +659,31 @@ static void testNear(const PieceValues& v) {
     // off: the nearness that comes with the answers changes nothing
     const SearchResult off = runNear(s, game, p, r1, uniformNet);
     CHECK(!s.wantsNear() && same(plain, off) && off.moves[0].bonus == 0);
-    // on, the root's mover always "ahead": the move whose position is nearest is chosen, with the bonus the rule gives
+    // on, the root's mover always "ahead": the move whose position is nearest is chosen, with the bonus the rule gives:
+    // the nearness after the move less the median of the sixteen moves
     SearchParams on = p;
     on.nearSlope = 0.1f;
     on.nearCap = 1;
     on.nearThreshold = -1;
     const SearchResult a = runNear(s, game, on, r2, uniformNet);
-    CHECK(s.wantsNear() && a.moves.size() == 16 && a.rootNear >= 0 && a.rootNear < 1);
+    CHECK(s.wantsNear() && a.moves.size() == 16);
+    std::vector<float> nears;
+    for (const RootMove& m : a.moves) nears.push_back(m.near);
+    std::sort(nears.begin(), nears.end());
+    const float median = 0.5f * (nears[7] + nears[8]);
+    CHECK(std::fabs(a.nearReference - median) < 1e-6f);
     float best = -1;
     bool rule = true, differ = false;
+    int nearer = 0, farther = 0;
     for (const RootMove& m : a.moves) {
         best = std::max(best, m.near);
-        rule &= m.visits == 1 && m.near >= 0.25f && std::fabs(m.bonus - 0.1f * (m.near - a.rootNear)) < 1e-6f;       // the opponent moves there: its second number
+        rule &= m.visits == 1 && m.near >= 0.25f && std::fabs(m.bonus - 0.1f * (m.near - median)) < 1e-6f;       // the opponent moves there: its second number
         differ |= m.near != a.moves[0].near;
+        nearer += m.bonus > 0;
+        farther += m.bonus < 0;
     }
     CHECK(rule && differ && a.moves[0].near == best && a.move == int(a.moves[0].move));
+    CHECK(nearer >= 1 && farther >= 1 && nearer <= 8 && farther <= 8);       // around the median: as many above as below
     // with the nearness turned round the choice is another move: the farthest of before
     g_nearFlip = true;
     Rng r7(3);

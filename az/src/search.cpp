@@ -229,7 +229,7 @@ int Search::makeChild(int parent, int move) {
     nd.ctx.lastFrom = m.from;
     nd.ctx.lastTo = m.to;
     nd.ctx.lastCaptured.assign(caps, caps + m.ncap);
-    pn.edges.push_back(Edge{uint16_t(move), c, 0, Wdl(), 0.0f});
+    pn.edges.push_back(Edge{uint16_t(move), c, 0, Wdl()});
     if (decide(c)) return c;
     if (!prepare(c)) return c;
     pending_.push_back(EvalRequest{&nd.enc, c});
@@ -291,7 +291,6 @@ void Search::applyAids(Node& nd) {
 void Search::supply(int node, const float* valueLogits, const float* moveLogits, const float* near) {
     Node& nd = *nodes_[size_t(node)];
     nd.near = near ? near[nd.rootSide ? 0 : 1] : 0.0f;
-    if (node == 0) result_.rootNear = nd.near;
     const size_t n = nd.enc.moves();
     const float temp = node == 0 ? params_.rootPriorTemp : 1.0f;
     for (size_t i = 0; i < n; ++i)
@@ -306,13 +305,6 @@ void Search::supply(int node, const float* valueLogits, const float* moveLogits,
 void Search::backup(int node, Wdl value) {
     int c = node;
     ++nodes_[size_t(c)]->visits;
-    // The nearness of a win for the root's mover that this visit ends with (SearchParams::nearSlope).
-    float near = 0;
-    if (params_.nearSlope > 0) {
-        const Node& leaf = *nodes_[size_t(node)];
-        if (!leaf.decided) near = leaf.near;
-        else near = (leaf.rootSide ? leaf.raw.w : leaf.raw.l) >= 1.0f ? params_.nearWin : nodes_[0]->near;
-    }
     while (nodes_[size_t(c)]->parent >= 0) {
         Node& cn = *nodes_[size_t(c)];
         Node& pn = *nodes_[size_t(cn.parent)];
@@ -322,16 +314,40 @@ void Search::backup(int node, Wdl value) {
         e->sum.w += value.w;
         e->sum.d += value.d;
         e->sum.l += value.l;
-        e->sumNear += near;
         ++pn.visits;
         c = cn.parent;
     }
 }
 
-float Search::nearBonus(const Node& nd, const Edge& e) const {
-    if (params_.nearSlope <= 0 || !nd.rootSide || !e.visits) return 0.0f;
-    if (mixValue(*nodes_[0]).scalar() < params_.nearThreshold) return 0.0f;       // the root's mover is not ahead
-    const float bonus = std::clamp(params_.nearSlope * (e.sumNear / float(e.visits) - nd.near), -params_.nearCap, params_.nearCap);
+bool Search::nearOf(const Node& child, float& near) const {
+    if (child.decided) {                 // by the rules: a win for the root's mover is as near as can be; anything else has no nearness
+        near = params_.nearWin;
+        return (child.rootSide ? child.raw.w : child.raw.l) >= 1.0f;
+    }
+    near = child.near;
+    return child.expanded;
+}
+
+float Search::nearReference(const Node& nd) const {
+    const float none = std::numeric_limits<float>::quiet_NaN();
+    if (params_.nearSlope <= 0 || !nd.rootSide) return none;
+    if (mixValue(*nodes_[0]).scalar() < params_.nearThreshold) return none;       // the root's mover is not ahead
+    nearWork_.clear();
+    float near;
+    for (const Edge& e : nd.edges)
+        if (e.visits && nearOf(*nodes_[size_t(e.child)], near)) nearWork_.push_back(near);
+    if (nearWork_.empty()) return none;
+    const size_t mid = nearWork_.size() / 2;
+    std::nth_element(nearWork_.begin(), nearWork_.begin() + long(mid), nearWork_.end());
+    const float upper = nearWork_[mid];
+    if (nearWork_.size() % 2) return upper;
+    return 0.5f * (upper + *std::max_element(nearWork_.begin(), nearWork_.begin() + long(mid)));
+}
+
+float Search::nearBonus(const Node& nd, const Edge& e, float reference) const {
+    float near;
+    if (std::isnan(reference) || !e.visits || !nearOf(*nodes_[size_t(e.child)], near)) return 0.0f;
+    const float bonus = std::clamp(params_.nearSlope * (near - reference), -params_.nearCap, params_.nearCap);
     // A capture of a royal is never held back: the nearness is not trained to compare the position
     // after it with positions in which that royal still stands to be taken.
     return nd.enc.royalsCaptured[e.move] > 0 ? std::max(bonus, 0.0f) : bonus;
@@ -368,10 +384,11 @@ int Search::selectInterior(const Node& nd) {
     const float base = sigma(mix01, most);
     for (size_t i = 0; i < n; ++i) work_[i] = nd.logit[i] + base;
     const bool near = params_.nearSlope > 0 && nd.rootSide;
+    const float reference = near ? nearReference(nd) : 0.0f;
     for (const Edge& e : nd.edges)
         if (e.visits) {
             float q = e.sum.scalar() / e.visits;
-            if (near) q += nearBonus(nd, e);
+            if (near) q += nearBonus(nd, e, reference);
             work_[e.move] = nd.logit[e.move] + sigma((q + 1) * 0.5f, most);
         }
     float mx = kNegInf;
@@ -550,13 +567,16 @@ void Search::finishPhase() {
     Node& root = *nodes_[0];
     int most = 0;
     for (const Edge& e : root.edges) most = std::max<int>(most, e.visits);
+    const float reference = params_.nearSlope > 0 ? nearReference(root) : 0.0f;
+    if (params_.nearSlope > 0) result_.nearReference = std::isnan(reference) ? 0.0f : reference;
     for (size_t a = 0; a < alive_; ++a) {
         const Edge* e = findEdge(root, cands_[a].move);
         cands_[a].visits = e ? e->visits : 0;
         if (e && e->visits) cands_[a].q = Wdl{e->sum.w / e->visits, e->sum.d / e->visits, e->sum.l / e->visits};
         if (params_.nearSlope > 0 && e && e->visits) {
-            cands_[a].near = e->sumNear / float(e->visits);
-            cands_[a].bonus = nearBonus(root, *e);
+            float near;
+            cands_[a].near = nearOf(*nodes_[size_t(e->child)], near) ? near : 0.0f;
+            cands_[a].bonus = nearBonus(root, *e, reference);
         }
     }
     std::stable_sort(cands_.begin(), cands_.begin() + long(alive_),
@@ -628,7 +648,6 @@ void Search::finish() {
         const Edge* e = findEdge(root, c.move);
         c.visits = e ? e->visits : 0;
         if (e && e->visits) c.q = Wdl{e->sum.w / e->visits, e->sum.d / e->visits, e->sum.l / e->visits};
-        if (params_.nearSlope > 0 && e && e->visits) c.near = e->sumNear / float(e->visits);     // the bonus stays the one of the last ranking
     }
     int chosen = 0;                              // cands_ is sorted by the final score: the survivor is first
     result_.moves = cands_;
