@@ -15,7 +15,13 @@
 4. Finishing: from positions of the iteration that the search values at 0.90 or more for a side, the
    search and the baseline as the side ahead against the baseline as the defender. Condition (2') of
    3.3 reads this.
-5. The iterations since the previous checkpoint, side by side, from their reports.
+   The same on the fixed set (since 2026-12-16): the 400 positions of iteration 12, at every checkpoint,
+   so that only the side ahead changes. This is the guard against a network that cannot finish: if
+   condition (2') does not hold on the fixed set, `run` ends with exit code 3 and the run stops.
+5. Games that do not end (since 2026-12-16), from the records of the first match: the games at the
+   move limit, the games with a lead that holds and the plies from the lead to the win, and the
+   positions in which a royal can be taken (the prior on the capture, whether the search looks at it).
+6. The iterations since the previous checkpoint, side by side, from their reports.
 
 Writes ITER/checkpoint2/result.json and az/checkpoints/SERIES_ITER.md; with --publish the latter is
 committed and pushed. Every part is kept as it is done, so a checkpoint that was interrupted goes on
@@ -26,6 +32,7 @@ import glob
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 
@@ -37,6 +44,7 @@ from tkaz import episodes as E  # noqa: E402
 from tkaz import selfplay as sp  # noqa: E402
 
 BASELINE_GAMES = 50
+FIXED = "finish"        # the folder in RUN/probe/endings with the fixed set of the finishing test: 400 positions of iteration 12
 
 
 def paths(run, series, iteration):
@@ -159,12 +167,80 @@ def run_main(a):
                       "%+.1f ± %.1f points; condition (2') %s" % (a.series, a.iteration, 100 * c["search"], 100 * c["baseline"], 100 * c["difference"], 100 * c["standard_error"],
                                                                  "holds" if result["finishing"]["condition_2"] else "does not hold"))
 
-    # ---- 5. the report
+    # ---- 4b. the same on the fixed set: the guard against a network that cannot finish
+    fixed = os.path.join(run, "probe", "endings", a.fixed)
+    if not a.no_finish and "finishing_fixed" not in result and os.path.exists(os.path.join(fixed, "positions.json")):
+        import endings
+        name = "finish_fixed_%s_%04d" % (a.series, a.iteration)
+        d = endings.out_dir(run, name)
+        # the positions, and the baseline's own play-outs from them: played once, the same at every checkpoint
+        for n in ("positions.json", "baseline_baseline.csv"):
+            if not os.path.exists(os.path.join(d, n)) and os.path.exists(os.path.join(fixed, n)):
+                shutil.copy(os.path.join(fixed, n), os.path.join(d, n))
+        loop.run_probe("endings.py", ["finish", "--run", run, "--name", name, "--net", net, "--arms", "search_baseline,baseline_baseline"], os.path.join(out, "finish.log"))
+        result["finishing_fixed"] = dict(endings.finish_summary(run, name), positions_of_iteration=json.load(open(os.path.join(d, "positions.json")))["iteration"])
+        save()
+        c = result["finishing_fixed"]["search_less_baseline_against_the_baseline"][1024]
+        loop.say(run, "checkpoint %s %d: from the fixed positions (of iteration %d) the search wins %.1f %% within 1,024 plies against the baseline as the defender, the baseline %.1f %%: "
+                      "%+.1f ± %.1f points; condition (2') %s" % (a.series, a.iteration, result["finishing_fixed"]["positions_of_iteration"], 100 * c["search"], 100 * c["baseline"],
+                                                                 100 * c["difference"], 100 * c["standard_error"], "holds" if result["finishing_fixed"]["condition_2"] else "does not hold"))
+
+    # ---- 5. games that do not end, from the records of the first match
+    if "limit" not in result:
+        result["limit"] = games_that_do_not_end(os.path.join(out, "previous"))
+        save()
+    x = result["limit"]
+    loop.say(run, "checkpoint %s %d: %d of %d games against the network of iteration %d are at the move limit; a lead that holds in %d, won in %d, lost in %d; plies from the lead to the win %s" % (
+        a.series, a.iteration, x["at_the_limit"], x["games"], a.previous, x["leads"]["with_a_lead"], x["leads"].get("won", 0), x["leads"].get("lost", 0),
+        quartiles(x["leads"].get("plies_to_the_win"))))
+
+    # ---- 6. the report
     path = write_report(run, a.series, a.iteration)
     loop.say(run, "checkpoint %s %d: report in %s" % (a.series, a.iteration, path))
     if a.publish:
         publish(run, path, "az: checkpoint of series %s after iteration %d" % (a.series, a.iteration))
+    reason = stop_reason(result)
+    if reason:
+        loop.say(run, "checkpoint %s %d: %s" % (a.series, a.iteration, reason))
+        return 3
     return 0
+
+
+def stop_reason(result):
+    """Why a run stops on this checkpoint by what the checkpoint itself measures, or None: condition (2') on
+    the fixed set of the finishing test (2026-12-16). The match below 45 % is read by days.py."""
+    fixed = result.get("finishing_fixed")
+    if fixed and not fixed["condition_2"]:
+        c = {int(k): v for k, v in fixed["search_less_baseline_against_the_baseline"].items()}[1024]
+        return "condition (2') does not hold on the fixed positions of the finishing test: within 1,024 plies the search wins %.1f %%, the baseline %.1f %% (%+.1f ± %.1f points)" % (
+            100 * c["search"], 100 * c["baseline"], 100 * c["difference"], 100 * c["standard_error"])
+    return None
+
+
+def games_that_do_not_end(prefix, processes=24):
+    """From the records of a match (PREFIX-*.tkg; agent a is the network of the checkpoint): the games at the
+    move limit and what they are, the games with a lead that holds and the plies from the lead to the win
+    (limit.py games), and the positions in which the mover can take a royal, for each of the two networks
+    in decided positions and in the others (limit.py captures). No GPU."""
+    import limit
+    games = limit.games_of(prefix, processes)
+    s = limit.games_summary(games)
+    out = {"games": s["games"], "at_the_limit": s["at_the_limit"], "ends": s["ends"],
+           "kinds": {k: v["games"] for k, v in s.get("kinds", {}).items()}, "pieces": s.get("pieces"), "leads": limit.leads_summary(games)}
+    led = [g for g in games if g.get("lead_from") is not None]
+    # the score of the network if a game at the move limit with a lead that holds counted for the side ahead
+    at_limit_led = lambda g: g["won_by"] < 0 and g["end"] == "move-limit" and g.get("lead_side") is not None
+    out["score_if_leads_count"] = sum(1.0 if g["won_by"] == 0 or (at_limit_led(g) and g["lead_side"] == 0) else 0.0 if g["won_by"] == 1 or at_limit_led(g) else 0.5
+                                      for g in games) / max(1, len(games))
+    out["at_the_limit_with_a_lead"] = sum(1 for g in led if g["end"] == "move-limit")
+    c = limit.captures_of(sorted(glob.glob(prefix + "-*.tkg")), False, processes=processes)
+    keep = ("positions", "games", "by_rule", "by_rule_took", "searched", "took", "prior", "first_by_prior", "among_the_16_by_prior", "looked_at", "took_when_looked_at",
+            "q_capture_less_other", "all_values_high", "took_when_all_high", "target_less_prior")
+    out["captures"] = {}
+    for agent, name in ((0, "network"), (1, "previous")):
+        sel = c[c["group"] == agent]
+        out["captures"][name] = {part: {k: v for k, v in limit.captures_summary(x).items() if k in keep} for part, x in (("decided", sel[sel["decided"]]), ("not_decided", sel[~sel["decided"]]))}
+    return out
 
 
 def publish(run, path, message):
@@ -193,6 +269,25 @@ def pct(x, d=0):
 
 def quartiles(x, d=0):
     return "-" if not x else ("%s (%s to %s)" % tuple(("{:,.%df}" % d).format(v) for v in (x[1], x[0], x[2])))
+
+
+LIMIT_KINDS = [("lead", "Both searches value it at 0.9 or more for one side"), ("thin", "Fewer than 50 pieces, no such lead"),
+               ("fought", "50 pieces or more, no such lead, a capture or promotion in the last 1,000 plies"), ("still", "50 pieces or more, no such lead, none in the last 1,000 plies")]
+
+
+def fixed_history(run, series, iteration):
+    """[(iteration, the finishing test on the fixed set)] of the checkpoints of the series up to this one,
+    and first the test the fixed set comes from (its own iteration)."""
+    out = []
+    origin = os.path.join(run, "probe", "endings", FIXED)
+    if os.path.exists(os.path.join(origin, "what.json")) and os.path.exists(os.path.join(origin, "search_baseline.csv")):
+        import endings
+        out.append((json.load(open(os.path.join(origin, "positions.json")))["iteration"], endings.finish_summary(run, FIXED)))
+    for d in sorted(glob.glob(os.path.join(run, series, "[0-9]" * 4, "checkpoint2", "result.json"))):
+        x = json.load(open(d))
+        if x["iteration"] <= iteration and "finishing_fixed" in x and x["iteration"] not in [i for i, _x in out]:
+            out.append((x["iteration"], x["finishing_fixed"]))
+    return out
 
 
 def write_report(run, series, iteration, folder=None):
@@ -271,6 +366,63 @@ def write_report(run, series, iteration, folder=None):
         add("")
         add("The search less the baseline, position by position: " + "; ".join("within %s plies %+.1f ± %.1f points" % ("{:,}".format(w), 100 * c[w]["difference"], 100 * c[w]["standard_error"]) for w in sorted(c)) + ".")
         add("**Condition (2′)** (within 1,024 plies, not lower by more than two standard errors) **%s.**" % ("holds" if fi["condition_2"] else "does not hold"))
+    if "finishing_fixed" in r:
+        fi = r["finishing_fixed"]
+        add("")
+        add("### The fixed set")
+        add("")
+        add("The same %d positions at every checkpoint (of iteration %d; the baseline's play-outs from them are played once), so that only the side ahead changes. "
+            "If condition (2′) does not hold here, the run stops." % (fi["positions"], fi["positions_of_iteration"]))
+        add("")
+        add("| After iteration | The search wins | within 512 plies | within 1,024 | Loses | Cut | Plies of the wins, median (quartiles) | The baseline within 1,024 | The search less the baseline within 1,024 | Condition (2′) |")
+        add("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        for i, x in fixed_history(run, series, iteration):
+            arm = x["arms"]["search_baseline"]["all"]
+            w = {int(k): v for k, v in arm["ahead_wins_within"].items()}
+            c = {int(k): v for k, v in x["search_less_baseline_against_the_baseline"].items()}[1024]
+            add("| %d | %s | %s | %s | %s | %s | %s | %s | %+.1f ± %.1f points | %s |" % (
+                i, pct(arm["ahead_wins"], 1), pct(w[512], 1), pct(w[1024], 1), pct(arm["ahead_loses"], 1), pct(arm["cut"], 1), quartiles(arm["plies_of_wins"]),
+                pct(c["baseline"], 1), 100 * c["difference"], 100 * c["standard_error"], "holds" if x["condition_2"] else "**does not hold**"))
+    if "limit" in r:
+        x, le = r["limit"], r["limit"]["leads"]
+        add("")
+        add("## Games that do not end")
+        add("")
+        add("From the records of the match against the network of iteration %d (`limit.py`). A lead that holds: the mean value of the searches over 200 plies is 0.9 or more for a side "
+            "and never again under 0.5 for it. The number of games at the move limit is the measure of whether the side ahead learns to finish." % prev)
+        add("")
+        add("| Games at the move limit | of them with a lead that holds | Games with a lead that holds | The side ahead wins | loses | No winner | Plies from the lead to the win, median (quartiles) | "
+            "Won within 1,000 plies of the lead; 2,000; 4,000 | At the limit: plies since the lead began | The score if a lead at the limit counted as a win |")
+        add("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        if le.get("with_a_lead"):
+            add("| **%d of %d** (%s) | %d | %d | %d | %d | %d | %s | %s | %s | %s |" % (
+                x["at_the_limit"], x["games"], pct(x["at_the_limit"] / max(1, x["games"]), 1), x["at_the_limit_with_a_lead"], le["with_a_lead"], le["won"], le["lost"], le["no_winner"],
+                quartiles(le["plies_to_the_win"]), "; ".join(str(le["won_within"][k]) for k in ("1000", "2000", "4000")), quartiles(le["plies_at_the_limit"]), pct(x["score_if_leads_count"], 1)))
+        else:
+            add("| **%d of %d** (%s) | 0 | 0 | - | - | - | - | - | - | %s |" % (x["at_the_limit"], x["games"], pct(x["at_the_limit"] / max(1, x["games"]), 1), pct(x["score_if_leads_count"], 1)))
+        add("")
+        add("What the games at the limit are at their end: " + "; ".join("%s: %d" % (text[0].lower() + text[1:], x["kinds"].get(name, 0)) for name, text in LIMIT_KINDS) + ".")
+        add("")
+        add("**A royal that can be taken.** The positions of the match in which the mover can take a royal; decided: the mover is the side with the lead that holds. "
+            "The numbers from the prior on are of the positions the search decides (not the root by its rule).")
+        add("")
+        add("| Network | Positions (games) | Of them the search decides | Prior on the capture, median (quartiles) | First by prior | Looked at by the search | Taken | The capture less the best other move, median | All moves at 0.9 or more: taken |")
+        add("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        for n, label in (("network", "iteration %d" % iteration), ("previous", "iteration %d" % prev)):
+            for part, text in (("decided", "decided"), ("not_decided", "not decided")):
+                c = x["captures"][n][part]
+                if not c.get("searched"):
+                    add("| %s, %s | %d | 0 | - | - | - | - | - | - |" % (label, text, c["positions"]))
+                    continue
+                add("| %s, %s | %d (%d) | %d | %s | %s | %s | %s | %s | %s |" % (
+                    label, text, c["positions"], c["games"], c["searched"], "%.2f (%.2f to %.2f)" % (c["prior"][1], c["prior"][0], c["prior"][2]), pct(c["first_by_prior"]),
+                    pct(c["looked_at"], 1), pct(c["took"]), "-" if not c.get("q_capture_less_other") else "%+.2f" % c["q_capture_less_other"][1], pct(c.get("took_when_all_high"))))
+        p = os.path.join(loop.iteration_dir(run, series, iteration), "report.json")
+        starts = json.load(open(p)).get("prior_at_starts", {}).get("after") if os.path.exists(p) else None
+        if starts:
+            add("")
+            add("The prior on the capture of the free royal at the %d fixed starts after this iteration: %s (in the %d open ones %s)." % (
+                starts["positions"], f(starts["prior_on_capture"]), starts["open"], f(starts["open_prior_on_capture"])))
     if "target_weight" in r:
         w = r["target_weight"]
         add("")
@@ -340,6 +492,7 @@ def main():
     p.add_argument("--finish-positions", type=int, default=400)
     p.add_argument("--no-weight", action="store_true")
     p.add_argument("--no-finish", action="store_true")
+    p.add_argument("--fixed", default=FIXED, help="the folder in RUN/probe/endings with the fixed set of the finishing test")
     p.add_argument("--publish", action="store_true", help="commit the report and push it")
     p = sub.add_parser("report")
     p.add_argument("--run", required=True)

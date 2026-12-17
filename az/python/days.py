@@ -17,9 +17,10 @@ The plan (decisions of 2026-12-16; days 2 and 3 ran under those of 2026-12-14, i
 
   a period  two days of the machine, then the checkpoint against the network of the checkpoint
             before: 24 iterations and 200 games at size S, 16 iterations and 100 games at size M.
-  go on     into the next period if no tripwire fired and the checkpoint's match is 45 % or more;
-            otherwise stop. The mix goes back to B1 if the value far from the end was under the
-            floor of day 1 three iterations in a row.
+  go on     into the next period if no tripwire fired, the checkpoint's match is 45 % or more and
+            condition (2') holds on the fixed set of the finishing test; otherwise stop. The mix
+            goes back to B1 if the value far from the end was under the floor of day 1 three
+            iterations in a row. T4 is a reported number since 2026-12-16 and stops nothing.
   size      at every checkpoint at size S: if the match is below 62.6 %, a network of size M is
             trained from fresh weights on what the series' network was trained on, in its order,
             and the series changes to it if it scores more than 50 % in 100 games against the
@@ -178,6 +179,11 @@ def after(run, st, name):
         fired = [k for k, v in report_of(run, i)["tripwires"].items() if v["fired"]]
         if fired:
             return "tripwire %s fired in iteration %d" % (", ".join(fired), i)
+    if name.startswith("checkpoint "):
+        import checkpoint
+        reason = checkpoint.stop_reason(checkpoint_result(run, int(name.split()[1])) or {})
+        if reason:
+            return reason
     if name.startswith("reading "):
         i = int(name.split()[-1])
         r = json.load(open(reading_result(run, i, st["checkpoint"])))["search_stage_a"]

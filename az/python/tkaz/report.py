@@ -106,12 +106,7 @@ def tripwires(report, history, reference, network_since=None):
     worse = [r["unseen"]["loss_value"] > r["unseen"]["value_constant"] for r in recent if r.get("unseen")]
     out["T3"] = (len(worse) == 5 and all(worse), "value loss on unseen rows %.4f, the constant guess %.4f; fires when worse in 5 iterations in a row (now %d of the last %d)" % (
         report["unseen"]["loss_value"], report["unseen"]["value_constant"], sum(worse), len(worse)))
-    t4, n4 = report["t4"]["share"], report["t4"]["episodes"]
-    if t4 is not None and n4 >= 100:
-        out["T4"] = (t4 < 0.5 * reference["t4"]["share"], "%.1f %% of %d E episodes from starts within 512 plies of the royal's fall end with a real result (baseline: %.1f %%); fires below half of it" % (
-            100 * t4, n4, 100 * reference["t4"]["share"]))
-    else:
-        out["T4"] = (False, "only %d such E episodes: not judged" % n4)
+    # No tripwire is on T4 either (until 2026-12-16): see reported() and t4_text().
     m, ref = report["since"]["median"], reference["since"]["median"]
     out["T5"] = (m > 2 * max(ref, 1), "median plies since the last capture or promotion %.0f (baseline: %.0f); fires above twice" % (m, ref))
     pooled = lambda rs: sum(r["policy_match"]["score"] * r["policy_match"]["games"] for r in rs) / sum(r["policy_match"]["games"] for r in rs)
@@ -170,11 +165,25 @@ def far_from_the_end(report, history):
                     "; below in %d iterations in a row (three send the mix back to B1 at the checkpoint)" % in_a_row}
 
 
+def t4_text(report, reference):
+    """T4 as a reported number (a tripwire until 2026-12-16, firing below half the baseline's share): of
+    the E episodes from starts within 512 plies of the first royal's fall, the share with a real result.
+    The guard against a network that cannot finish is condition (2') at the checkpoint (6.2)."""
+    t4, n4 = report["t4"]["share"], report["t4"]["episodes"]
+    if t4 is None:
+        return "T4: no E episodes from starts within 512 plies of the royal's fall"
+    ref = reference["t4"]["share"]
+    return "T4: %.1f %% of %d E episodes from starts within 512 plies of the royal's fall end with a real result (baseline: %.1f %%; %s half of it, where it stopped a run until 2026-12-16); stops nothing" % (
+        100 * t4, n4, 100 * ref, "below" if t4 < 0.5 * ref else "above")
+
+
 def reported(report, history, reference):
     """What an iteration reports next to the tripwires and is not judged: the free royals that the search
-    decided, and the royals left when all could be kept. Returns {name: text}."""
-    return royals.reported(report["free_royal"], [h.get("free_royal") for h in history], report["audit"]["all"],
-                           reference.get("audit", {}).get("all"))
+    decided, the royals left when all could be kept, and T4. Returns {name: text}."""
+    out = royals.reported(report["free_royal"], [h.get("free_royal") for h in history], report["audit"]["all"],
+                          reference.get("audit", {}).get("all"))
+    out["T4"] = t4_text(report, reference)
+    return out
 
 
 def fmt(x, digits=3):

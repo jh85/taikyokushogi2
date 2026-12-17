@@ -563,7 +563,12 @@ def test_report():
 
     fired = lambda r, h=(): sorted(k for k, (f, _t) in report.tripwires(r, list(h), ref).items() if f)
     check(fired(rep()) == [], "nothing fires on a healthy report")
-    check(fired(rep(t4=0.39)) == ["T4"] and fired(rep(since=11)) == ["T5"] and fired(rep(none=0.08)) == ["T7"], "T4, T5, T7")
+    check(fired(rep(since=11)) == ["T5"] and fired(rep(none=0.08)) == ["T7"], "T5, T7")
+    # T4 is reported and stops nothing (a tripwire until 2026-12-16)
+    check(fired(rep(t4=0.39)) == [] and "T4" not in report.tripwires(rep(t4=0.39), [], ref), "no tripwire on T4")
+    check("39.0 % of 500 E episodes" in report.t4_text(rep(t4=0.39), ref) and "; below half of it" in report.t4_text(rep(t4=0.39), ref)
+          and "; above half of it" in report.t4_text(rep(t4=0.41), ref) and report.t4_text(rep(t4=0.39), ref).endswith("stops nothing"), "T4 as a reported number")
+    check("no E episodes" in report.t4_text(dict(rep(), t4={"share": None, "episodes": 0}), ref), "T4 without episodes")
     # the free royals are reported and stop nothing (T2a and T2b until 2026-12-11)
     low, far = rep(taken=20), rep(target=0.30)
     check(fired(low, [low] * 9) == [] and fired(far, [far] * 9) == [], "no tripwire on the free royals")
@@ -682,7 +687,7 @@ def test_schedule_and_days(tmp):
     def done(i, fired=False, in_a_row=0):
         d = os.path.join(run, "iter2", "%04d" % i)
         os.makedirs(d, exist_ok=True)
-        json.dump({"tripwires": {"T4": {"fired": fired, "text": ""}}, "far_from_the_end": {"in_a_row": in_a_row}}, open(os.path.join(d, "report.json"), "w"))
+        json.dump({"tripwires": {"T5": {"fired": fired, "text": ""}}, "far_from_the_end": {"in_a_row": in_a_row}}, open(os.path.join(d, "report.json"), "w"))
         open(os.path.join(d, "net.pt"), "w").write("x")
     def checkpoint(i, score):
         d = os.path.join(run, "iter2", "%04d" % i, "checkpoint2")
@@ -708,7 +713,7 @@ def test_schedule_and_days(tmp):
     check(st_s["size"] == "S" and st_s["try_m"] is None and days.next_step(run, st_s)[0] == "iteration 37" and loop.network_before(run, "iter2", 37).endswith("iter2/0036/net.pt"),
           "days: at 50 % the series stays at size S")
     done(37, fired=True)
-    check(days.after(run, st_s, "iteration 37") == "tripwire T4 fired in iteration 37", "days: a tripwire stops the run")
+    check(days.after(run, st_s, "iteration 37") == "tripwire T5 fired in iteration 37", "days: a tripwire stops the run")
     for i in range(37, 61):
         done(i, in_a_row=3 if i == 50 else 0)
     name, command = days.next_step(run, st_s)
@@ -847,6 +852,33 @@ def test_checkpoint_report(tmp):
     json.dump(result, open(os.path.join(out, "result.json"), "w"))
     text = open(checkpoint.write_report(run, "iter2", 24, folder=tmp)).read()
     check("50.0 % ± 0.0" in text and "standard errors" not in text, "checkpoint: a match of games without a winner does not divide by zero")
+    # the guard on the fixed set of the finishing test, and the games that do not end (2026-12-16)
+    def fixed(search, se):
+        arm = {"positions": 400, "ahead_wins": 0.9, "no_winner": 0.0, "ahead_loses": 0.01, "cut": 0.09, "ahead_wins_within": {"128": 0.2, "512": 0.5, "1024": search}, "plies_of_wins": [90.0, 400.0, 900.0]}
+        d = {"difference": search - 0.775, "standard_error": se, "search": search, "baseline": 0.775}
+        return {"positions": 400, "positions_of_iteration": 12, "arms": {"search_baseline": {"all": arm}}, "search_less_baseline_against_the_baseline": {"512": d, "1024": d, "2048": d},
+                "condition_2": search - 0.775 >= -2 * se}
+    capture = lambda n: {"positions": n, "games": 80, "by_rule": 5, "by_rule_took": 5, "searched": n - 5, "took": 0.8, "prior": [0.4, 0.64, 0.9], "first_by_prior": 0.82, "among_the_16_by_prior": 1.0,
+                         "looked_at": 0.957, "took_when_looked_at": 0.83, "q_capture_less_other": [-0.01, 0.0, 0.01], "all_values_high": 0.7, "took_when_all_high": 0.95, "target_less_prior": -0.01}
+    result["finishing_fixed"] = fixed(0.70, 0.024)
+    result["limit"] = {"games": 200, "at_the_limit": 57, "at_the_limit_with_a_lead": 35, "ends": {"move-limit": 57, "royals": 143}, "kinds": {"lead": 37, "thin": 12, "fought": 6, "still": 2},
+                       "score_if_leads_count": 0.588, "leads": {"games": 200, "with_a_lead": 144, "won": 106, "lost": 0, "no_winner": 38, "at_the_limit": 35, "plies_to_the_win": [934.0, 2470.0, 4582.0],
+                                                                "won_within": {"500": 16, "1000": 27, "2000": 49, "4000": 73}, "plies_at_the_limit": [6037.0, 7851.0, 8822.0]},
+                       "captures": {"network": {"decided": capture(101), "not_decided": {"positions": 3}}, "previous": {"decided": capture(60), "not_decided": capture(40)}}}
+    json.dump(result, open(os.path.join(out, "result.json"), "w"))
+    text = open(checkpoint.write_report(run, "iter2", 24, folder=tmp)).read()
+    check("### The fixed set" in text and "| 24 | 90.0 % | 50.0 % | 70.0 % | 1.0 % | 9.0 % | 400 (90 to 900) | 77.5 % | -7.5 ± 2.4 points | **does not hold** |" in text,
+          "checkpoint: the finishing test on the fixed set is in the page")
+    check("| **57 of 200** (28.5 %) | 35 | 144 | 106 | 0 | 38 | 2,470 (934 to 4,582) | 27; 49; 73 | 7,851 (6,037 to 8,822) | 58.8 % |" in text and "fewer than 50 pieces, no such lead: 12" in text,
+          "checkpoint: the games at the move limit and the plies from the lead to the win are in the page")
+    check("| iteration 24, decided | 101 (80) | 96 | 0.64 (0.40 to 0.90) | 82 % | 95.7 % | 80 % | +0.00 | 95 % |" in text and "| iteration 12, not decided | 40 (80) |" in text
+          and "| iteration 24, not decided | 3 | 0 |" in text, "checkpoint: the royals that can be taken are in the page")
+    check("does not hold on the fixed positions" in checkpoint.stop_reason(result) and "70.0 %" in checkpoint.stop_reason(result)
+          and "does not hold on the fixed positions" in days.after(run, {"checkpoint": 12}, "checkpoint 24"), "checkpoint: the run stops if condition (2') fails on the fixed set")
+    result["finishing_fixed"] = fixed(0.73, 0.024)
+    json.dump(result, open(os.path.join(out, "result.json"), "w"))
+    check(checkpoint.stop_reason(result) is None and checkpoint.stop_reason({}) is None and days.after(run, {"checkpoint": 12}, "checkpoint 24") is None
+          and "| holds |" in open(checkpoint.write_report(run, "iter2", 24, folder=tmp)).read(), "checkpoint: within two standard errors the condition holds and nothing stops")
     # what days.py reads of it
     c = days.checkpoint_result(os.path.join(tmp, "run_checkpoint"), 24)
     check(c["previous"]["score"]["score"] == 0.5 and "standard_error" in c["previous"]["score"], "checkpoint: the run of the days reads the score and its standard error from the record")
