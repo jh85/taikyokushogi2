@@ -3235,3 +3235,71 @@ without your word.
   before it fires; if it fires first, the run stops and you decide.
 - No other tripwire fired. The policy alone against the baseline: 33.8 %, 35.5 %, 42.8 %,
   34.2 % (T6 is judged from four matches on, anew at this size).
+
+### 22.5 Your answers of 18 December: T9 among the leads with a winner; iteration 41
+
+**T9, as you decided it.** It counts among the leads that have a winner (won or lost by the
+side ahead; the leads cut at the horizon are left out). The run stops if more than 3.0 % of
+them are lost in one iteration that has at least 300 such leads, or more than 2.0 % over the
+last four iterations with the bonus together. The count among all leads stays in the line of
+every iteration and in the checkpoint's table, without a limit. L is unchanged.
+
+| Iteration | Leads | with a winner | Lost | of all leads | of those with a winner | The last four together, of those with a winner |
+| --- | --- | --- | --- | --- | --- | --- |
+| 13 to 36, without the bonus | 18,201 | 8,100 | 62 | 0.34 % | 0.77 % | |
+| 37 | 718 | 427 | 2 | 0.28 % | 0.47 % | |
+| 38 | 840 | 507 | 1 | 0.12 % | 0.20 % | |
+| 39 | 873 | 512 | 5 | 0.57 % | 0.98 % | |
+| 40 | 875 | 538 | 7 | 0.80 % | 1.30 % | 15 of 1,984, 0.76 % |
+| 41 | 818 | 492 | 4 | 0.49 % | 0.81 % | 17 of 2,049, 0.83 % |
+
+- **It acts from iteration 43.** Iteration 42 was already playing when your answer came, with
+  the old rule loaded (a step of the run reads the code when it starts), and is judged by
+  the old rule when it ends at about 15:10 today. The old rule fires there only if iteration
+  42 loses 13 leads or more (of about 850), or 19 or more for the four iterations together;
+  iteration 41 lost 4. If it fires by the old rule and not by yours, I start the run again
+  with iteration 43, on your word "from now on", and say so.
+- In code: `T9_ONE, T9_FOUR, T9_LEAST = 0.030, 0.020, 300` in `az/python/tkaz/report.py`;
+  the method document has it in 6.1, 6.3 and the table of 2026-12-17 (commit d2e2f74).
+
+**The match with the bonus, sooner:** not played, as you say.
+
+**What the checkpoint after iteration 52 will show next to its match** (commit 33865d0): of
+the games without a winner, how many are led at the end. *Led at the end*: the mean value of
+the searches over the last 200 plies is 0.9 or more for one side, which is the measure of a
+lead in a match (17.2), taken at the end. The same count in the matches so far, all without
+the bonus:
+
+| Match, without the bonus | Games | Without a winner | at the move limit | by repetition | **Led at the end** | of them at the limit | by repetition |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Iteration 36 against 24 (size S) | 200 | 60 | 57 | 3 | **29** | 27 | 2 |
+| The M against iteration 36 | 100 | 25 | 20 | 5 | **13** | 10 | 3 |
+| Iteration 40 against 36, the reading | 100 | 38 | 34 | 4 | **20** | 16 | 4 |
+
+- About half of the games without a winner are led at the end (62 of 123), and in all 62 the
+  lead holds in the sense of 17.2 (never again under 0.5). The side behind has 18 to 23
+  pieces in the median.
+- The page of the checkpoint already had a stricter count, "both searches value it at 0.9 or
+  more for one side" over the last 1,000 plies, for the games at the limit only: 25, 9 and 15
+  in these three matches. The new count is the one you asked for; both stay in the page.
+- If the remedy works in whole games, both numbers fall at the checkpoint: the games without
+  a winner (38 of 100 in the reading) and the led ones among them (20).
+
+**One fact about L, since you leave it as it is.** I named it when a checkpoint's match had
+200 games. At 100 games there are about 77 first leads, and L (more than 3 %) fires at three
+lost. At the rate without the bonus (6 of 618 first leads in the five matches so far, 0.97 %;
+the M's match had 2 of 74) three or more come by chance in about one such match in 25; at
+200 games it was one in 55. I do not change it. I say it so that a stop on three lost leads
+is read with this in mind.
+
+**Iteration 41.** 818 leads; the side ahead wins 488 (60 %), loses 4, 326 are cut (40 %).
+Endgame episodes with a real result 64 %, T4 62 %, the policy alone against the baseline
+36.8 %; 1,000,000 plies in 152 minutes, 173 with the training. No tripwire fired. The head of
+the network of iteration 40 orders 84.6 % of the pairs (decided positions 77.9 %).
+
+**What comes.** Iteration 44 ends at about 21:00 today; then I restate the policy-target test
+of 20.4 with its cost at size M before starting anything. Iteration 52 ends at about 20:00 on
+19 December, four hours later than I wrote in 22.3: the reading took 285 minutes and an
+iteration takes 173. The checkpoint follows by itself, and its match of 100 games with the
+bonus on both sides takes about five hours, so its page is there in the morning of
+20 December.
