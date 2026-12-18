@@ -528,8 +528,10 @@ def write_report(run, series, iteration, folder=None):
                     " The guard on a match played with the bonus stops the run above %s." % pct(LEADS_LOST) if r.get("near") else ""))
         if any(rep.get("leads") for rep in near_reports):
             add("")
-            add("**Leads in self-play.** A lead: the first searched position of an episode valued at 0.9 or more for a side. T9 stops the run when, with the bonus, more than 1.5 % of the "
-                "leads of an iteration are lost, or more than 1.0 % over four iterations; without the bonus it was 0.34 %, at most 0.62 %.")
+            add("**Leads in self-play.** A lead: the first searched position of an episode valued at 0.9 or more for a side. T9 stops the run when, with the bonus, more than %s of the "
+                "leads that have a winner are lost in an iteration with at least %d such leads, or more than %s over four iterations together (since 2026-12-18; until then it counted "
+                "among all leads, 1.5 %% and 1.0 %%). Among leads with a winner it was 0.77 %% without the bonus. The count among all leads is reported and has no limit." % (
+                    pct(loop.report.T9_ONE, 1), loop.report.T9_LEAST, pct(loop.report.T9_FOUR, 1)))
             add("")
             add("| Iteration | The bonus | Episodes | with a lead | The side ahead wins | loses | of the leads | of those with a winner | Cut at the horizon |")
             add("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")

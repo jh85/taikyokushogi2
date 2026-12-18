@@ -588,11 +588,16 @@ def test_report():
     audit = {"all": {"left_royal_avoidable_count": 30, "plies": 1000000, "left_royal_avoidable": 3e-5}}
     plain = dict(rep(), leads=lead(40), audit=audit)
     check("T9" not in report.tripwires(plain, [], ref) and "loses 40 (5.33 % of the leads" in report.reported(plain, [], ref)["leads"], "T9 judges only iterations played with the bonus; the leads are reported")
-    bonus = lambda lost: dict(rep(), leads=lead(lost), near={"since": 38}, audit=audit)
+    bonus = lambda lost, leads=750: dict(rep(), leads=lead(lost, leads), near={"since": 38}, audit=audit)
+    # T9 counts among the leads with a winner (2026-12-18): lead(n) has 300 won, so 300 + n such leads
     t9 = report.tripwires(bonus(3), [], ref)["T9"]
-    check(not t9[0] and "3 of 750 (0.40 %)" in t9[1] and fired(bonus(11)) == [] and fired(bonus(12)) == ["T9"], "T9 fires above 1.5 %% of the leads of one iteration: %s" % t9[1])
-    check(fired(bonus(8), [bonus(7)] * 3) == [] and fired(bonus(8), [bonus(8)] * 3) == ["T9"] and fired(bonus(8), [plain] * 5 + [bonus(8)] * 2) == [],
-          "T9 fires above 1.0 % over four iterations with the bonus, and not before there are four")
+    check(not t9[0] and "3 of 303 (0.99 %)" in t9[1] and "among all leads 3 of 750 (0.40 %), no limit" in t9[1] and fired(bonus(9)) == [] and fired(bonus(10)) == ["T9"],
+          "T9 fires above 3.0 %% of the leads with a winner of one iteration: %s" % t9[1])
+    few = lambda lost: dict(rep(), leads={"episodes": 1500, "leads": 750, "won": 250, "lost": lost, "no_winner": 0, "cut": 500 - lost}, near={"since": 38}, audit=audit)
+    check(fired(few(40)) == [] and fired(few(50)) == ["T9"] and fired(few(49)) == [], "T9 does not judge one iteration with fewer than 300 leads with a winner")
+    check(fired(bonus(6), [bonus(6)] * 3) == [] and fired(bonus(7), [bonus(7)] * 3) == ["T9"] and fired(bonus(7), [plain] * 5 + [bonus(7)] * 2) == [] and fired(few(6), [few(6)] * 3) == ["T9"],
+          "T9 fires above 2.0 % over four iterations with the bonus together, and not before there are four")
+    check(fired(bonus(8, 3000)) == [] and fired(bonus(10, 3000)) == ["T9"], "T9 does not count the leads that are cut")
     check("with the bonus for the nearer win since iteration 38" in report.reported(bonus(3), [], ref)["leads"], "the leads say that the bonus was on")
     # T4 is reported and stops nothing (a tripwire until 2026-12-16)
     check(fired(rep(t4=0.39)) == [] and "T4" not in report.tripwires(rep(t4=0.39), [], ref), "no tripwire on T4")

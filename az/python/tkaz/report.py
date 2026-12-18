@@ -127,10 +127,14 @@ def leads_of(block):
     return out
 
 
-# The guard on leads lost (T9), for iterations played with the bonus for the nearer win. Named on 2026-12-17
-# before the first such iteration, from the 24 iterations 13 to 36 without the bonus: 62 leads lost of 18,201
-# (0.34 %), at most 5 of 802 in one iteration (0.62 %).
-T9_ONE, T9_FOUR = 0.015, 0.010
+# The guard on leads lost (T9), for iterations played with the bonus for the nearer win. It counts among the
+# leads that have a winner (won or lost by the side ahead), since 2026-12-18 by the user's word: with the bonus
+# three leads in five end where two in five did, so the count among all leads rises without any lead being
+# played worse. Among leads with a winner the 24 iterations 13 to 36 without the bonus had 62 lost of 8,100
+# (0.77 %), the first four with it 15 of 1,984 (0.76 %). The run stops above T9_ONE in one iteration that has
+# at least T9_LEAST such leads, or above T9_FOUR over the last four iterations with the bonus together.
+# (From 2026-12-17 to iteration 42 it counted among all leads: 1.5 % in one iteration, 1.0 % over four.)
+T9_ONE, T9_FOUR, T9_LEAST = 0.030, 0.020, 300
 
 
 def tripwires(report, history, reference, network_since=None):
@@ -174,12 +178,14 @@ def tripwires(report, history, reference, network_since=None):
         fmt(s.get("auc_value_64")), fmt(s.get("auc_material_64")), sum(below), len(below)))
     if report.get("near") and report.get("leads"):
         le = report["leads"]
+        decided = lambda x: x["won"] + x["lost"]                # the leads with a winner
         four = [r["leads"] for r in (history + [report]) if r.get("near") and r.get("leads")][-4:]
-        lost4, leads4 = sum(x["lost"] for x in four), sum(x["leads"] for x in four)
-        fired = le["lost"] > T9_ONE * le["leads"] or (len(four) == 4 and lost4 > T9_FOUR * leads4)
-        out["T9"] = (fired, "leads lost in self-play with the bonus for the nearer win: %d of %d (%.2f %%), over the last %d such iterations %d of %d (%.2f %%); fires above %.1f %% in one "
-                            "iteration or %.1f %% over four (without the bonus: 0.34 %%, at most 0.62 %%)" % (
-                                le["lost"], le["leads"], 100 * le["lost"] / max(1, le["leads"]), len(four), lost4, leads4, 100 * lost4 / max(1, leads4), 100 * T9_ONE, 100 * T9_FOUR))
+        lost4, decided4 = sum(x["lost"] for x in four), sum(decided(x) for x in four)
+        fired = (decided(le) >= T9_LEAST and le["lost"] > T9_ONE * decided(le)) or (len(four) == 4 and lost4 > T9_FOUR * decided4)
+        out["T9"] = (fired, "leads lost in self-play with the bonus for the nearer win, among the leads with a winner: %d of %d (%.2f %%), over the last %d such iterations %d of %d (%.2f %%); "
+                            "fires above %.1f %% in one iteration with at least %d such leads or %.1f %% over four (without the bonus: 0.77 %%); among all leads %d of %d (%.2f %%), no limit" % (
+                                le["lost"], decided(le), 100 * le["lost"] / max(1, decided(le)), len(four), lost4, decided4, 100 * lost4 / max(1, decided4), 100 * T9_ONE, T9_LEAST, 100 * T9_FOUR,
+                                le["lost"], le["leads"], 100 * le["lost"] / max(1, le["leads"])))
     return out
 
 

@@ -289,7 +289,7 @@ az/scripts/start_days.sh RUN --again                      # go on after a stop (
   checkpoint or a long training goes on from the parts it has. Starting it twice does no harm:
   the second start finds the lock held and ends.
 - **When it stops by itself**: a tripwire of an iteration (T3, T5, T6, T7, T8; T4 is a reported
-  number since 2026-12-16; with the bonus for the nearer win also T9, leads lost in self-play,
+  number since 2026-12-16; with the bonus for the nearer win also T9, leads lost in self-play among those with a winner,
   and at the checkpoint the leads lost in its match), a checkpoint's match below 45 %, a checkpoint at which the search
   does not finish as often as the baseline on the fixed set of positions (below), the
   early reading at size M below 35 %, or a step that failed. The reason is the

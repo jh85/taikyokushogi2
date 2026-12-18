@@ -114,7 +114,7 @@ bonus on, and not before: in the series `iter2` from iteration 37.
 | 4 | | Every network has a head over the plies to the end before it plays: one linear layer on its frozen body, fitted after the iteration; its numbers are reported | 3.4, 6.1 |
 | 5 | | The records keep the nearness and the bonus of the root moves a search looked at | 3.4 |
 | 6 | Matches without aids | The bonus is part of how the agent plays: the matches of a checkpoint are played with it on both sides, each network with its own head. The match that decides the size after iteration 36 was played without | 6.2 |
-| 7 | | T9: the run stops if, with the bonus, more than 1.5 % of the leads of one iteration of self-play are lost, or more than 1.0 % over four | 6.3 |
+| 7 | | T9: the run stops if, with the bonus, more than 3.0 % of the leads of self-play that have a winner are lost in one iteration (with at least 300 such leads), or more than 2.0 % over four iterations together. Until 2026-12-18 (iterations 37 to 42) it counted among all leads: 1.5 % and 1.0 % | 6.1, 6.3 |
 | 8 | | L: the run stops if in match 1 of a checkpoint played with the bonus more than 3 % of the first leads are lost | 6.2, 6.3 |
 
 **A correction to the table of 2026-12-16.** "0 of 448 such games lost" counts leads *that hold*
@@ -513,8 +513,13 @@ On the new episodes, before they are trained on.
 **The leads of self-play** (since 2026-12-17). A lead: the first searched position of an episode
 that the search values at 0.9 or more for a side. Reported: the episodes with one, and how many
 the side ahead wins, loses, and how many are cut at the horizon. In iterations 13 to 36 the side
-ahead lost 62 of 18,201 leads (0.34 %; at most 5 of 802 in one iteration). With the bonus for
-the nearer win this is the guard T9 (6.3). With the bonus the report also has the numbers of the
+ahead lost 62 of 18,201 leads (0.34 %; at most 5 of 802 in one iteration); among the 8,100
+leads that have a winner that is 0.77 %. With the bonus for the nearer win the guard T9 (6.3)
+is on the leads lost. Since 2026-12-18 it counts among the leads that have a winner: with the
+bonus three leads in five end where two in five did, so the count among all leads rises without
+any lead being played worse (the first four iterations with the bonus: 15 lost of 1,984 with a
+winner, 0.76 %, the same rate as before; among all leads 0.45 % against 0.34 %). The count
+among all leads stays in the report, without a limit. With the bonus the report also has the numbers of the
 head of the network that played: the pairs of held-out positions it orders right by the plies
 to the end, against the pieces on the board, in all positions and in decided ones.
 
@@ -713,7 +718,7 @@ archive with the same horizons.
 | S | The early reading of strength: after iteration 4 against the network of stage A (6.2), and after the fourth iteration at a new size against the network it replaced (6.5) | The score is below 35 % |
 | C | The checkpoint's match against the network of the previous checkpoint (6.2) | Below 45 %: the run does not go on into the next day |
 | F | Condition (2′) on the fixed set of the finishing test, at every checkpoint (3.3, 6.2) | The search wins within 1,024 plies less often than the baseline by more than two standard errors of the difference: the run stops |
-| T9 | Leads lost in self-play, in iterations played with the bonus for the nearer win (6.1; 2026-12-17) | More than 1.5 % of the leads of one iteration, or more than 1.0 % over the last four such iterations (without the bonus 0.34 %, at most 0.62 %) |
+| T9 | Leads lost in self-play, in iterations played with the bonus for the nearer win, among the leads that have a winner (6.1; 2026-12-17, the count and the limits of 2026-12-18) | More than 3.0 % of the leads with a winner of one iteration that has at least 300 of them, or more than 2.0 % over the last four such iterations together (without the bonus 0.77 %; about four times and two and a half times that) |
 | L | Leads lost in match 1 of a checkpoint played with the bonus (6.2; 2026-12-17) | More than 3 % of the first leads (without the bonus 4 of 465 in three matches): the run stops |
 
 For T4 an end at the bare-royal table counts as a real result, for the agent and for the baseline
