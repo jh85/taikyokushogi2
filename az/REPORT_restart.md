@@ -3107,3 +3107,84 @@ fall, since the bonus plays in the match; by P not to zero, as a quarter of the 
 stayed unwon over 10,000 plies. What I do not know: whether the policy learns anything of it
 while the target is without the bonus (the test of 20.4 asks that, with the records of
 iterations 37 to 44), and what the faster wins do to the value far from the end.
+
+## 22. The M joins the series, and iteration 37 is the first with the bonus
+
+### 22.1 The M's match and the decision on the size
+
+The training of the network of size M on the series' own curriculum ended at 12:30 on
+17 December: 245,270 steps, 29 hours, of which about seven are the cost of my tests beside it
+(20.7). On its held-out rows of self-play: value loss 0.456 against 0.784 of a constant, AUC of
+the value against real results 0.984 (the pieces 0.944).
+
+**The match**, 100 games against the network of iteration 36, the search of a match, without
+the bonus, as you said:
+
+| | Won | Without a winner | Lost | Score |
+| --- | --- | --- | --- | --- |
+| the M | 54 | 25 | 21 | **66.5 % ± 4.0** (by pairs of openings ± 3.6) |
+| as the first player | 28 | 15 | 7 | |
+| as the second player | 26 | 10 | 14 | |
+
+Of the 25 games without a winner 20 are at the move limit and 5 are repetitions. By the rule
+(the M has to win its match; 6.5 of the method) **the series goes on at size M from iteration
+37**. The run decided it at 16:50 without an answer, as ordered. A period at size M is 16
+iterations: the next checkpoint is after iteration 52, with a match of 100 games against the
+network of iteration 36; after iteration 40 there is the early reading (100 games against the
+network of iteration 36, the run stops below 35 %), played without the bonus (21.2).
+
+**The weight of the policy target**, measured once on the M as ordered: the target loses
+0.0878 at 1/4, 0.0843 at 1/2 and 0.1444 at 1. The weight in use, 1/2, loses least; against it
+1/4 is worse by 0.0035 ± 0.0103 and 1 by 0.0600 ± 0.0257. **The weight stays 1/2.**
+
+### 22.2 Iteration 37
+
+It changes two things at once, the size and the bonus, as your word allowed ("the M included
+if the series changes to it"). **So nothing below can be laid to the bonus alone**: a stronger
+network may finish more of its leads by itself. What separates the two are the finishing tests
+of the checkpoint, which are played without the bonus and with it on the same positions.
+
+**The head on the M**, fitted before it played (116 seconds): 200,062 rows of iterations 21 to
+36, 4,820 episodes held out; it orders 85.3 % of the pairs right (the pieces 76.2 %), in
+decided positions 80.2 % (the pieces 61.4 %); the two halves agree with 0.98. The network of
+size S of iteration 36 had 85.8 % and 80.6 %.
+
+| Self-play | Iterations 33 to 36 (S, without the bonus) | Iteration 37 (M, with the bonus) |
+| --- | --- | --- |
+| Episodes that end with a royal captured | 346 to 375 of about 1,575 | 499 of 1,579 |
+| Endgame episodes with a real result | 45 % to 50 % | **64 %** |
+| T4 (those from starts within 512 plies of the royal's fall) | 44 % to 48 % | 58 % |
+| Leads (episodes with a position at 0.9 or more) | about 760 (iterations 13 to 36) | 718 |
+| of them won by the side ahead | 44 % | **59 %** (425) |
+| lost | 0.34 % | **0.28 %** (2) |
+| cut at the horizon | 55 % | 41 % (291) |
+| Plies played | 980,000 to 1,025,000 | 898,000 |
+| Rows | 245,000 to 256,000 | 224,000 |
+| Minutes: self-play, all | 77, 87 | 139, 160 |
+
+- **T9 does not fire:** 2 of 718 leads lost, 0.28 %; the limits are 1.5 % for one iteration and
+  1.0 % over four. No other tripwire fired; T6 is judged anew from this iteration, as ordered
+  for a change of size (the policy alone against the baseline: 33.8 %; at size S it was 20 % to
+  24 %).
+- **The episodes are shorter**, so the iteration has a tenth fewer plies and rows than planned:
+  the number of episodes is fixed before self-play from the plies they had. I leave it; say so
+  if the iterations should be filled up to a million plies.
+- **The time is the M's.** Self-play runs at 109 plies a second where size S had 215. The
+  server's time in the network is 0.39 ms a position against 0.20, and nearly all the time of
+  self-play is spent there. The head is one linear layer on numbers the network has anyway; I
+  have not measured its cost by itself and see no sign of one. An iteration takes 2 hours 40
+  minutes, 16 of them 43 hours.
+- In the records of iteration 37 every full search has the nearness of its root moves, for the
+  test of the policy target (20.4). At size M that test costs more than I wrote for size S:
+  two trainings of 32,000 steps are about five and a half hours together on a GPU the run is
+  using. I will give the cost again, and what it does to the run beside it, before I start it,
+  after iteration 44.
+
+### 22.3 The state at 20:10 on 17 December
+
+- The run is in iteration 38, at size M, with the bonus in the choice of the move since
+  iteration 37 and the policy target without it. Nothing waits for an answer.
+- Next by itself: the reading after iteration 40 (about 04:00 on 18 December), the checkpoint
+  after iteration 52 (about 13:00 on 19 December, then its matches).
+- From me: the proposal of 20.4 again with its cost at size M when iteration 44 exists; the
+  checkpoint's reading as you named it.
