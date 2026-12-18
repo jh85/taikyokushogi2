@@ -3252,6 +3252,7 @@ every iteration and in the checkpoint's table, without a limit. L is unchanged.
 | 39 | 873 | 512 | 5 | 0.57 % | 0.98 % | |
 | 40 | 875 | 538 | 7 | 0.80 % | 1.30 % | 15 of 1,984, 0.76 % |
 | 41 | 818 | 492 | 4 | 0.49 % | 0.81 % | 17 of 2,049, 0.83 % |
+| 42 | 850 | 510 | 2 | 0.24 % | 0.39 % | 18 of 2,052, 0.88 % |
 
 - **It acts from iteration 43.** Iteration 42 was already playing when your answer came, with
   the old rule loaded (a step of the run reads the code when it starts), and is judged by
@@ -3296,6 +3297,11 @@ is read with this in mind.
 Endgame episodes with a real result 64 %, T4 62 %, the policy alone against the baseline
 36.8 %; 1,000,000 plies in 152 minutes, 173 with the training. No tripwire fired. The head of
 the network of iteration 40 orders 84.6 % of the pairs (decided positions 77.9 %).
+
+**Iteration 42** (added at 15:15). It ended at 15:11 and lost 2 of 850 leads, 2 of the 510
+with a winner; the old rule did not fire, and no other tripwire did. The side ahead wins 508
+(60 %), 340 are cut (40 %); endgame episodes with a real result 63 %, T4 60 %, the policy
+alone 33.5 %. Iteration 43 started at 15:11 with your rule loaded.
 
 **What comes.** Iteration 44 ends at about 21:00 today; then I restate the policy-target test
 of 20.4 with its cost at size M before starting anything. Iteration 52 ends at about 20:00 on
