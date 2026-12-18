@@ -3184,7 +3184,8 @@ size S of iteration 36 had 85.8 % and 80.6 %.
 
 - The run is in iteration 38, at size M, with the bonus in the choice of the move since
   iteration 37 and the policy target without it. Nothing waits for an answer.
-- Next by itself: the reading after iteration 40 (about 04:00 on 18 December), the checkpoint
-  after iteration 52 (about 13:00 on 19 December, then its matches).
+- Next by itself: the reading after iteration 40 (it starts about 04:00 on 18 December and is
+  a match of some hours), the checkpoint after iteration 52 (it starts about 16:00 on
+  19 December).
 - From me: the proposal of 20.4 again with its cost at size M when iteration 44 exists; the
   checkpoint's reading as you named it.
