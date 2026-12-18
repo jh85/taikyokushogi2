@@ -42,8 +42,10 @@ fresh weights on the same rows, beats size S by 63 % at 2.1 times the cost a ply
 ran from 2026-12-14 as one detached run at size S under a mix half-way to B2: the network after
 iteration 24 scores 66 % against the one after iteration 12, the one after iteration 36 scores
 58 % against that and 87 % against the network of stage A (`az/checkpoints`). Since 2026-12-16
-the run goes on in periods of two days with a checkpoint each; a network of size M is being
-trained and joins the series if it wins a match against the network of iteration 36. Games get
+the run goes on in periods of two days with a checkpoint each; a network of size M,
+trained on the series' own curriculum, won its match against the network of iteration 36
+(66.5 % ± 4.0 in 100 games) and the series goes on at size M from iteration 37
+(`az/REPORT_restart.md`, section 22). Games get
 longer: most games at the move limit are decided by the value and not finished
 (`az/REPORT_restart.md`, sections 16 and 17). Since the evening of 2026-12-16 the share of
 endgame episodes that end (T4) is reported and stops nothing; a checkpoint stops the run if the
