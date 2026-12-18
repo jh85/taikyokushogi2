@@ -3189,3 +3189,49 @@ size S of iteration 36 had 85.8 % and 80.6 %.
   19 December).
 - From me: the proposal of 20.4 again with its cost at size M when iteration 44 exists; the
   checkpoint's reading as you named it.
+
+### 22.4 Iterations 38 to 40 and the early reading
+
+**The reading** after iteration 40, as the method has it at a new size: 100 games of the
+network of iteration 40 against the network of iteration 36 (size S), the search of a match,
+without the bonus. **59.0 % ± 3.8**: 40 won, 22 lost, 38 without a winner (34 at the move
+limit, 4 repetitions). It is not below 35 %, and the run went on at 09:23 on 18 December.
+
+Next to the M's own match of yesterday against the same opponent (66.5 % ± 4.0, 25 games
+without a winner) it is 7.5 points lower and has 13 more games without a winner. The
+difference is 1.4 standard errors and decides nothing. I name it because of what it could be:
+both matches are played without the bonus, and the network of iteration 40 comes from four
+iterations of self-play in which the bonus finished the games. If a network that is used to
+the bonus plays worse without it, this is where it would first show. The checkpoint after
+iteration 52 answers it: its match is played with the bonus, its finishing tests with and
+without. If you want the answer sooner, the same 100 games with the bonus on both sides are
+about five hours beside the run and slow the run by about as much; I do not start them
+without your word.
+
+**Self-play, iterations 29 to 40.**
+
+| Iteration | Leads | Won by the side ahead | Lost | Cut at the horizon | Plies from the lead to the win, median (quartiles) | Endgame episodes with a real result |
+| --- | --- | --- | --- | --- | --- | --- |
+| 29 to 36, size S, without the bonus | 690 to 762 | 39 % to 45 % | 1 to 4 (0.14 % to 0.58 %) | 55 % to 60 % | 219 to 251 (62 to 85, 445 to 545) | 45 % to 51 % |
+| 37, size M, with the bonus | 718 | 59 % | 2 (0.28 %) | 41 % | 160 (47 to 360) | 64 % |
+| 38 | 840 | 60 % | 1 (0.12 %) | 40 % | 168 (46 to 374) | 66 % |
+| 39 | 873 | 58 % | 5 (0.57 %) | 41 % | 134 (39 to 372) | 65 % |
+| 40 | 875 | 61 % | 7 (0.80 %) | 39 % | 139 (47 to 325) | 65 % |
+
+- The wins come in about 0.6 of the plies and three leads in five are won within the horizon
+  where two in five were. From iteration 38 the plan of an iteration counts with the shorter
+  episodes, and the iterations have their million plies again (more episodes, more leads).
+- **The leads lost rise: 2, 1, 5, 7.** T9 has not fired: 0.80 % in iteration 40 against the
+  limit of 1.5 %, and 15 of 3,306 over the four iterations (0.45 %) against 1.0 %. The lost
+  leads are thin ones as before (valued 0.90 to 0.96 at the lead). Seven of 875 is more than
+  any iteration without the bonus had (at most 5); by chance alone, at the rate without the
+  bonus, seven or more come about once in thirty iterations. Counted of the leads that have a
+  winner it is 1.30 %, inside what the iterations without the bonus had (up to 1.37 %): more
+  leads end, and so more of them end lost, which is the effect I named in 20.3.
+- **A warning, as in 20.6.** If the next iterations stay at the rate of iteration 40, T9's
+  limit of 1.0 % over four will be near, and the run would stop on a rate that, among the
+  leads with a winner, is no higher than before the bonus. I do not move the limit. If you
+  would rather have T9 count of the leads with a winner (limit to be named by you), say so
+  before it fires; if it fires first, the run stops and you decide.
+- No other tripwire fired. The policy alone against the baseline: 33.8 %, 35.5 %, 42.8 %,
+  34.2 % (T6 is judged from four matches on, anew at this size).
