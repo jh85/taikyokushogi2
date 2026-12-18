@@ -3212,7 +3212,7 @@ without your word.
 
 | Iteration | Leads | Won by the side ahead | Lost | Cut at the horizon | Plies from the lead to the win, median (quartiles) | Endgame episodes with a real result |
 | --- | --- | --- | --- | --- | --- | --- |
-| 29 to 36, size S, without the bonus | 690 to 762 | 39 % to 45 % | 1 to 4 (0.14 % to 0.58 %) | 55 % to 60 % | 219 to 251 (62 to 85, 445 to 545) | 45 % to 51 % |
+| 29 to 36, size S, without the bonus | 690 to 762 | 39 % to 45 % | 1 to 4 (0.14 % to 0.58 %) | 55 % to 60 % | 219 to 251 (62 to 85, 445 to 545) | 45 % to 53 % |
 | 37, size M, with the bonus | 718 | 59 % | 2 (0.28 %) | 41 % | 160 (47 to 360) | 64 % |
 | 38 | 840 | 60 % | 1 (0.12 %) | 40 % | 168 (46 to 374) | 66 % |
 | 39 | 873 | 58 % | 5 (0.57 %) | 41 % | 134 (39 to 372) | 65 % |
