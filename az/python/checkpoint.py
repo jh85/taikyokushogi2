@@ -235,6 +235,10 @@ def run_main(a):
         loop.say(run, "checkpoint %s %d: a first lead in %d of %d games against the network of iteration %d: the side ahead wins %d, loses %d, %d without a winner%s" % (
             a.series, a.iteration, ll["leads"], ll["games"], a.previous, ll["won"], ll["lost"], ll["no_winner"],
             "; played with the bonus for the nearer win, the guard stops the run above %.0f %% lost" % (100 * LEADS_LOST) if result.get("near") else ""))
+    if x.get("no_winner"):
+        nw = x["no_winner"]
+        loop.say(run, "checkpoint %s %d: %d of %d games against the network of iteration %d have no winner; %d of them are led at 0.9 or more at the end (%s)" % (
+            a.series, a.iteration, nw["no_winner"], nw["games"], a.previous, nw["led_at_the_end"], "; ".join("%s: %d of %d" % (k, v[1], v[0]) for k, v in sorted(nw["ends"].items())) or "none"))
     loop.say(run, "checkpoint %s %d: %d of %d games against the network of iteration %d are at the move limit; a lead that holds in %d, won in %d, lost in %d; plies from the lead to the win %s" % (
         a.series, a.iteration, x["at_the_limit"], x["games"], a.previous, x["leads"]["with_a_lead"], x["leads"].get("won", 0), x["leads"].get("lost", 0),
         quartiles(x["leads"].get("plies_to_the_win"))))
@@ -294,6 +298,7 @@ def games_that_do_not_end(prefix, processes=24):
                                       for g in games) / max(1, len(games))
     out["at_the_limit_with_a_lead"] = sum(1 for g in led if g["end"] == "move-limit")
     out["leads_lost"] = limit.leads_lost(games)
+    out["no_winner"] = limit.no_winner(games)
     c = limit.captures_of(sorted(glob.glob(prefix + "-*.tkg")), False, processes=processes)
     keep = ("positions", "games", "by_rule", "by_rule_took", "searched", "took", "prior", "first_by_prior", "among_the_16_by_prior", "looked_at", "took_when_looked_at",
             "q_capture_less_other", "all_values_high", "took_when_all_high", "target_less_prior")
@@ -463,6 +468,16 @@ def write_report(run, series, iteration, folder=None):
             add("| **%d of %d** (%s) | 0 | 0 | - | - | - | - | - | - | %s |" % (x["at_the_limit"], x["games"], pct(x["at_the_limit"] / max(1, x["games"]), 1), pct(x["score_if_leads_count"], 1)))
         add("")
         add("What the games at the limit are at their end: " + "; ".join("%s: %d" % (text[0].lower() + text[1:], x["kinds"].get(name, 0)) for name, text in LIMIT_KINDS) + ".")
+        nw = x.get("no_winner")
+        if nw:
+            add("")
+            add("**The games without a winner, and how many of them are led at the end**%s. Led at the end: the mean value of the searches over the last 200 plies is 0.9 or more for one side. "
+                "Of %d games %d have no winner; **%d of them are led at the end** (%s)%s. In the matches without the bonus it was 29 of 60 games without a winner (200 games, iteration 36 "
+                "against 24), 13 of 25 (100 games, the M against iteration 36) and 20 of 38 (100 games, iteration 40 against 36): a remedy that works in whole games brings both numbers down." % (
+                    ", in a match played with the bonus for the nearer win on both sides" if r.get("near") else "", nw["games"], nw["no_winner"], nw["led_at_the_end"],
+                    "; ".join("%s: %d of %d" % (k.replace("move-limit", "at the move limit").replace("repetition", "by repetition"), v[1], v[0]) for k, v in sorted(nw["ends"].items())) or "none",
+                    "; for the network of the checkpoint %d, for the other %d; the side behind has %s pieces" % (nw["by_a"], nw["led_at_the_end"] - nw["by_a"], quartiles(nw["behind_pieces"]))
+                    if nw["led_at_the_end"] else ""))
         add("")
         add("**A royal that can be taken.** The positions of the match in which the mover can take a royal; decided: the mover is the side with the lead that holds. "
             "The numbers from the prior on are of the positions the search decides (not the root by its rule).")

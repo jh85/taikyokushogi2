@@ -112,6 +112,23 @@ def leads_lost(games):
             "lost_games": [{"file": g.get("file"), "job": g.get("job"), "plies": g.get("plies"), "lead_from": g.get("first_lead_from")} for g in led if g["won_by"] == 1 - g["first_lead_side"]]}
 
 
+def no_winner(games):
+    """The games without a winner, and how many of them are led at their end: the mean value of the searches over
+    the last ROLL plies is 0.9 or more for one side (the lead's own measure, taken at the end). `ends`: by how
+    they ended, {end: [games, led at the end]}. `holds`: of the led, those whose lead holds by lead_of."""
+    none = [g for g in games if g["won_by"] < 0]
+    is_led = lambda g: g.get("value_a_end") is not None and abs(g["value_a_end"]) >= 0.9
+    led = [g for g in none if is_led(g)]
+    ends = {}
+    for g in none:
+        e = ends.setdefault(g["end"], [0, 0])
+        e[0] += 1
+        e[1] += int(is_led(g))
+    return {"games": len(games), "no_winner": len(none), "led_at_the_end": len(led), "ends": ends, "by_a": sum(1 for g in led if g["value_a_end"] > 0),
+            "holds": sum(1 for g in led if g.get("lead_from") is not None),
+            "behind_pieces": quartiles([g["pieces_of"][1 if g["value_a_end"] > 0 else 0] for g in led]) if led else None}
+
+
 def games_file(path):
     enc = rows.encoder()
     surplus = lib.last_royal_surplus()
@@ -147,6 +164,7 @@ def games_file(path):
         mover = game.plies[:n]["mix"][:, 0].astype(np.float64) - game.plies[:n]["mix"][:, 2].astype(np.float64)
         lead_from, lead_side = lead_of(np.where(agent_of == 0, mover, -mover))
         first_from, first_side = first_lead(np.where(agent_of == 0, mover, -mover))
+        value_end = float(np.where(agent_of == 0, mover, -mover)[-ROLL:].mean()) if n >= ROLL else None       # for agent a, over the last ROLL plies
         col = lambda agent: 0 if agent == sente_agent else 1                 # the column of an agent in the scan (Sente, Gote)
         lead = {} if lead_from is None else {
             "lead_from": lead_from + int(h["start_ply"]), "lead_side": lead_side, "plies_after_lead": n - lead_from,
@@ -166,7 +184,7 @@ def games_file(path):
             "first_fall": int(took[0]) + int(h["start_ply"]) if len(took) else None, "falls": len(took),
             "pieces_at": {str(k): int(s["pieces"][k - int(h["start_ply"])].sum()) for k in (2000, 4000, 6000, 8000) if 0 <= k - int(h["start_ply"]) < n},
             "sample": final[0].tobytes().hex() if int(h["end"]) == records.END_MOVE_LIMIT else None,
-            "first_lead_from": None if first_from is None else first_from + int(h["start_ply"]), "first_lead_side": first_side, **lead_fields})
+            "first_lead_from": None if first_from is None else first_from + int(h["start_ply"]), "first_lead_side": first_side, "value_a_end": value_end, **lead_fields})
     return out
 
 

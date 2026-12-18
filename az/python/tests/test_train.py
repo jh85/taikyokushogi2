@@ -961,7 +961,24 @@ def test_checkpoint_report(tmp):
           "differences": {"left less search": {"all": {"1024": {"difference": 0.22, "standard_error": 0.02}}}, "left less baseline": {"all": {"1024": {"difference": 0.23, "standard_error": 0.03}}}}}
     fn = checkpoint.finishing_near(s3)
     check(fn["lost"] == 1 and fn["no_winner"] == 0 and fn["less_search"] == [0.22, 0.02] and fn["less_baseline"] == [0.23, 0.03] and fn["baseline_within_1024"] == 0.65, "checkpoint: what is kept of the finishing test with the bonus")
-    del result["near"], result["finishing_near"], result["limit"]["leads_lost"]
+    check("The games without a winner" not in text, "checkpoint: a result without that count has no line for it")
+    import limit
+    result["limit"]["no_winner"] = limit.no_winner([dict(won_by=-1, end="move-limit", value_a_end=0.95, pieces_of=[60, 12], lead_from=100), dict(won_by=-1, end="move-limit", value_a_end=-0.93, pieces_of=[20, 70]),
+                                                    dict(won_by=-1, end="move-limit", value_a_end=0.5, pieces_of=[50, 50]), dict(won_by=-1, end="repetition", value_a_end=None, pieces_of=[5, 5]),
+                                                    dict(won_by=0, end="royals", value_a_end=0.99, pieces_of=[5, 0]), dict(won_by=1, end="royals", value_a_end=-0.99, pieces_of=[0, 5])])
+    nw = result["limit"]["no_winner"]
+    check((nw["games"], nw["no_winner"], nw["led_at_the_end"], nw["by_a"], nw["holds"]) == (6, 4, 2, 1, 1) and nw["ends"] == {"move-limit": [3, 2], "repetition": [1, 0]} and nw["behind_pieces"][1] == 16.0,
+          "limit: the games without a winner that are led at the end: %s" % nw)
+    json.dump(result, open(os.path.join(out, "result.json"), "w"))
+    json.dump({"iteration": 24, "near": {"slope": 0.1, "cap": 0.03, "threshold": 0.9, "win": 0.0, "since": 24}, "leads": {"episodes": 1700, "leads": 800, "won": 480, "lost": 4, "no_winner": 0, "cut": 316},
+               "episodes": {"E": {"episodes": 700, "real_result": 0.6}}, "tripwires": {"T9": {"fired": False}}, "seconds": 9000, "t4": {"share": 0.5}, "unseen": {"loss_value": 0.5, "value_constant": 0.9},
+               "policy_match": {"score": 0.6}, "audit": {"all": {"left_royal_avoidable": 3e-5}}}, open(os.path.join(run, "iter2", "0024", "report.json"), "w"))
+    text = open(checkpoint.write_report(run, "iter2", 24, folder=tmp)).read()
+    os.remove(os.path.join(run, "iter2", "0024", "report.json"))
+    check("| 24 | yes | 1700 | 800 | 480 | 4 | 0.50 % | 0.83 % | 316 (40 %) |" in text, "checkpoint: the leads of self-play are in the page, among all leads and among those with a winner")
+    check("in a match played with the bonus for the nearer win on both sides. Led at the end" in text and "Of 6 games 4 have no winner; **2 of them are led at the end** (at the move limit: 2 of 3; by repetition: 0 of 1)" in text
+          and "for the network of the checkpoint 1, for the other 1" in text and "more than 3.0 % of the leads that have a winner" in text, "checkpoint: the games without a winner that are led at the end are in the page")
+    del result["near"], result["finishing_near"], result["limit"]["leads_lost"], result["limit"]["no_winner"]
     json.dump(result, open(os.path.join(out, "result.json"), "w"))
     # what days.py reads of it
     c = days.checkpoint_result(os.path.join(tmp, "run_checkpoint"), 24)

@@ -78,6 +78,11 @@ schedule of the series names, only if its tests passed. They did (sections 19.2,
 of the report), and in the series `iter2` **the bonus acts from iteration 37**. Fifth table
 below.
 
+**Changed on 2026-12-18** (section 22.5 of the report), by the user's word: T9 counts among the
+leads that have a winner, with new limits (row 7 of the fifth table, 6.1 and 6.3), and a
+checkpoint reports how many of its match's games without a winner are led at the end (6.2,
+point 6).
+
 ## Changes of 2026-12-16
 
 | | Until then | Now | Where |
@@ -630,6 +635,11 @@ day: after 24 iterations at size S, after 16 at size M.
    - the games with a lead that holds (the mean value of the searches over 200 plies is 0.9 or
      more for a side and never again under 0.5 for it): how many the side ahead wins and loses,
      and the plies from the lead to the win;
+   - (since 2026-12-18) the games without a winner, and how many of them are led at the end:
+     the mean value of the searches over the last 200 plies is 0.9 or more for one side. In the
+     matches without the bonus it was 29 of 60 (200 games), 13 of 25 and 20 of 38 (100 games
+     each). With the bonus on both sides this is the number that says whether the remedy works
+     in whole games;
    - the positions in which the mover can take a royal, for each of the two networks, in decided
      positions and in the others: the prior on the capture, whether it is first by prior,
      whether the search looks at it, whether it is taken; and the prior on the capture at the
