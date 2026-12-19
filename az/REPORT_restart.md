@@ -2906,6 +2906,8 @@ iterations with the bonus exist, unless you want it sooner or on other limits.
 One thing I do not know and the test would show: whether a target that has moved by at most
 0.03 in value moves the prior at all. With the weight of the policy target at 1/2, 0.03 is
 about one logit at 15 visits; between moves of equal value that is not small.
+(Corrected on 18 December, 22.6: it is 0.49 of a logit, not about one; and the records show
+how little the target moves.)
 
 ### 20.5 The state
 
@@ -3309,3 +3311,92 @@ of 20.4 with its cost at size M before starting anything. Iteration 52 ends at a
 iteration takes 173. The checkpoint follows by itself, and its match of 100 games with the
 bonus on both sides takes about five hours, so its page is there in the morning of
 20 December.
+
+### 22.6 Iterations 43 and 44, and the policy-target test: what the records say before it is played
+
+**Iterations 43 and 44**, the first two judged by T9 as you set it. No tripwire fired.
+
+| Iteration | Leads | Won by the side ahead | Lost | of those with a winner | The last four together | Plies from the lead to the win, median (quartiles) | Endgame episodes with a real result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 41 | 818 | 60 % | 4 | 0.81 % | 0.83 % | 149 (39 to 332) | 64 % |
+| 42 | 850 | 60 % | 2 | 0.39 % | 0.88 % | 152 (44 to 367) | 63 % |
+| 43 | 858 | 60 % | 6 | 1.15 % | 19 of 2,061, 0.92 % | 132 (41 to 369) | 66 % |
+| 44 | 857 | 61 % | 5 | 0.95 % | 17 of 2,051, 0.83 % | 160 (50 to 365) | 63 % |
+
+The limits are 3.0 % and 2.0 %. The policy alone against the baseline: 38.5 % and 37.5 %; T6 is
+judged at this size from iteration 40 on and is quiet (38.0 % pooled against a best of 39.1 %).
+The heads order 84.9 % and 84.9 % of the pairs (decided positions 77.5 % and 77.6 %).
+
+**The policy-target test of 20.4. Eight iterations with the bonus exist, and I have not started
+it.** In 20.4 I wrote that I would start it now unless you said otherwise. Two things have
+changed since, and both are yours to weigh, so I report them and wait for your word.
+
+*1. What the records say, without any training* (CPU only, from the records of iterations 37
+to 44; `target_shift.py` in my scratch folder, not in the repository). I built both targets
+for every full search, A as the series builds it and B with the recorded bonus added to the
+values of the visited moves. My copy of the target agrees with the search's own code to
+1e-6, and the rule applied to the recorded nearness gives the recorded bonus for 99.2 % of
+the moves (the rest are captures of a royal and moves ranked before the others were visited).
+
+| | |
+| --- | --- |
+| Full searches in iterations 37 to 44 | 1,969,393 |
+| of them with the root at 0.9 or more, where the bonus acts | 207,345 (10.5 %) |
+| Largest shift of a move's logit in the target (the cap, at the weight of 1/2) | 0.49 |
+| Target B against target A in those positions, total variation: median | 0.0013 |
+| mean | 0.012 |
+| share of positions above 0.05 | 8 % |
+| The same over all rows that have a policy target, mean | 0.0013 |
+| Share of the target on the moves the search looked at, A and B | 26.7 % and 26.8 % (the prior: 26.6 %) |
+| Share of the target on the nearest of the moves looked at, A and B | 3.5 % and 3.9 % |
+| The target's first move is that nearest move, A and B | 8 % and 35 % |
+| Mean nearness under the target (−log2 of the plies to the end), A and B | −9.177 and −9.158 |
+
+- **The two targets are almost the same.** In a position that is led, the values of the moves
+  are all near 1, so target A is the prior again (26.7 % against 26.6 % on the moves looked
+  at), and three quarters of the target lie on moves the search never looked at, which the
+  bonus cannot touch. On the rest the bonus tilts in the right direction (the nearest move
+  gains a fifth of its share), by an amount that changes the mean plies to the end under the
+  target by about 1.3 %.
+- **A correction to 20.4.** I wrote that 0.03 in value is "about one logit at 15 visits" at
+  the weight of 1/2. It is 0.49: (50 + 15) × 1/2 × 0.03 / 2. I had left out the last halving.
+- **What I conclude.** Two networks trained once on targets that differ by 1.2 % in a tenth of
+  the rows will, as far as I can judge, finish alike within the standard error of the
+  finishing test (1.8 points on 800 positions). Q1 would very probably fail, and the failure
+  would not say whether the policy *can* learn to finish from its target, only that this
+  bonus at this size does not teach it in one training. In the loop a tilt repeats, since
+  every target is built on the prior before it; that the A/B design does not measure.
+
+*2. What it costs at size M*, from the run's own times (20.4 was counted at size S and said
+"under a day beside the run", the match "about five hours"):
+
+| Part | Alone on the GPU |
+| --- | --- |
+| Two trainings of 32,000 steps (an iteration trains 4,000 in 20 minutes) | 5 h 20 min |
+| Four finishing runs for Q1 and Q2, four more with the bonus on (reported) | about 4 h |
+| The match of 200 games for Q3, both sides at size M (100 games of M against S took 260 minutes) | about 12 h |
+| Together | about 21 h |
+
+Beside the run, the run loses about as much as the test takes (my tests cost the M's training
+seven hours that way, 22.1). Started now, it would move the checkpoint after iteration 52
+from about 20:00 on 19 December to the evening of 20 December. You weighed five hours of the
+run against a match this afternoon and chose the run; this is four times that.
+
+**What I recommend.** Not to play the test of 20.4 as it stands, and to decide after the
+checkpoint after iteration 52, which says whether the bonus in the choice of the move is
+enough by itself. If it is, the policy target can stay as it is. If you then still want the
+question answered, the test needs a target that differs enough to be seen. The choices I see,
+none started:
+
+- **(a) Leave the policy target as it is for now.** Nothing is played. The records keep the
+  nearness, so nothing is lost by waiting.
+- **(b) The same test with a steeper bonus in the target only** (for example four times the
+  slope and the cap: up to two logits), judged first by Q1 and Q2 alone (about 9 h), the match
+  only if both pass. It asks whether the policy can learn it at all; the limits Q1 to Q3
+  would stay as named, and the size of the target's bonus would be named before.
+- **(c) The test of 20.4 unchanged**, at the cost above, knowing what I expect of it.
+
+The limits Q1 to Q3 are not changed by any of this; nothing of the test has been played.
+
+**The run.** Iteration 45 started at 20:53. Iteration 52 ends at about 20:00 on 19 December;
+the checkpoint follows by itself.
