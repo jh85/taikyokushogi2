@@ -195,6 +195,14 @@ def near_of(run, series, i):
     return None if since is None else dict(NEAR, **entries[max(entries)], since=since)
 
 
+def floor_of(run, series, i):
+    """The floors named for the rule that sends the mix back to B1 (report.far_from_the_end), as they hold at
+    iteration i, and the iteration since which: the schedule's "floor", {"55": {"1024": 0.94}}. (None, None):
+    none named, the floors are those of day 1. A change of size or of the search names a new floor before it acts."""
+    entries = {int(k): v for k, v in schedule(run, series).get("floor", {}).items() if int(k) <= i}
+    return (entries[max(entries)], max(entries)) if entries else (None, None)
+
+
 def near_options(near):
     """The options of `tk-az play` for the bonus."""
     return ["--near-slope", str(near["slope"]), "--near-cap", str(near["cap"]), "--near-threshold", str(near["threshold"]), "--near-win", str(near["win"])]
@@ -682,7 +690,7 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
     rep["network_since"] = max(put_in) if put_in else None
     trip = report.tripwires(rep, history, reference, rep["network_since"])
     rep["tripwires"] = {k: {"fired": bool(f), "text": text} for k, (f, text) in trip.items()}
-    rep["far_from_the_end"] = report.far_from_the_end(rep, history)
+    rep["far_from_the_end"] = report.far_from_the_end(rep, history, *floor_of(run, series, i))
     rep["reported"] = report.reported(rep, history, reference)
     rep["reported"]["value far from the end"] = rep["far_from_the_end"]["text"]
     write_json(os.path.join(d_iter, "report.json"), rep)

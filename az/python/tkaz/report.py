@@ -193,27 +193,38 @@ DAY_1 = 12          # the iterations of day 1 of a series: the range of their nu
 FAR = [("1024", "257 to 1,024 plies before the end"), ("more", "more than 1,024")]
 
 
-def far_from_the_end(report, history):
+def far_from_the_end(report, history, named=None, since=None):
     """The rule for going back to the mix B1 (training v0.3, 3.3): the AUC of the value against the real
     result on unseen rows more than 256 plies before the end of their episode, in its two classes, against
-    the lowest of day 1 (iterations 1 to DAY_1) in the same class. "below": one of the two is under it;
-    "in_a_row": for how many iterations up to this one. Reported and read at a checkpoint: three in a row
-    send the mix back to B1. No tripwire."""
-    day1 = [h for h in history if h.get("iteration", 0) <= DAY_1 and h.get("unseen")]
+    a floor. Until a floor is named for the series, the floor of a class is its lowest of day 1 (iterations 1
+    to DAY_1). named: the floors named for the series as it is now, {class: floor}, holding since iteration
+    `since` (the schedule's "floor"; 2026-12-20: {"1024": 0.94} from iteration 55 of iter2, after the bonus
+    and the size had changed the positions of the class); a class without a named floor is reported and
+    not judged, and the count of iterations in a row begins anew with the named floor. "below": a judged
+    class is under its floor; "in_a_row": for how many iterations up to this one. Reported and read at a
+    checkpoint: three in a row send the mix back to B1. No tripwire."""
     now = {k: report["unseen"].get("real_auc_value_" + k) for k, _n in FAR}
-    if not day1 or report["iteration"] <= DAY_1:
-        return {"auc": now, "floor": None, "below": False, "in_a_row": 0,
-                "text": "value against real results far from the end: AUC " + ", ".join("%s %s" % (fmt(now[k]), n) for k, n in FAR) + " (day 1: its range is the floor from the next day on)"}
-    floor = {k: min(h["unseen"]["real_auc_value_" + k] for h in day1 if h["unseen"].get("real_auc_value_" + k) is not None) for k, _n in FAR}
-    below = any(now[k] is not None and now[k] < floor[k] for k, _n in FAR)
+    if named is None:
+        day1 = [h for h in history if h.get("iteration", 0) <= DAY_1 and h.get("unseen")]
+        if not day1 or report["iteration"] <= DAY_1:
+            return {"auc": now, "floor": None, "below": False, "in_a_row": 0, "floor_since": None,
+                    "text": "value against real results far from the end: AUC " + ", ".join("%s %s" % (fmt(now[k]), n) for k, n in FAR) + " (day 1: its range is the floor from the next day on)"}
+        floor = {k: min(h["unseen"]["real_auc_value_" + k] for h in day1 if h["unseen"].get("real_auc_value_" + k) is not None) for k, _n in FAR}
+        what = "lowest of day 1"
+    else:
+        floor = {k: (float(named[k]) if named.get(k) is not None else None) for k, _n in FAR}
+        what = "the floor named from iteration %d" % since
+    below = any(now[k] is not None and floor[k] is not None and now[k] < floor[k] for k, _n in FAR)
     run = 0
     for h in reversed(history):
-        if not h.get("far_from_the_end", {}).get("below"):
+        f = h.get("far_from_the_end", {})
+        if not f.get("below") or f.get("floor_since") != since:
             break
         run += 1
     in_a_row = run + 1 if below else 0
-    return {"auc": now, "floor": floor, "below": below, "in_a_row": in_a_row,
-            "text": "value against real results far from the end: AUC " + ", ".join("%s %s (lowest of day 1: %s)" % (fmt(now[k]), n, fmt(floor[k])) for k, n in FAR) +
+    return {"auc": now, "floor": floor, "below": below, "in_a_row": in_a_row, "floor_since": since,
+            "text": "value against real results far from the end: AUC " + ", ".join("%s %s (%s)" % (fmt(now[k]), n, "%s: %s" % (what, fmt(floor[k])) if floor[k] is not None else "no floor")
+                                                                                   for k, n in FAR) +
                     "; below in %d iterations in a row (three send the mix back to B1 at the checkpoint)" % in_a_row}
 
 

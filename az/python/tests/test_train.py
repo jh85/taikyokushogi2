@@ -731,6 +731,19 @@ def test_schedule_and_days(tmp):
     r = report.far_from_the_end({"iteration": 15, "unseen": unseen(0.99, 0.70)}, history + [h13, h14])
     check(h13["far_from_the_end"]["in_a_row"] == 1 and h14["far_from_the_end"]["in_a_row"] == 2 and r["in_a_row"] == 3, "far from the end: three iterations in a row")
     check(report.far_from_the_end({"iteration": 16, "unseen": unseen(0.99, 0.90)}, history + [h13, h14])["in_a_row"] == 0, "far from the end: the count ends")
+    # a floor named for the series as it is now (2026-12-20): only the named class is judged, and the count begins anew
+    named = {"1024": 0.94}
+    old = [dict(h, far_from_the_end=dict(h["far_from_the_end"], below=True)) for h in (h13, h14)]            # under the floor of day 1
+    n15 = {"iteration": 15, "unseen": unseen(0.93, 0.10)}
+    n15["far_from_the_end"] = report.far_from_the_end(n15, history + old, named, 15)
+    n16 = {"iteration": 16, "unseen": unseen(0.939, 0.99)}
+    n16["far_from_the_end"] = report.far_from_the_end(n16, history + old + [n15], named, 15)
+    check(n15["far_from_the_end"]["in_a_row"] == 1 and n15["far_from_the_end"]["floor_since"] == 15 and n15["far_from_the_end"]["floor"] == {"1024": 0.94, "more": None}
+          and n16["far_from_the_end"]["in_a_row"] == 2 and "the floor named from iteration 15: 0.940" in n16["far_from_the_end"]["text"] and "(no floor)" in n16["far_from_the_end"]["text"],
+          "far from the end: a named floor counts anew from its iteration: %s" % n16["far_from_the_end"]["text"])
+    check(report.far_from_the_end({"iteration": 17, "unseen": unseen(0.94, 0.10)}, history + old + [n15, n16], named, 15)["in_a_row"] == 0
+          and report.far_from_the_end({"iteration": 17, "unseen": unseen(0.90, 0.99)}, history + old + [n15, n16], named, 15)["in_a_row"] == 3
+          and h13["far_from_the_end"]["floor_since"] is None, "far from the end: at the named floor is not under it; a class without a named floor is not judged")
     # the plan of the periods of two days, from the files on disk
     import checkpoint as cp_module
     def done(i, fired=False, in_a_row=0):
@@ -770,6 +783,19 @@ def test_schedule_and_days(tmp):
     checkpoint(60, 0.44)
     check(days.next_step(run, st_s) == ("decision", None) and "below 45" in days.decide(run, dict(st_s)), "days: below 45 % the run stops")
     checkpoint(60, 0.70)
+    # a floor named from iteration 45: the three in a row at iteration 50 were counted under the floor of day 1 and are left out
+    sched = os.path.join(run, "iter2", "schedule.json")
+    before = open(sched).read() if os.path.exists(sched) else None
+    days.set_schedule(run, "floor", 45, {"1024": 0.94})
+    check(days.floor_since(run, 60) == 45 and days.floor_since(run, 44) is None and loop.floor_of(run, "iter2", 60) == ({"1024": 0.94}, 45) and loop.floor_of(run, "iter2", 44) == (None, None)
+          and days.decide(run, dict(st_s)) is None and "61" not in loop.schedule(run, "iter2").get("mix", {}), "days: iterations judged by an earlier floor do not send the mix back")
+    json.dump({"tripwires": {}, "far_from_the_end": {"in_a_row": 3, "floor_since": 45}}, open(os.path.join(run, "iter2", "0051", "report.json"), "w"))
+    check(days.decide(run, dict(st_s)) is None and loop.schedule(run, "iter2")["mix"].get("61") == "B1", "days: three in a row under the named floor do")
+    done(51)
+    if before is None:
+        os.remove(sched)
+    else:
+        open(sched, "w").write(before)
     st_70 = dict(st_s)
     check(days.decide(run, st_70) is None and st_70["checkpoint"] == 60 and st_70["try_m"] is None and days.next_step(run, st_70)[0] == "iteration 61"
           and loop.schedule(run, "iter2")["mix"].get("61") == "B1",

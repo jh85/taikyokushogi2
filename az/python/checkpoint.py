@@ -591,7 +591,7 @@ def write_report(run, series, iteration, folder=None):
         add("")
         add("## The iterations since the previous checkpoint")
         add("")
-        add("| Iteration | Mix | Minutes | Episodes with a real result | E episodes with a real result | T4 | Endgame starts born | Value loss on unseen rows (constant) | AUC of the value against real results, 257 to 1,024 plies before the end | more than 1,024 | Under the floor of day 1, in a row | Policy alone against the baseline | Royals left when all could be kept, per 100,000 plies | Tripwires fired |")
+        add("| Iteration | Mix | Minutes | Episodes with a real result | E episodes with a real result | T4 | Endgame starts born | Value loss on unseen rows (constant) | AUC of the value against real results, 257 to 1,024 plies before the end | more than 1,024 | Under the floor, in a row | Policy alone against the baseline | Royals left when all could be kept, per 100,000 plies | Tripwires fired |")
         add("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
         for rep in reports:
             ep = rep["episodes"]
@@ -604,11 +604,17 @@ def write_report(run, series, iteration, folder=None):
                 "-" if births is None else births, f(rep["unseen"]["loss_value"], 4), f(rep["unseen"]["value_constant"], 4),
                 f(rep["unseen"].get("real_auc_value_1024")), f(rep["unseen"].get("real_auc_value_more")), far.get("in_a_row", "-"),
                 pct(rep["policy_match"]["score"], 1), 1e5 * rep["audit"]["all"]["left_royal_avoidable"], ", ".join(fired) or "none"))
-        floor = next((rep["far_from_the_end"]["floor"] for rep in reports if rep.get("far_from_the_end", {}).get("floor")), None)
-        if floor:
+        # the floors the rule for going back to B1 judged these iterations by: those of day 1, or named for the series since an iteration
+        floors = []
+        for rep in reports:
+            far = rep.get("far_from_the_end", {})
+            if far.get("floor") and (not floors or floors[-1][1] != far.get("floor_since")):
+                floors.append((rep["iteration"], far.get("floor_since"), far["floor"]))
+        for first, since, floor in floors:
             add("")
-            add("The floor of day 1 for the value far from the end: %s (257 to 1,024 plies before the end), %s (more than 1,024). Three iterations in a row under it send the mix back to B1." % (
-                f(floor["1024"]), f(floor["more"])))
+            add("The floor for the value far from the end%s: %s (257 to 1,024 plies before the end), %s (more than 1,024). Three iterations in a row under it send the mix back to B1; "
+                "iterations counted under another floor are left out." % (
+                    " of day 1" if since is None else ", named for the series from iteration %d on" % since, *("no floor" if floor.get(k) is None else f(floor[k]) for k in ("1024", "more"))))
     path = os.path.join(folder or os.path.join(ROOT, "az", "checkpoints"), "%s_%04d.md" % (series, iteration))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as out_file:

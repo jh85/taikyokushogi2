@@ -83,6 +83,11 @@ leads that have a winner, with new limits (row 7 of the fifth table, 6.1 and 6.3
 checkpoint reports how many of its match's games without a winner are led at the end (6.2,
 point 6).
 
+**Changed on 2026-12-20** (section 23.3 of the report), by the user's word: the rule that sends
+the mix back to B1 has a floor named for the series as it is now, 0.94, from iteration 55 of
+`iter2`, and the mix is B1.5 again from that iteration (3.3, "Back to B1"). The policy target
+stays without the bonus; the test proposed for it (section 20.4) is withdrawn.
+
 ## Changes of 2026-12-16
 
 | | Until then | Now | Where |
@@ -337,6 +342,19 @@ Shares are of plies, not of episodes.
   next checkpoint. It is a reported number and a rule for the checkpoint, not a tripwire. The
   reason for it: real results come from E episodes and full games only, and the mix B1.5 has a
   quarter fewer E plies than B1.
+- **The floor named on 2026-12-20.** At the checkpoint after iteration 52 the rule sent the
+  mix back to B1 (iterations 53 and 54 were played with it): the class of 257 to 1,024 plies
+  had been under 0.979 in 15 of 16 iterations. But the floor of day 1 was measured at size S
+  without the bonus for the nearer win. With the bonus the wins come sooner and the positions
+  of the class are no longer the same: the AUC of the material in it fell from 0.940 to 0.833,
+  that of the value from 0.984 to 0.969, and the real results rose (section 23.3 of the
+  report). The rule keeps its form with a floor for the series as it is now, in the schedule
+  of the series (`"floor": {"55": {"1024": 0.94}}`): **the value's AUC 257 to 1,024 plies
+  before the end under 0.94 in three iterations in a row sends the mix back to B1 at the next
+  checkpoint.** The count begins anew with the floor; iterations judged by an earlier floor
+  are left out. The class of more than 1,024 plies is reported and has no floor now. The mix
+  is B1.5 again from iteration 55. **A change of size or of the search names a new floor
+  before it acts.**
 - The mix of a series is in its schedule (`SERIES/schedule.json`), which says from which
   iteration on a mix holds; the report of an iteration names its mix.
 

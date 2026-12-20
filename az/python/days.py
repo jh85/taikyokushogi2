@@ -114,6 +114,15 @@ def set_schedule(run, what, iteration, value):
     return True
 
 
+def floor_since(run, i):
+    """The iteration since which the floor holds that the rule for going back to B1 judges iteration i by
+    (the schedule's "floor"; loop.floor_of), or None: the floor of day 1."""
+    path = os.path.join(run, SERIES, "schedule.json")
+    s = json.load(open(path)) if os.path.exists(path) else {}
+    since = [int(k) for k in s.get("floor", {}) if int(k) <= i]
+    return max(since) if since else None
+
+
 def m_name(cp):
     return "M_%04d" % cp
 
@@ -199,9 +208,13 @@ def decide(run, st):
     score = checkpoint_result(run, last)["previous"]["score"]
     if score["score"] < GO_ON_FROM:
         return "the match of the checkpoint after iteration %d is %.1f %%, below 45 %%" % (last, 100 * score["score"])
-    in_a_row = max(report_of(run, i).get("far_from_the_end", {}).get("in_a_row", 0) for i in range(first, last + 1))
+    # the rule counts under the floor that holds at the checkpoint: iterations judged by an earlier floor are left out
+    since = floor_since(run, last)
+    far = [report_of(run, i).get("far_from_the_end", {}) for i in range(first, last + 1)]
+    in_a_row = max([f.get("in_a_row", 0) for f in far if f.get("floor_since") == since] or [0])
     if in_a_row >= 3 and set_schedule(run, "mix", last + 1, "B1"):
-        say(run, "decision: the mix goes back to B1 from iteration %d (the value far from the end was under the floor of day 1 in %d iterations in a row)" % (last + 1, in_a_row))
+        say(run, "decision: the mix goes back to B1 from iteration %d (the value far from the end was under %s in %d iterations in a row)" % (
+            last + 1, "the floor of day 1" if since is None else "the floor named from iteration %d" % since, in_a_row))
     say(run, "decision: the match of the checkpoint after iteration %d is %.1f %% ± %.1f: the run goes on" % (last, 100 * score["score"], 100 * score["standard_error"]))
     st["checkpoint"] = last
     if at == "S" and score["score"] < M_BELOW:
