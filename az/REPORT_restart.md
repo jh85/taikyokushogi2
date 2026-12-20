@@ -3653,6 +3653,39 @@ network of iteration 52 (84.2 %).
 
 It takes about 20 minutes on GPU 0 beside iteration 54 and slows that iteration by about as much.
 
+### 23.6 The finishing run of the M of iteration 36: it is not the size
+
+Played from 07:14 to 07:51 on 20 December: 37 minutes, not the 20 I had said, because it
+shared the GPU with iteration 54, which took 190 minutes instead of about 173. The 400 fixed
+positions, the search without the bonus as the side ahead, the baseline as the defender.
+
+| The side ahead, without the bonus | Wins | within 512 plies | within 1,024 | Loses | Cut at 2,048 | Plies of the wins, median (quartiles) |
+| --- | --- | --- | --- | --- | --- | --- |
+| The network of iteration 36, size S | 91.8 % | 58.0 % | 77.5 % | 0 | 8.2 % | 284 (96 to 786) |
+| **The M of iteration 36** | 94.8 % | 58.5 % | **76.8 %** | 0 | 5.2 % | 324 (88 to 770) |
+| The network of iteration 52, size M | 96.0 % | 64.2 % | 84.2 % | 0 | 4.0 % | 325 (94 to 680) |
+
+| Position by position | within 512 | within 1,024 | by the cut at 2,048 |
+| --- | --- | --- | --- |
+| The M of 36 less the S of 36 | +0.5 ± 2.4 | **−0.8 ± 2.4** | +3.0 ± 1.5 |
+| The network of 52 less the M of 36 | +5.8 ± 2.6 | **+7.5 ± 2.2** | +1.2 ± 1.4 |
+
+**By the reading named in 23.5: self-play with the bonus, and not the size.** The M of
+iteration 36 is below the network of iteration 52 by 3.4 standard errors and is not above
+the S of iteration 36 at all, within 1,024 plies. The change of size brought nothing to the
+speed of finishing (it wins a few more positions by 2,048 plies, two standard errors); the
+sixteen iterations after it brought all of the 6.7 points.
+
+- **What this does and does not separate.** It separates the size from the sixteen
+  iterations. Those iterations were played with the bonus, and I named the reading by that;
+  strictly, it could also be sixteen more iterations of training of any kind. Against that:
+  the 24 iterations from 13 to 36, without the bonus, did not move the fixed set at all
+  (77.8 %, 76.2 %, 77.5 %).
+- **For the policy target** this is the result you asked the test of 20.4 for, reached
+  another way: the network trained on games that were played with the bonus finishes faster
+  without help, with a policy target that never had the bonus. The value target and the
+  positions the network sees come from games that end sooner, and that has been enough.
+
 ### 23.7 The capture of a royal, put to the games of self-play once more
 
 You asked for it with the next checkpoint; the records were there, so it is here now, and
