@@ -3400,3 +3400,90 @@ The limits Q1 to Q3 are not changed by any of this; nothing of the test has been
 
 **The run.** Iteration 45 started at 20:53. Iteration 52 ends at about 20:00 on 19 December;
 the checkpoint follows by itself.
+
+### 22.7 Your decision on the policy target; iterations 45 to 52; the match of the checkpoint, read early
+
+**Your decision of 19 December.** (a): the policy target stays as it is. The test of 20.4 is
+withdrawn in its present form; nothing of it was played. You decide on (b), the test with a
+steeper bonus in the target only, after the checkpoint after iteration 52, from the games at
+the move limit with the bonus on both sides and the plies from the lead to the win; and if
+whole games do not end as the finishing tests promise, you want my view of what holds them up
+before (b) is played. T9 stays as you set it.
+
+**Iterations 45 to 52.** No tripwire fired.
+
+| Iteration | Leads | Won by the side ahead | Lost | of those with a winner | The last four together | Endgame episodes with a real result | The policy alone against the baseline |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 45 | 909 | 62 % | 6 | 1.06 % | 0.89 % | 68 % | 33.8 % |
+| 46 | 934 | 59 % | 4 | 0.72 % | 0.97 % | 63 % | 39.0 % |
+| 47 | 869 | 61 % | 5 | 0.94 % | 0.92 % | 65 % | 44.8 % |
+| 48 | 930 | 59 % | 6 | 1.08 % | 0.95 % | 68 % | 40.8 % |
+| 49 | 897 | 59 % | 9 | 1.66 % | 1.10 % | 64 % | 47.0 % |
+| 50 | 908 | 61 % | 4 | 0.72 % | 1.10 % | 67 % | 51.0 % |
+| 51 | 943 | 61 % | 5 | 0.86 % | 1.07 % | 67 % | 54.5 % |
+| 52 | 905 | 61 % | 6 | 1.08 % | 1.07 % | 67 % | 48.0 % |
+
+T9's limits are 3.0 % and 2.0 %; the highest iteration is 1.66 % and the highest four together
+1.10 %. The rate among leads with a winner is a little above the 0.77 % without the bonus
+(45 of 4,443 in these eight iterations, 1.01 %). The heads order 84.8 % to 86.5 % of the pairs
+(decided positions 77.6 % to 80.9 %).
+
+**The checkpoint after iteration 52** started at 19:47 on 19 December and at 01:30 on
+20 December is in its finishing runs with the bonus; its page follows. Its match is played,
+and I read your two numbers from its records now (`limit.py`, the code of the page, CPU only).
+The match: 100 games against the network of iteration 36, **with the bonus on both sides**,
+each network with its own head.
+
+**81.0 % ± 3.1**: 70 won, 22 without a winner, 8 lost. Against the baseline 50 of 50.
+
+| Match against the network of iteration 36, or as named | Bonus | Games | At the move limit | Without a winner | of them led at the end | Leads that hold | of them open at the end | Plies from the lead to the win, median (quartiles) | Won within 2,000 plies of the lead |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Iteration 36 against 24, size S | no | 200 | 57 (28.5 %) | 60 | 29 | 144 | 38 (26 %) | 2,469 (934 to 4,581) | 34 % |
+| The M of iteration 36 | no | 100 | 20 | 25 | 13 | 70 | 16 (23 %) | 2,579 (1,186 to 3,433) | 33 % |
+| Iteration 40, the reading | no | 100 | 34 | 38 | 20 | 76 | 24 (32 %) | 2,595 (1,127 to 4,467) | 28 % |
+| **Iteration 52, the checkpoint** | **yes** | 100 | **19** | 22 | **6** | 71 | 9 (13 %) | **1,684 (971 to 2,702)** | 48 % |
+
+- **Where a side leads, the games now end.** Of the games without a winner, 6 are led at the
+  end where 13 and 20 were; of the leads that hold, 13 % are open at the end where 23 % to
+  32 % were; the win comes in about two thirds of the plies. This is what the finishing tests
+  and self-play said, in whole games.
+- **The games at the move limit are 19, as many as in the M's own match without the bonus
+  (20), and fewer than in the reading (34).** By this number alone the remedy does not show.
+  What these games are has changed:
+
+| Games at the move limit, by the value over the last 1,000 plies as each network's own searches give it | The M of 36 | Iteration 40 | Iteration 52, with the bonus |
+| --- | --- | --- | --- |
+| Both at 0.9 or more for the same side | 9 | 15 | **2** |
+| One at 0.9 or more, the other not | 3 | 3 | 2 |
+| Both between 0.5 and 0.9 for the same side | 4 | 6 | 8 |
+| Other | 4 | 10 | 7 |
+| All | 20 | 34 | 19 |
+
+- **My view of what holds the 19 up.** 15 of them are under 0.9 over their last 200 plies
+  (three of these had been at 0.9 earlier and fell back to 0.7 or 0.8), and the bonus acts
+  from 0.9 only. The 19 are thin endgames (69 pieces in the median, both sides together); in
+  most of the 15 one side has more pieces and is valued at 0.5 to 0.9, and in five of them no
+  piece was taken in the last 600 plies or more. So what is left at the limit is
+  mostly not "ahead and does not finish" but "ahead and not sure of it": the value does not
+  climb. Whether the value is right in these positions (they cannot be won) or too low (they
+  can and it does not see how) I do not know; playing their last positions on, as in 17.3,
+  would say. I have not done it.
+- **Two cautions.** (1) The match differs from the reading in two things at once: the bonus,
+  and twelve more iterations of training. The finishing runs of the checkpoint, with and
+  without the bonus on the same positions, separate them; they are not all played yet.
+  (2) Nineteen games are few: from 34 to 19 is 2.4 standard errors, from 20 to 19 is nothing.
+- **L.** 75 games have a first lead; the side that first led loses 2 (2.7 %), against the
+  limit of 3 %. One is the network of iteration 52 (led from ply 4,916, lost at 7,541), one
+  the network of iteration 36. L does not fire; as I wrote in 22.5, one more would have fired it.
+- **Without the bonus the network has not unlearned to finish; it finishes better.** In the
+  checkpoint's own finishing runs, played without the bonus, the search wins 84.2 % of the
+  fixed positions within 1,024 plies, +6.8 ± 2.3 points against the baseline's 77.5 %. At the
+  checkpoints after iterations 12, 24 and 36 it was 77.8 %, 76.2 % and 77.5 %, never apart
+  from the baseline. On the positions of iteration 52 it is 71.5 % against the baseline's
+  65.0 % (+6.5 ± 2.8; after iteration 36: 66 % against 66 %). Condition (2′) holds on both.
+  This is the question of the policy-target test answered from another side: a network
+  trained on self-play that was played with the bonus finishes faster without help, though
+  its policy target never had the bonus. But the size changed at the same iteration, and I
+  have no finishing run of the M of iteration 36 without the bonus to tell the two apart.
+  That run (400 fixed positions, about 20 minutes on the GPU beside the run) I can play on
+  your word.
