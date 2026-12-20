@@ -56,7 +56,12 @@ carries the signal (section 18), and in play, from 800 positions the search call
 with the bonus wins within 1,024 plies in 91 % against the baseline as the defender where it won
 in 72 % without, in half the plies (section 19). The remaining tests passed on 2026-12-17
 (sections 20 and 21), and self-play of the series plays with the bonus in the choice of the move
-from iteration 37, by an entry in the schedule of the series; the policy target is without it. How to see the state of the run and how to take it
+from iteration 37, by an entry in the schedule of the series; the policy target is without it.
+At the checkpoint after iteration 52, the first whose match has the bonus on both sides, the
+network scores 81.0 % ± 3.1 against the one after iteration 36; 19 of 100 games are at the
+move limit (57 of 200 a checkpoint earlier), the win comes 1,684 plies after the lead in the
+median where it took about 2,500, and of the games without a winner 6 are led at the end where
+13 to 20 were (`az/checkpoints/iter2_0052.md`; `az/REPORT_restart.md`, section 23). How to see the state of the run and how to take it
 up again: [`az/README.md`](az/README.md), "A run of more than a day"
 (in short: `.venv/bin/python az/python/days.py status --run az/data/run1`, and
 `az/scripts/start_days.sh az/data/run1` to start it again).
