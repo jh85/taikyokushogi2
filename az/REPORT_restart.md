@@ -3607,3 +3607,48 @@ The run is in iteration 53 (mix B1, size M, with the bonus), started at 01:46. T
 checkpoint is after iteration 68, in about two days. Open with you: the mix (23.3); the
 finishing run of the M of iteration 36 without the bonus, 20 minutes beside the run (22.7);
 (b), which you decide. Nothing else waits.
+
+### 23.5 Your decisions of 20 December, and the reading of the finishing run named before it is played
+
+**Your decisions.** (1) The mix is B1.5 again from the next iteration not started, and the
+rule keeps its form with a floor for the series as it is now: the value's AUC 257 to 1,024
+plies before the end under 0.94 in three iterations in a row sends the mix back to B1 at the
+next checkpoint; a change of size or of the search names a new floor before it acts. (2) The
+finishing run of the M of iteration 36 without the bonus on the fixed set is played. (3) (b)
+is withdrawn; the policy target stays as it is and the nearness stays in the records. And one
+number to follow from the records, the capture of a royal in decided positions, by the next
+checkpoint (23.7).
+
+**The mix and the floor, as done** (commit 3848194).
+
+- The next iteration not started was 55: iteration 54 had begun at 04:39 with B1, before your
+  answer. So iterations 53 and 54 are played with B1 and **B1.5 holds again from iteration
+  55**. The schedule of the series has `"mix": {"55": "B1.5"}` and
+  `"floor": {"55": {"1024": 0.94}}`.
+- The count of iterations in a row begins anew with the floor, and the decision at a
+  checkpoint leaves out iterations judged by an earlier floor. Without this the eleven and
+  twelve in a row that iterations 53 and 54 report under the floor of day 1 would have sent
+  the mix back again after iteration 68.
+- You named a floor for the class of 257 to 1,024 plies only. The class of more than 1,024
+  plies is reported and has **no floor now** (its floor of day 1 was 0.766; in iterations 37
+  to 52 it was 0.830 to 0.933). If you want one for it, name it.
+- **The run's controlling process had to be started again** for the decision at the
+  checkpoint to follow the new rule: it has been in memory since 16 December and decides the
+  mix itself. I asked it to stop after iteration 54 (`days.py stop`) and start it again at
+  once (`start_days.sh --again`); iteration 54 is not disturbed, and the gap is a few seconds.
+
+**The finishing run: how I will read it, named before it is played.** The 400 fixed
+positions, the search of the M of iteration 36 as the side ahead without the bonus, the
+baseline as the defender, as at a checkpoint. Wins within 1,024 plies, compared position by
+position with the two runs that exist: the network of iteration 36 at size S (77.5 %) and the
+network of iteration 52 (84.2 %).
+
+- **Size:** the M of 36 is not below the network of iteration 52 by more than two standard
+  errors, and is above the S of 36 by more than two.
+- **Self-play with the bonus:** the M of 36 is below the network of iteration 52 by more than
+  two standard errors, and not above the S of 36 by more than two.
+- **Both, or not told apart:** anything else. With 400 positions a standard error of a
+  difference is about 2.3 points, and the whole gap is 6.7, so this is the likeliest
+  outcome unless one cause carries nearly all of it.
+
+It takes about 20 minutes on GPU 0 beside iteration 54 and slows that iteration by about as much.
