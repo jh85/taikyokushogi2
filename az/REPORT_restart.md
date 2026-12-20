@@ -3676,7 +3676,7 @@ within the horizon of the episode; an episode cut at its horizon is neither won 
 | 0.97 to 0.99 | 67 % | 459; 136 | 76.9 % | 58.1 % | **+18.8 ± 4.7** | 89 | 105 | 0.4 %; 0.7 % |
 | 0.99 or more | 81 % | 1,073; 122 | 87.5 % | 76.2 % | **+11.3 ± 4.0** | 37 | 79 | 0; 0 |
 
-Like with like: within a class the mean value of the two groups differs by at most 0.05 below
+Like with like: within a class the mean value of the two groups differs by at most 0.06 below
 0.9 and by at most 0.01 from 0.9 on, and the pieces on the board are alike (162 to 247 in the
 decided classes). One thing was not alike: at 0.99 or more the positions where the royal is
 not taken have less of the episode left (263 plies to the horizon in the median against
@@ -3708,7 +3708,7 @@ table for positions with 256 plies or more left to the horizon:
 - **So the answer has changed since section 7 and 17.6**, where the capture of a free royal
   was not better by real results: in the games of these 16 iterations, where the search
   values the position at 0.97 or more, the side that takes the royal wins more of its
-  episodes and wins them in about half the plies.
+  episodes and wins them sooner.
 - **It is a comparison of what the search chose, not a trial.** Where the search does not
   take, it may be because the capture is worse there (it loses the capturing piece, or
   another move wins at once), and such positions may be harder in themselves. The value and
@@ -3733,7 +3733,7 @@ the same count: 12,068 positions, taken in 39.6 %.
   or more; 76 % in the period before). The 41 % of the checkpoint's match is another count:
   there "decided" is a lead that holds over 200 plies and the mover is the side ahead, in
   whole games against another network. The two do not contradict each other, but the fall in
-  the match (97 %, 73 %, 41 % over three checkpoints) is steeper than in self-play (76 %
+  the match (82 %, 73 %, 41 % for the checkpoint's own network over three checkpoints) is steeper than in self-play (76 %
   to 72 %).
 - Where it has fallen most in self-play is between 0.5 and 0.9: 53 % to 37 %. That is the
   class in which, by the table above, taking it makes no difference to the result.
