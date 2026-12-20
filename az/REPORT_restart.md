@@ -3652,3 +3652,93 @@ network of iteration 52 (84.2 %).
   outcome unless one cause carries nearly all of it.
 
 It takes about 20 minutes on GPU 0 beside iteration 54 and slows that iteration by about as much.
+
+### 23.7 The capture of a royal, put to the games of self-play once more
+
+You asked for it with the next checkpoint; the records were there, so it is here now, and
+the checkpoint after iteration 68 will repeat it for its own period by itself
+(`limit.py taken`, commit 50a3e72; CPU only, a few seconds an iteration).
+
+**What is counted.** Self-play of iterations 37 to 52. Every position in which the mover can
+take a royal and the search decides the move (a root that is played by rule, such as the
+capture of the last royal, is left out): 22,430 positions, the capture **taken in 35.1 %**.
+For each: the search's value of the position for the mover, whether a royal is taken, and
+what becomes of the episode for the mover. Of every episode only the first such position in
+each class of value is used below, so that the rows are of different episodes. "Won" is won
+within the horizon of the episode; an episode cut at its horizon is neither won nor lost.
+
+| Value of the position | Taken, of all such positions | Episodes: taken, not taken | The mover wins: taken | not taken | Taken less not taken | Plies to the win, median: taken | not taken | The mover loses: taken, not taken |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| under 0 | 23 % | 1,254; 1,488 | 6.0 % | 4.9 % | +1.1 ± 0.9 | 193 | 323 | 21.5 %; 22.0 % |
+| 0 to 0.5 | 31 % | 1,255; 1,131 | 11.7 % | 12.4 % | −0.7 ± 1.3 | 245 | 373 | 4.9 %; 4.6 % |
+| 0.5 to 0.9 | 37 % | 1,213; 885 | 25.8 % | 23.1 % | +2.8 ± 1.9 | 199 | 285 | 2.1 %; 1.0 % |
+| 0.9 to 0.97 | 62 % | 554; 215 | 52.9 % | 49.3 % | +3.6 ± 4.0 | 141 | 165 | 0.9 %; 0.5 % |
+| 0.97 to 0.99 | 67 % | 459; 136 | 76.9 % | 58.1 % | **+18.8 ± 4.7** | 89 | 105 | 0.4 %; 0.7 % |
+| 0.99 or more | 81 % | 1,073; 122 | 87.5 % | 76.2 % | **+11.3 ± 4.0** | 37 | 79 | 0; 0 |
+
+Like with like: within a class the mean value of the two groups differs by at most 0.05 below
+0.9 and by at most 0.01 from 0.9 on, and the pieces on the board are alike (162 to 247 in the
+decided classes). One thing was not alike: at 0.99 or more the positions where the royal is
+not taken have less of the episode left (263 plies to the horizon in the median against
+455), and a position near its horizon is cut more often whatever is played. So the same
+table for positions with 256 plies or more left to the horizon:
+
+| Value of the position | Episodes: taken, not taken | The mover wins: taken | not taken | Taken less not taken | Plies to the win, median: taken | not taken |
+| --- | --- | --- | --- | --- | --- | --- |
+| under 0 | 842; 1,033 | 7.8 % | 6.6 % | +1.3 ± 1.2 | 204 | 332 |
+| 0 to 0.5 | 844; 783 | 15.6 % | 17.1 % | −1.5 ± 1.8 | 294 | 388 |
+| 0.5 to 0.9 | 818; 588 | 33.7 % | 31.5 % | +2.3 ± 2.5 | 241 | 337 |
+| 0.9 to 0.97 | 351; 141 | 71.2 % | 64.5 % | +6.7 ± 4.7 | 189 | 199 |
+| 0.97 to 0.99 | 320; 88 | 92.5 % | 77.3 % | **+15.2 ± 4.7** | 103 | 154 |
+| 0.99 or more | 688; 65 | 98.8 % | 95.4 % | +3.5 ± 2.6 | 48 | 114 |
+
+**What the games say.**
+
+- **In positions that are not decided (under 0.9), taking the royal changes the result of the
+  episode by nothing that can be seen**: within two standard errors in every class, in both
+  tables. Where the episode is won, it is won sooner after the capture (by 80 to 130 plies in
+  the median). In the class of 0.5 to 0.9 the mover loses a little more often after it (2.1 %
+  against 1.0 %, 25 and 9 episodes).
+- **In decided positions the capture is followed by more wins within the episode and by
+  sooner ones, and by no more losses.** The difference is clear between 0.97 and 0.99 (15 to
+  19 points, three to four standard errors, with room or without). At 0.99 or more it is 11
+  points in all positions and 3.5 ± 2.6 where the episode has room: there nearly everything
+  is won either way, and what the capture buys is time (48 plies against 114). Between 0.9
+  and 0.97 it is 4 to 7 points, inside two standard errors.
+- **So the answer has changed since section 7 and 17.6**, where the capture of a free royal
+  was not better by real results: in the games of these 16 iterations, where the search
+  values the position at 0.97 or more, the side that takes the royal wins more of its
+  episodes and wins them in about half the plies.
+- **It is a comparison of what the search chose, not a trial.** Where the search does not
+  take, it may be because the capture is worse there (it loses the capturing piece, or
+  another move wins at once), and such positions may be harder in themselves. The value and
+  the pieces are alike in the two groups; what I cannot make alike is why the search
+  refrained. A trial would play both moves from the same positions, on the GPU; you have not
+  asked for it and I do not propose it now.
+
+**How often it is taken, against the period before.** Iterations 25 to 36 (size S, no bonus),
+the same count: 12,068 positions, taken in 39.6 %.
+
+| Value of the position | Taken, iterations 25 to 36 | Taken, iterations 37 to 52 |
+| --- | --- | --- |
+| under 0 | 24 % | 23 % |
+| 0 to 0.5 | 37 % | 31 % |
+| 0.5 to 0.9 | 53 % | 37 % |
+| 0.9 to 0.97 | 63 % | 62 % |
+| 0.97 to 0.99 | 76 % | 67 % |
+| 0.99 or more | 87 % | 81 % |
+| A capture that is free by the audit's count | 87 % of 806 | 89.5 % of 1,606 |
+
+- **In self-play the capture in decided positions is taken in 72 %** (2,357 of 3,291 at 0.9
+  or more; 76 % in the period before). The 41 % of the checkpoint's match is another count:
+  there "decided" is a lead that holds over 200 plies and the mover is the side ahead, in
+  whole games against another network. The two do not contradict each other, but the fall in
+  the match (97 %, 73 %, 41 % over three checkpoints) is steeper than in self-play (76 %
+  to 72 %).
+- Where it has fallen most in self-play is between 0.5 and 0.9: 53 % to 37 %. That is the
+  class in which, by the table above, taking it makes no difference to the result.
+- In the period before, the differences in decided positions point the same way with fewer
+  episodes (+10.8 ± 7.9 between 0.97 and 0.99, +22.2 ± 8.6 at 0.99 or more).
+
+The tables with every class and both periods: `RUN/probe/limit/taken_iter2_37-52.md` and
+`taken_iter2_25-36.md`. I order nothing from this and change nothing; you said no repair.
