@@ -3487,3 +3487,123 @@ each network with its own head.
   have no finishing run of the M of iteration 36 without the bonus to tell the two apart.
   That run (400 fixed positions, about 20 minutes on the GPU beside the run) I can play on
   your word.
+
+## 23. The checkpoint after iteration 52: the first with the bonus in its match
+
+The page is `az/checkpoints/iter2_0052.md` (the record, written by the run). The checkpoint
+took 359 minutes and ended at 01:46 on 20 December. Nothing stopped the run: the match is
+above 45 %, condition (2′) holds on the fixed set, L did not fire. The run is in iteration 53.
+The numbers of the match are those of 22.7, which I had read from the records; the page
+agrees with them.
+
+**One thing the run decided by itself, which I think you should look at: the mix went back
+to B1 from iteration 53.** It is at the end of this section (23.3).
+
+### 23.1 What you named, in your order
+
+The bonus acted in self-play from iteration 37, in all 16 iterations of this period, in the
+choice of the move only. The match of this checkpoint has it on both sides.
+
+| | Checkpoint after iteration 36 (size S, no bonus) | After iteration 52 (size M, with the bonus) |
+| --- | --- | --- |
+| **Games at the move limit** | 57 of 200 (28.5 %) | **19 of 100 (19.0 %)** |
+| Games without a winner; of them led at the end | 60; 29 | 22; **6** |
+| **Plies from the lead to the win**, median (quartiles) | 2,469 (934 to 4,581) | **1,684 (971 to 2,702)** |
+| Leads that hold: won within 2,000 plies; open at the end | 34 %; 26 % | 48 %; 13 % |
+| **Endgame episodes with a real result**, in the last eight iterations of the period | 45 % to 53 % | **63 % to 68 %** |
+| **The fixed set**, the search without the bonus, within 1,024 plies | 77.5 % (the baseline 77.5 %) | **84.2 %, +6.8 ± 2.3 points** |
+| the same with the bonus | 93.8 % (test F, 19.2) | **94.0 %**, +9.8 ± 1.8 over the search without; 0 lost |
+| The positions of the checkpoint's own iteration, without the bonus | 66 % (the baseline 66 %) | 71.5 % (the baseline 65.0 %), +6.5 ± 2.8 |
+| the same with the bonus | 88.5 % (test F, 19.2) | 89.5 %, +18.0 ± 2.3 over the search without; 0 lost |
+| **The score against the previous checkpoint** | 57.5 % ± 2.9 against iteration 24 (200 games) | **81.0 % ± 3.1** against iteration 36 (70 won, 22 without a winner, 8 lost) |
+| Against the baseline | | 50 of 50 |
+
+The M of iteration 36 scored 66.5 % ± 4.0 against the same network of iteration 36 without the
+bonus (22.1); the reading after iteration 40 was 59.0 % ± 3.8 without the bonus (22.4).
+
+- **Do whole games end as the finishing tests promise?** Where a side leads, yes, in the
+  measure the games allow: the win comes in two thirds of the plies, half as many led games
+  stay open, and of the games without a winner 6 are led at the end where 13 to 20 were. The
+  finishing tests' "wins within 1,024 plies" cannot be met in whole games, where a lead
+  begins with 167 pieces on the side behind in the median and two royals to take.
+- **The games at the move limit are 19 of 100**, which is no fewer than the M had without the
+  bonus (20) and fewer than the reading (34). Of the 19, 15 are under 0.9 at their end, where
+  the bonus does not act (22.7). If this number is to fall further, it is in those games
+  and not in the choice among winning moves.
+- **The worry of 22.4 is answered.** A network that has learned from self-play with the bonus
+  does not play worse without it: without the bonus it finishes better than any checkpoint
+  before on the fixed set, the first time above the baseline by more than two standard
+  errors. The bonus still adds 10 to 18 points on top. With the bonus the two networks
+  finish alike (93.8 % and 94.0 % on the fixed set, 88.5 % and 89.5 % on their own
+  positions): what the period has gained in finishing, it has gained without the bonus.
+- **The policy target.** The network finishes faster without help although its policy target
+  never had the bonus. Size and bonus came in together, so I cannot say which of the two it
+  is (22.7; the finishing run of the M of iteration 36 that would separate them waits for
+  your word). Either way I see nothing in this checkpoint that (b) would be needed for.
+
+### 23.2 The guards, the heads, and what else the page shows
+
+- **L:** 75 games have a first lead; the side ahead loses 2 (2.7 %), limit 3 %. Not fired.
+- **T9:** quiet in all 16 iterations (22.7).
+- **The heads** in the match: the network of iteration 52 orders 86.9 % of the held-out pairs
+  (decided positions 82.1 %), the network of iteration 36 85.8 % (80.6 %). Over the period the
+  heads of the series went from 85.3 % to 86.4 % (decided positions 80.2 %, down to 77.5 % at
+  iteration 43, up to 80.9 %).
+- **The weight of the policy target** stays 1/2 (at 1/4 the target loses 0.0801, at 1/2
+  0.0752, at 1 0.1194).
+- **A number that has moved far, which I report without a reading.** In the match, in decided
+  positions where the mover can take a royal and the search decides, the network of iteration
+  52 takes it in 41 % (prior on the capture 0.14 in the median). At the checkpoints before it
+  was 73 % (iteration 36, prior 0.64) and 82 % to 97 % (iteration 24). The games are won
+  faster all the same, and in 17.6 and section 7 the capture of a free royal was not better by
+  real results; but a prior of 0.14 on a capture that is there is a change, and the bonus,
+  which never counts against the capture of a royal, may still add to other moves. The royals
+  left when all could be kept are 2.7 per 100,000 plies for the network of iteration 52
+  against 15.1 for the network of iteration 36, the lowest so far.
+
+### 23.3 The mix went back to B1 from iteration 53, by the rule of 3.3, and I doubt the rule's reason holds
+
+The rule (method 3.3): if the AUC of the value against real results on unseen rows 257 to
+1,024 plies before the end is under its lowest value of day 1 (0.979) in three iterations in
+a row, the mix goes back from B1.5 to B1 at the next checkpoint. It was under it in 15 of the
+16 iterations of this period, ten in a row at the end. The run wrote `"53": "B1"` into the
+schedule and iteration 53 is playing with B1 (E 60 % of the plies instead of 45 %, M 25 %
+instead of 35 %, O 5 % instead of 10 %).
+
+The rule's reason was that B1.5 has fewer E plies and so fewer real results, and the value
+far from the end might suffer. What the reports show:
+
+| Unseen rows 257 to 1,024 plies before the end of an episode with a real result | Iterations 25 to 36 | Iterations 37 to 52 |
+| --- | --- | --- |
+| AUC of the value, mean (range) | 0.984 (0.975 to 0.993) | 0.969 (0.947 to 0.987) |
+| AUC of the material, mean (range) | 0.940 (0.913 to 0.977) | 0.833 (0.800 to 0.881) |
+| The value above the material | 0.044 | 0.136 |
+| Such rows among 20,000 | 1,546 | 2,120 |
+
+- The value fell by 0.015 and the material by 0.107. The positions of this class have
+  changed: with the bonus the wins come sooner, so a position 257 to 1,024 plies before the
+  end is now one in which less is decided, and the pieces say much less about it. The value
+  has kept nearly all of its skill on harder positions; against the material it is better
+  than before.
+- There are more real results than before, not fewer (63 % to 68 % of the E episodes against
+  45 % to 53 %; 2,120 rows of this class against 1,546), which is the opposite of the reason
+  the rule was made for.
+- The drop begins at iteration 37, with the bonus and the size together, and not with the mix,
+  which had been B1.5 since iteration 13.
+
+So the rule fired on a floor of day 1 that no longer measures the same positions. It is your
+rule and the run kept it; I have not touched the schedule.
+
+**Decision for you.** I recommend the mix B1.5 again from the next iteration not started, and
+the rule either set aside or given a floor that you name from the iterations with the bonus
+(for instance: the value's AUC in this class under 0.94, the lowest of iterations 37 to 52
+being 0.947, three in a row). B1 does no harm in the meantime that I can see: it is the mix of
+day 1 with more endgames. The other choice is to leave B1 as the rule has it. Each iteration
+that passes plays about a million plies in the mix that then holds.
+
+### 23.4 The state at 02:15 on 20 December
+
+The run is in iteration 53 (mix B1, size M, with the bonus), started at 01:46. The next
+checkpoint is after iteration 68, in about two days. Open with you: the mix (23.3); the
+finishing run of the M of iteration 36 without the bonus, 20 minutes beside the run (22.7);
+(b), which you decide. Nothing else waits.
