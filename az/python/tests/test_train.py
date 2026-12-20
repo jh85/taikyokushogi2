@@ -1004,7 +1004,29 @@ def test_checkpoint_report(tmp):
     check("| 24 | yes | 1700 | 800 | 480 | 4 | 0.50 % | 0.83 % | 316 (40 %) |" in text, "checkpoint: the leads of self-play are in the page, among all leads and among those with a winner")
     check("in a match played with the bonus for the nearer win on both sides. Led at the end" in text and "Of 6 games 4 have no winner; **2 of them are led at the end** (at the move limit: 2 of 3; by repetition: 0 of 1)" in text
           and "for the network of the checkpoint 1, for the other 1" in text and "more than 3.0 % of the leads that have a winner" in text, "checkpoint: the games without a winner that are led at the end are in the page")
-    del result["near"], result["finishing_near"], result["limit"]["leads_lost"], result["limit"]["no_winner"]
+    # a royal that can be taken, in self-play: taken and not taken
+    tk = np.zeros(8, limit.TAKEN)
+    tk["iteration"], tk["game"], tk["ply"] = 53, [1, 1, 2, 3, 4, 5, 5, 6], [10, 20, 5, 7, 9, 3, 4, 8]
+    tk["value"], tk["took"] = [0.98, 0.98, 0.98, 0.98, 0.975, 0.5, 0.95, 0.98], [1, 0, 1, 0, 0, 1, 1, 0]
+    tk["result"], tk["cut"], tk["plies_to_end"], tk["plies_left"], tk["pieces"] = [1, 1, 1, 0, 1, -1, -1, 0], [0, 0, 0, 1, 0, 0, 0, 1], [30, 20, 50, 400, 90, 60, 59, 300], [500, 490, 300, 400, 100, 600, 599, 300], 100
+    first = limit.taken_first(tk)
+    check(len(first) == 7 and sorted(first["ply"][first["game"] == 1].tolist()) == [10] and sorted(first["ply"][first["game"] == 5].tolist()) == [3, 4],
+          "limit: of every episode the first position in each class of value")
+    ts = limit.taken_summary(tk)
+    c = ts["classes"]["0.97 to 0.99"]
+    check(ts["positions"] == 8 and abs(ts["took"] - 0.5) < 1e-9 and c["all"]["taken"]["positions"] == 2 and c["all"]["not_taken"]["positions"] == 4 and c["first"]["taken"]["positions"] == 2
+          and c["first"]["not_taken"]["positions"] == 3 and abs(c["first"]["taken"]["won"] - 1.0) < 1e-9 and abs(c["first"]["not_taken"]["won"] - 1 / 3) < 1e-9
+          and abs(c["first"]["not_taken"]["cut"] - 2 / 3) < 1e-9 and abs(c["first"]["won_taken_less_not"][0] - 2 / 3) < 1e-9 and c["first"]["taken"]["plies_to_the_win"][1] == 40.0,
+          "limit: taken against not taken, by the value of the position: %s" % c["first"])
+    numbers = limit.taken_numbers(tk)
+    check(numbers["room"]["positions"] == 7 and numbers["free"]["positions"] == 0 and len(limit.taken_lines(numbers["all"], "first")) == 2 + 2 * len(limit.TAKEN_NAMES)
+          and "| 0.97 to 0.99 | taken | 2 | 0.980 | 100.0 % | 0.0 % | 0.0 % | 40 (35 to 45) | 100 | 400 | +66.7 ± 27.2 points |" in limit.taken_lines(numbers["all"], "first"), "limit: the table of it")
+    result["taken"] = dict(numbers, iterations=[53, 68])
+    json.dump(result, open(os.path.join(out, "result.json"), "w"))
+    text = open(checkpoint.write_report(run, "iter2", 24, folder=tmp)).read()
+    check("## A royal that can be taken, in self-play" in text and "of iterations 53 to 68" in text and "8 in all, **taken in 50.0 %**" in text
+          and "With 256 plies or more left to the horizon of the episode, so that it has room to end (7, taken in 57.1 %):" in text, "checkpoint: the royals that can be taken in self-play are in the page")
+    del result["near"], result["finishing_near"], result["limit"]["leads_lost"], result["limit"]["no_winner"], result["taken"]
     json.dump(result, open(os.path.join(out, "result.json"), "w"))
     # what days.py reads of it
     c = days.checkpoint_result(os.path.join(tmp, "run_checkpoint"), 24)

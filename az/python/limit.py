@@ -7,6 +7,7 @@
     .venv/bin/python az/python/limit.py played --run RUN                                  # the table of that
     .venv/bin/python az/python/limit.py episodes --run RUN --iterations 1-12,25-36        # the cut endgame episodes of self-play (CPU)
     .venv/bin/python az/python/limit.py captures --run RUN --match "label=PREFIX:NAME_A:NAME_B" --self-play 12,24,36   # a royal that can be taken (CPU)
+    .venv/bin/python az/python/limit.py taken --run RUN --iterations 37-52                # what follows in self-play when it is taken and when not (CPU)
 
 `games`: for every game of a match (records PREFIX-*.tkg, agent a the first of the two) that ended at
 the move limit: the pieces, the royals and the material of both sides at the end, the value of the
@@ -812,6 +813,155 @@ def roots_main(a):
         print()
 
 
+# ---- a royal that can be taken: what follows in self-play when it is taken and when it is not (2026-12-20)
+
+TAKEN = np.dtype([("iteration", "<u2"), ("game", "<u4"), ("ply", "<u4"), ("took", "?"), ("free", "?"), ("full", "?"), ("value", "<f4"), ("royals_mover", "u1"),
+                  ("royals_other", "u1"), ("pieces", "<u2"), ("plies_to_end", "<u4"), ("plies_left", "<u4"), ("result", "i1"), ("cut", "?"), ("start_kind", "u1")])
+TAKEN_VALUES = [(-1.01, 0.0), (0.0, 0.5), (0.5, 0.9), (0.9, 0.97), (0.97, 0.99), (0.99, 1.01)]
+TAKEN_ROOM = 256            # plies left to the horizon from which a position has room to be won in its episode
+TAKEN_NAMES = ["under 0", "0 to 0.5", "0.5 to 0.9", "0.9 to 0.97", "0.97 to 0.99", "0.99 or more"]
+
+
+def taken_file(args):
+    """The plies of a record file of self-play at which the mover can take a royal and the search decides the
+    move (the root is not played by rule): whether it takes one, the search's value of the position for the
+    mover, and what becomes of the episode for the mover: result 1 won, -1 lost, 0 no winner; cut: the episode
+    ended at its horizon (result 0); plies_to_end: from the position to the end of the episode; plies_left: from
+    the position to the horizon of the episode, which is the room it has to end in."""
+    path, iteration, file_index = args
+    enc = rows.encoder()
+    out = []
+    for game_index, game in enumerate(records.read_games(path), 100000 * file_index):
+        h, n = game.header, game.moves
+        if n == 0:
+            continue
+        s = enc.scan(game.raw, n, True, 0)
+        sente_first = game.start_sfen.split()[1] == "b"
+        plies = game.plies[:n]
+        value = plies["mix"][:, 0].astype(np.float64) - plies["mix"][:, 2].astype(np.float64)
+        idx = np.nonzero((s["audit"] & lib.AUDIT_ROYAL_CAPTURABLE != 0) & (plies["kind"] == records.KIND_SEARCHED) & (s["by_rule"] == 0))[0]
+        winner, cut = int(h["winner"]), int(h["end"]) == records.END_TRUNCATED
+        for ply in idx:
+            ply = int(ply)
+            mover_is_sente = (ply % 2 == 0) == sente_first
+            rec = np.zeros(1, TAKEN)[0]
+            rec["iteration"], rec["game"], rec["ply"] = iteration, game_index, ply
+            rec["took"], rec["free"] = bool(s["royals_taken"][ply] > 0), bool(s["audit"][ply] & lib.AUDIT_ROYAL_FREE)
+            rec["full"], rec["value"] = bool(plies[ply]["flags"] & records.PLY_FULL), value[ply]
+            rec["royals_mover"], rec["royals_other"] = int(s["royals"][ply][0 if mover_is_sente else 1]), int(s["royals"][ply][1 if mover_is_sente else 0])
+            rec["pieces"], rec["plies_to_end"], rec["cut"], rec["start_kind"] = int(s["pieces"][ply].sum()), n - ply, cut, int(h["start_kind"])
+            rec["plies_left"] = max(0, int(h["horizon"]) - ply)
+            rec["result"] = 0 if winner < 0 or cut else (1 if (winner == 0) == mover_is_sente else -1)
+            out.append(rec)
+    return np.array(out, TAKEN) if out else np.zeros(0, TAKEN)
+
+
+def taken_of(files, processes=24):
+    """files: [(path, iteration)]."""
+    with multiprocessing.Pool(min(processes, max(1, len(files)))) as pool:
+        parts = pool.map(taken_file, [(f, i, k) for k, (f, i) in enumerate(files)], chunksize=1)
+    return np.concatenate(parts) if parts else np.zeros(0, TAKEN)
+
+
+def taken_cell(x):
+    """The numbers of one set of such positions."""
+    n = len(x)
+    if not n:
+        return {"positions": 0}
+    won = x["result"] > 0
+    return {"positions": int(n), "episodes": int(len(np.unique(x["game"].astype(np.int64) * 100 + x["iteration"] % 100))), "value": float(x["value"].mean()),
+            "won": float(won.mean()), "lost": float((x["result"] < 0).mean()), "cut": float(x["cut"].mean()), "no_winner": float(((x["result"] == 0) & ~x["cut"]).mean()),
+            "plies_to_the_win": quartiles(x["plies_to_end"][won].tolist()), "plies_to_the_end": quartiles(x["plies_to_end"].tolist()),
+            "pieces": quartiles(x["pieces"].tolist()), "plies_left": quartiles(x["plies_left"].tolist())}
+
+
+def taken_first(t):
+    """One position of every episode and class of value (TAKEN_VALUES): the first. So that the rows of a class are
+    of different episodes and a standard error can be given."""
+    key = t["iteration"].astype(np.int64) * 10 ** 9 + t["game"].astype(np.int64)
+    cls = np.array([bin_of(float(v), TAKEN_VALUES) for v in t["value"]], np.int64)
+    order = np.lexsort((t["ply"], cls, key))
+    k2, c2 = key[order], cls[order]
+    first = np.concatenate([[True], (k2[1:] != k2[:-1]) | (c2[1:] != c2[:-1])]) if len(t) else np.zeros(0, bool)
+    return t[order[first]]
+
+
+def taken_summary(t):
+    """Taken against not taken, by the value of the position: all such positions, and the first of every episode in
+    the class with the difference in the share of won episodes and its standard error (two independent shares)."""
+    out = {"positions": int(len(t)), "took": float(t["took"].mean()) if len(t) else None, "classes": {}}
+    first = taken_first(t)
+    for (lo, hi), name in zip(TAKEN_VALUES, TAKEN_NAMES):
+        c = {}
+        for label, x in (("all", t[(t["value"] >= lo) & (t["value"] < hi)]), ("first", first[(first["value"] >= lo) & (first["value"] < hi)])):
+            a, b = x[x["took"]], x[~x["took"]]
+            c[label] = {"taken": taken_cell(a), "not_taken": taken_cell(b)}
+            if len(a) and len(b):
+                for what, ya, yb in (("won", a["result"] > 0, b["result"] > 0), ("lost", a["result"] < 0, b["result"] < 0)):
+                    pa, pb = ya.mean(), yb.mean()
+                    c[label][what + "_taken_less_not"] = [float(pa - pb), float(np.sqrt(pa * (1 - pa) / len(a) + pb * (1 - pb) / len(b)))]
+        out["classes"][name] = c
+    return out
+
+
+def taken_files(run, series, iterations):
+    """[(record file of self-play, iteration)] of the iterations (a list of numbers)."""
+    return [(f, i) for i in iterations for f in sorted(glob.glob(os.path.join(os.path.abspath(run), series, "%04d" % i, "games", "g-*.tkg")))]
+
+
+def taken_numbers(t):
+    """What is kept of a set of such positions: all of them, those with room to be won in their episode, and
+    those whose capture is free or not by the audit's count."""
+    return {"all": taken_summary(t), "room": taken_summary(t[t["plies_left"] >= TAKEN_ROOM]), "not_free": taken_summary(t[~t["free"]]), "free": taken_summary(t[t["free"]])}
+
+
+def taken_lines(s, label):
+    """The table of one summary (taken_summary) as lines of a page; label: "all" (every position) or "first" (the first of every episode in the class)."""
+    pc = lambda v: "-" if v is None else "%.1f %%" % (100 * v)
+    lines = ["| Value | | Positions | Mean value | The mover wins the episode | loses | cut | Plies to the win, median (quartiles) | Pieces, median | Plies left to the horizon, median | Won: taken less not taken |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for cname in TAKEN_NAMES:
+        c = s["classes"][cname][label]
+        d = c.get("won_taken_less_not")
+        for k, row in (("taken", c["taken"]), ("not taken", c["not_taken"])):
+            if not row["positions"]:
+                lines.append("| %s | %s | 0 | | | | | | | | |" % (cname, k))
+                continue
+            lines.append("| %s | %s | %d | %.3f | %s | %s | %s | %s | %s | %s | %s |" % (
+                cname, k, row["positions"], row["value"], pc(row["won"]), pc(row["lost"]), pc(row["cut"]), q(row["plies_to_the_win"]),
+                "-" if not row["pieces"] else "%d" % row["pieces"][1], "-" if not row["plies_left"] else "%d" % row["plies_left"][1],
+                ("%+.1f ± %.1f points" % (100 * d[0], 100 * d[1])) if d and k == "taken" else ""))
+    return lines
+
+
+TAKEN_TITLES = [("All such positions", "all"), ("With %d plies or more left to the horizon of the episode" % TAKEN_ROOM, "room"),
+                ("The capture is not free by the audit's count", "not_free"), ("The capture is free", "free")]
+
+
+def taken_main(a):
+    iterations = []
+    for part in a.iterations.split(","):
+        lo, hi = (int(v) for v in (part.split("-") if "-" in part else (part, part)))
+        iterations += list(range(lo, hi + 1))
+    files = taken_files(a.run, a.series, iterations)
+    t = taken_of(files, a.processes)
+    name = "taken_%s_%s" % (a.series, a.iterations.replace(",", "_"))
+    np.save(os.path.join(out_dir(a.run), name + ".npy"), t)
+    summary = dict(taken_numbers(t), iterations=a.iterations, files=len(files))
+    json.dump(summary, open(os.path.join(out_dir(a.run), name + ".json"), "w"), indent=1)
+    lines = ["# A royal that can be taken, in self-play of iterations %s: what follows when it is taken and when it is not" % a.iterations, "",
+             "Positions in which the mover can take a royal and the search decides the move (not played by rule). The value is the search's, for the mover.", ""]
+    for title, key in TAKEN_TITLES:
+        s = summary[key]
+        lines += ["## %s: %d, taken in %s" % (title, s["positions"], "-" if s["took"] is None else "%.1f %%" % (100 * s["took"])), ""]
+        for label, what in (("all", "Every position"), ("first", "The first of every episode in the class")):
+            lines += [what + ":", ""] + taken_lines(s, label) + [""]
+    path = os.path.join(out_dir(a.run), name + ".md")
+    open(path, "w").write("\n".join(lines) + "\n")
+    print(path)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="command", required=True)
@@ -840,8 +990,14 @@ def main():
     p = sub.add_parser("roots")
     p.add_argument("--run", required=True)
     p.add_argument("--match", required=True, help="label=PREFIX:NAME_A:NAME_B, comma separated")
+    p = sub.add_parser("taken")
+    p.add_argument("--run", required=True)
+    p.add_argument("--series", default="iter2")
+    p.add_argument("--iterations", required=True, help="iterations whose records of self-play are read, as 37-52 or 37,40")
+    p.add_argument("--processes", type=int, default=24)
     a = ap.parse_args()
-    return {"games": games_main, "play": play_main, "played": played_main, "episodes": episodes_main, "captures": captures_main, "roots": roots_main}[a.command](a)
+    return {"games": games_main, "play": play_main, "played": played_main, "episodes": episodes_main, "captures": captures_main, "roots": roots_main,
+            "taken": taken_main}[a.command](a)
 
 
 if __name__ == "__main__":

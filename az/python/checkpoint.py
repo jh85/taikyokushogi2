@@ -243,6 +243,19 @@ def run_main(a):
         a.series, a.iteration, x["at_the_limit"], x["games"], a.previous, x["leads"]["with_a_lead"], x["leads"].get("won", 0), x["leads"].get("lost", 0),
         quartiles(x["leads"].get("plies_to_the_win"))))
 
+    # ---- 5b. a royal that can be taken, in the self-play of the period: what follows when it is taken and when not (2026-12-20)
+    import limit
+    if "taken" not in result:
+        iterations = list(range(a.previous + 1, a.iteration + 1))
+        t = limit.taken_of(limit.taken_files(run, a.series, iterations))
+        result["taken"] = dict(limit.taken_numbers(t), iterations=[iterations[0], iterations[-1]])
+        save()
+    x = result["taken"]["room"]["classes"]
+    loop.say(run, "checkpoint %s %d: a royal that can be taken in self-play of iterations %d to %d, %d positions the search decides, taken in %.1f %%; the first of every episode with %d plies left or more, "
+                  "won when taken less when not: %s" % (a.series, a.iteration, *result["taken"]["iterations"], result["taken"]["all"]["positions"], 100 * (result["taken"]["all"]["took"] or 0), limit.TAKEN_ROOM,
+                                                         "; ".join("%s %+.1f ± %.1f" % (name, 100 * c["first"]["won_taken_less_not"][0], 100 * c["first"]["won_taken_less_not"][1])
+                                                                   for name, c in x.items() if "won_taken_less_not" in c["first"])))
+
     # ---- 6. the report
     path = write_report(run, a.series, a.iteration)
     loop.say(run, "checkpoint %s %d: report in %s" % (a.series, a.iteration, path))
@@ -567,6 +580,22 @@ def write_report(run, series, iteration, folder=None):
                     "the fixed set" if "fixed" in name else "of iteration %d" % iteration, pct(x["wins"], 1), pct(x["within_512"], 1), pct(x["within_1024"], 1), pct(x["search_within_1024"], 1),
                     pct(x["baseline_within_1024"], 1), 100 * x["less_search"][0], 100 * x["less_search"][1], 100 * x["less_baseline"][0], 100 * x["less_baseline"][1], x["lost"], pct(x["cut"], 1),
                     quartiles(x["plies_of_wins"])))
+    if "taken" in r:
+        import limit
+        t = r["taken"]
+        add("")
+        add("## A royal that can be taken, in self-play: what follows when it is taken and when it is not")
+        add("")
+        add("From the records of self-play of iterations %d to %d (`limit.py taken`): the positions in which the mover can take a royal and the search decides the move (not played by rule), "
+            "%d in all, **taken in %s**. The value is the search's, for the mover; a position at 0.9 or more is decided. Of every episode the first such position in each class of value, so that "
+            "the rows of a class are of different episodes; won: the mover wins the episode within its horizon. What is compared is what the search chose and not a trial: where it does not "
+            "take, it may have had a better move." % (t["iterations"][0], t["iterations"][1], t["all"]["positions"], "-" if t["all"]["took"] is None else pct(t["all"]["took"], 1)))
+        for title, key in (("All such positions", "all"), ("With %d plies or more left to the horizon of the episode, so that it has room to end" % limit.TAKEN_ROOM, "room")):
+            add("")
+            add("%s (%d, taken in %s):" % (title, t[key]["positions"], "-" if t[key]["took"] is None else pct(t[key]["took"], 1)))
+            add("")
+            for line in limit.taken_lines(t[key], "first"):
+                add(line)
     if "target_weight" in r:
         w = r["target_weight"]
         add("")
