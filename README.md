@@ -61,7 +61,10 @@ At the checkpoint after iteration 52, the first whose match has the bonus on bot
 network scores 81.0 % ± 3.1 against the one after iteration 36; 19 of 100 games are at the
 move limit (57 of 200 a checkpoint earlier), the win comes 1,684 plies after the lead in the
 median where it took about 2,500, and of the games without a winner 6 are led at the end where
-13 to 20 were (`az/checkpoints/iter2_0052.md`; `az/REPORT_restart.md`, section 23). How to see the state of the run and how to take it
+13 to 20 were (`az/checkpoints/iter2_0052.md`; `az/REPORT_restart.md`, section 23). At the
+checkpoint after iteration 68 the network scores 86.0 % ± 3.0 against the one after iteration
+52, 11 of 100 games are at the move limit and the win comes 1,110 plies after the lead
+(`az/checkpoints/iter2_0068.md`; section 24). How to see the state of the run and how to take it
 up again: [`az/README.md`](az/README.md), "A run of more than a day"
 (in short: `.venv/bin/python az/python/days.py status --run az/data/run1`, and
 `az/scripts/start_days.sh az/data/run1` to start it again).
