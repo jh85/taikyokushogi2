@@ -3775,3 +3775,114 @@ the same count: 12,068 positions, taken in 39.6 %.
 
 The tables with every class and both periods: `RUN/probe/limit/taken_iter2_37-52.md` and
 `taken_iter2_25-36.md`. I order nothing from this and change nothing; you said no repair.
+
+## 24. The checkpoint after iteration 68
+
+The page is `az/checkpoints/iter2_0068.md`. The checkpoint took 325 minutes and ended at
+05:22 on 22 December. Nothing stopped the run: the match is above 45 %, condition (2′) holds
+on the fixed set, L and T9 did not fire, and the rule for the mix found nothing under its
+floor. The run is in iteration 69; the next checkpoint is after iteration 84.
+
+### 24.1 The numbers you follow
+
+The match: 100 games against the network of iteration 52, with the bonus on both sides.
+
+| | After iteration 36 (S, no bonus) | After iteration 52 | After iteration 68 |
+| --- | --- | --- | --- |
+| **The score against the previous checkpoint** | 57.5 % ± 2.9 | 81.0 % ± 3.1 | **86.0 % ± 3.0** (80 won, 12 without a winner, 8 lost) |
+| **Games at the move limit** | 57 of 200 | 19 of 100 | **11 of 100** |
+| Games without a winner; of them led at the end | 60; 29 | 22; 6 | 12; **6** |
+| **Plies from the lead to the win**, median (quartiles) | 2,469 (934 to 4,581) | 1,684 (971 to 2,702) | **1,110 (462 to 2,418)** |
+| Leads that hold: won within 2,000 plies; open at the end | 34 %; 26 % | 48 %; 13 % | 61 %; 12 % |
+| Mean plies of a game | | 4,492 | 3,020 |
+| **Endgame episodes with a real result**, over the period | 45 % to 53 % | 63 % to 68 % | **64 % to 70 %** |
+| **The fixed set**, without the bonus, within 1,024 plies | 77.5 % | 84.2 % | **84.0 %**, +6.5 ± 2.5 over the baseline |
+| the same with the bonus | 93.8 % | 94.0 % | 95.2 %, +11.2 ± 1.8 over the search without; 0 lost |
+| The positions of the checkpoint's own iteration, without the bonus | 66 % | 71.5 % | 74.8 %, +10.5 ± 2.4 over the baseline |
+| the same with the bonus | 88.5 % | 89.5 % | 91.2 %, +16.5 ± 2.1 over the search without; 0 lost |
+| The policy alone against the baseline, last iteration of the period | | 48.0 % | 72.8 % |
+| Against the baseline, the search | 50 of 50 | 50 of 50 | 50 of 50 |
+
+- **Whole games end sooner again.** The win comes 1,110 plies after the lead in the median
+  where it took 1,684 a checkpoint ago and about 2,500 before the bonus; three leads in five
+  are won within 2,000 plies; the games at the move limit are 11.
+- **The fixed set without the bonus has not moved** (84.2 % to 84.0 %); the gain of the
+  period before is kept and not added to. On the network's own positions it is 3 points more,
+  inside the error.
+- **The policy alone** went from 48 % to 73 % against the baseline over the period, the
+  largest rise of that number in the series.
+- **What the 11 games at the limit are.** At the last checkpoint 15 of 19 were under 0.9 at
+  their end. Now 10 of the 11 are valued above 0.75 for one side by both networks, and 9 have
+  a lead that holds, begun 8,551 plies before the end in the median. Four are at 0.9 or more
+  by both searches; in three of those no piece was taken for 1,000 to 3,200 plies (the side
+  behind has 6, 19 and 73 pieces and one or two royals). So what is left are again games
+  that are led and not finished, fewer than before, and in them the bonus acts and does not
+  suffice: the search does not find the way in, and the head's nearness does not show it.
+
+### 24.2 The guards
+
+- **L: 2 of 83 first leads lost (2.4 %), limit 3 %. Not fired; a third would have fired it.**
+  Both are the network of iteration 68, and both are of a kind not seen before: **a lead that
+  holds to the end and is lost** (0 of 665 such leads in the six matches before; 2 of 82
+  now). In both games each side has one royal left, both searches value the position at 0.99
+  for the network of iteration 68, and it plays a move after which the other side has a
+  forced win in three and takes the last royal (plies 2,870 and 2,927). In one of them it had
+  let the first of its two royals be taken eight plies earlier, at 0.95. The search of 64
+  simulations did not see a loss three plies deep at its own royal. Whether the bonus has a
+  part in it (it adds up to 0.03 to moves that the head calls nearer, among moves all valued
+  at 0.99) I cannot say from two games; before the bonus, first leads were lost at the same
+  rate (8 of 693 in the six matches before), though none of those that held.
+- **T9:** quiet in all 16 iterations. Among leads with a winner 85 of 9,688 are lost over the
+  period (0.88 %); the highest iteration is 1.54 %, the highest four together 1.16 %, against
+  3.0 % and 2.0 %.
+- **The mix.** Iterations 53 and 54 were played with B1, 55 to 68 with B1.5. The value's AUC
+  257 to 1,024 plies before the end was 0.960 to 0.984 in those 14, never under the floor of
+  0.94; the rule changed nothing. The class of more than 1,024 plies, which has no floor,
+  was 0.827 to 0.944.
+- **Condition (2′)** holds on both sets. **The weight of the policy target** stays 1/2.
+- **The heads:** the network of iteration 68 orders 87.6 % of the held-out pairs (decided
+  positions 82.3 %); over the period 86.2 % to 87.7 % (81.7 % to 82.9 %).
+
+### 24.3 The capture of a royal: the number has moved further
+
+The page has the count for its own period by itself now (iterations 53 to 68: 26,718
+positions in which a royal can be taken and the search decides).
+
+| Value of the position | Taken, iterations 25 to 36 | 37 to 52 | **53 to 68** | Won, taken less not taken, iterations 53 to 68 (first of every episode) | the same with 256 plies or more left |
+| --- | --- | --- | --- | --- | --- |
+| under 0 | 24 % | 23 % | 22 % | +0.9 ± 0.8 | +1.0 ± 1.1 |
+| 0 to 0.5 | 37 % | 31 % | 26 % | −0.6 ± 1.5 | −1.4 ± 2.0 |
+| 0.5 to 0.9 | 53 % | 37 % | **27 %** | **+8.3 ± 1.9** | **+7.9 ± 2.5** |
+| 0.9 to 0.97 | 63 % | 62 % | **37 %** | +7.4 ± 3.4 | +8.1 ± 3.7 |
+| 0.97 to 0.99 | 76 % | 67 % | **51 %** | +6.1 ± 3.5 | +5.6 ± 3.2 |
+| 0.99 or more | 87 % | 81 % | **69 %** | +7.8 ± 2.4 | +1.2 ± 1.2 |
+| All decided (0.9 or more) | 76 % | 72 % | **55 %** | | |
+| All such positions | 39.6 % | 35.1 % | 30.8 % | | |
+
+- **In self-play the capture in decided positions is now taken in 55 %, where it was 72 % a
+  period ago and 76 % before the bonus.** In 23.7 I wrote that the fall in self-play was
+  slight; over this period it is not. In the match it is 42 % for the network of iteration
+  68 (41 % for iteration 52), with a prior of 0.09 on the capture in the median (0.14); the
+  prior on the capture of the free royal at the fixed starts is 0.552 (0.626, and 0.744
+  after iteration 36).
+- **And where it is taken, the episode is won more often**, from 0.5 upwards: 6 to 8 points
+  in every class, two to four standard errors. This period the class of 0.5 to 0.9 shows it
+  too (+8.3 ± 1.9), where the period before showed nothing (+2.8 ± 1.9). At 0.99 or more the
+  difference is in time and in episodes near their horizon, as before (43 plies to the win
+  against 81; +1.2 ± 1.2 with room).
+- **So the two lines cross:** the capture is followed by better results, by this comparison,
+  and it is played less and less. The comparison is still of what the search chose and not a
+  trial (23.7). I do not know why the share falls. Two things that could be looked at from
+  the records without the GPU, if you want them: whether, in the positions where the capture
+  is not taken, the bonus was what turned the choice (the records keep the bonus of every
+  root move), and how the prior on the capture moves with the value of the position.
+- You ordered no repair and I propose none here. If the trend goes on, the next checkpoint
+  will show it; a trial that plays both moves from the same positions would settle whether
+  the capture is the better move, on the GPU, and is yours to order.
+
+### 24.4 The state at 06:00 on 22 December
+
+The run is in iteration 69 (size M, mix B1.5, with the bonus in the choice of the move, the
+policy target without it), started at 05:22. The next checkpoint is after iteration 84, on
+24 December. Nothing waits for an answer; open for you if you want them: a floor for the
+class of more than 1,024 plies, and the two looks at the capture named in 24.3.
