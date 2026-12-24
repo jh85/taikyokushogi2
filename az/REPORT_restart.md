@@ -3886,3 +3886,88 @@ The run is in iteration 69 (size M, mix B1.5, with the bonus in the choice of th
 policy target without it), started at 05:22. The next checkpoint is after iteration 84, on
 24 December. Nothing waits for an answer; open for you if you want them: a floor for the
 class of more than 1,024 plies, and the two looks at the capture named in 24.3.
+
+## 25. The checkpoint after iteration 84
+
+The page is `az/checkpoints/iter2_0084.md`. The checkpoint took 278 minutes and ended at
+07:11 on 24 December. No guard stopped the run. **The rule for the mix acted: B1 from
+iteration 85** (25.2). The run is in iteration 85; the next checkpoint is after iteration 100.
+
+### 25.1 The numbers you follow
+
+The match: 100 games against the network of iteration 68, with the bonus on both sides.
+
+| | After iteration 52 | After iteration 68 | After iteration 84 |
+| --- | --- | --- | --- |
+| **The score against the previous checkpoint** | 81.0 % ± 3.1 | 86.0 % ± 3.0 | **86.0 % ± 3.2** (82 won, 8 without a winner, 10 lost) |
+| **Games at the move limit** | 19 of 100 | 11 of 100 | **6 of 100** |
+| Games without a winner; of them led at the end | 22; 6 | 12; 6 | 8; 4 |
+| **Plies from the lead to the win**, median (quartiles) | 1,684 (971 to 2,702) | 1,110 (462 to 2,418) | **597 (348 to 1,453)** |
+| Leads that hold: won within 2,000 plies | 48 % | 61 % | 82 % (60 of 73) |
+| **Endgame episodes with a real result**, over the period | 63 % to 68 % | 64 % to 70 % | **69 % rising to 82 %** |
+| **The fixed set**, without the bonus, within 1,024 plies | 84.2 % | 84.0 % | **85.0 %**, +7.5 ± 2.3 over the baseline |
+| the same with the bonus | 94.0 % | 95.2 % | **98.0 %**, +13.0 ± 1.8 over the search without; 0 lost |
+| The positions of the checkpoint's own iteration, with the bonus | 89.5 % | 91.2 % | 98.2 %; 0 lost |
+| The policy alone against the baseline, over the period | to 48 % | 54 % to 73 % | 67 % to 79 % |
+| First royal taken by the checkpoint's network | | 65 % | 73.5 % |
+
+- **Whole games end sooner a third time:** 597 plies from the lead to the win, 6 games at the
+  limit, four leads in five won within 2,000 plies.
+- **Self-play ends more often by itself:** the endgame episodes with a real result rose
+  through the whole period, from 69 % to 82 %, and T4 from 74 % to 89 %.
+- **The fixed set without the bonus is where it was** (85.0 %); with the bonus it is at
+  98 %, so little is left to measure there.
+
+### 25.2 The guards, and the mix
+
+- **L: 0 of 73 first leads lost.** The two lost leads of the last checkpoint have no
+  successor in this match.
+- **T9: quiet, and nearer its limits than before.** Among leads with a winner 159 of 14,789
+  are lost over the period (1.08 %; the period before 0.88 %). The highest iterations are
+  2.01 % (81) and 1.97 % (78) against 3.0 %; the highest four together 1.46 % against 2.0 %.
+  The leads with a winner themselves rose from about 600 to about 1,500 an iteration.
+- **The mix goes back to B1 from iteration 85, by the rule as you named it.** The value's
+  AUC 257 to 1,024 plies before the end was under 0.94 in iterations 81, 82 and 83 (0.916,
+  0.936, 0.932), and in 78 and 79 before (0.938, 0.937). It sank through the period, from
+  0.967 to about 0.935, while the real results rose from 69 % to 82 %.
+- **My view of it, as at the checkpoint after 52:** I cannot tell from this number whether
+  the value has become worse far from the end, or whether the positions in that class have
+  become harder ones as more episodes end by themselves (those that still take 257 to 1,024
+  plies are the less clear ones). The match, the finishing sets and L show no harm. The rule
+  acted as ordered and I have left it so; whether B1 stays is yours to decide. The schedule
+  holds no floor for the iterations with B1, so the rule does not act again by itself.
+- **The head over the plies to the end is weaker:** it orders 85.0 % of the held-out pairs
+  (87.6 % at the last checkpoint; in decided positions 81.8 % against 82.3 %), falling
+  evenly through the period. The bonus with it still brings +13.0 points on the fixed set.
+- **Condition (2′)** holds on both sets. **The weight of the policy target** stays 1/2.
+
+### 25.3 The capture of a royal: taken less again
+
+Iterations 69 to 84: 69,212 positions in which a royal can be taken and the search decides
+(26,718 in the period before: such positions come two and a half times as often).
+
+| Value of the position | Taken, 37 to 52 | 53 to 68 | **69 to 84** | Won, taken less not taken, 69 to 84 (first of every episode) | the same with 256 plies or more left |
+| --- | --- | --- | --- | --- | --- |
+| under 0 | 23 % | 22 % | 13 % | +0.5 ± 0.9 | +0.7 ± 1.1 |
+| 0 to 0.5 | 31 % | 26 % | 14 % | +4.1 ± 1.7 | +3.8 ± 2.0 |
+| 0.5 to 0.9 | 37 % | 27 % | 17 % | +7.8 ± 1.6 | +5.6 ± 1.9 |
+| 0.9 to 0.97 | 62 % | 37 % | 29 % | **+10.4 ± 2.2** | **+12.7 ± 2.4** |
+| 0.97 to 0.99 | 67 % | 51 % | 40 % | +7.3 ± 2.3 | +4.9 ± 2.0 |
+| 0.99 or more | 81 % | 69 % | 61 % | +7.0 ± 1.5 | +1.5 ± 0.8 |
+| All decided (0.9 or more) | 72 % | 55 % | **46 %** | | |
+| All such positions | 35.1 % | 30.8 % | 20.4 % | | |
+
+- Both lines go on as at the last checkpoint: the capture is taken less in every class, and
+  where it is taken the episode is won more often, now from a value of 0 upwards and by up
+  to 12.7 ± 2.4 points. The prior on the capture of the free royal at the fixed starts is
+  0.523 (0.552); in the match the prior on a capture that can be taken is 0.07 in decided
+  positions in the median.
+- It remains a comparison of what the search chose. The two looks from the records and the
+  trial on the GPU named in 24.3 are still open, and I have started neither.
+
+### 25.4 The state at 07:30 on 24 December
+
+The run is in iteration 85 (size M, mix B1 by the rule, with the bonus in the choice of the
+move). The next checkpoint is after iteration 100, on 26 December. Open for you: whether the
+mix stays B1 or goes back to B1.5 with another floor; the two looks at the capture and the
+trial; a floor for the class of more than 1,024 plies.
