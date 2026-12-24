@@ -3934,8 +3934,9 @@ The match: 100 games against the network of iteration 68, with the bonus on both
   the value has become worse far from the end, or whether the positions in that class have
   become harder ones as more episodes end by themselves (those that still take 257 to 1,024
   plies are the less clear ones). The match, the finishing sets and L show no harm. The rule
-  acted as ordered and I have left it so; whether B1 stays is yours to decide. The schedule
-  holds no floor for the iterations with B1, so the rule does not act again by itself.
+  acted as ordered and I have left it so; whether B1 stays is yours to decide. The floor
+  of 0.94 goes on being counted in the reports; with B1 in use the rule has nothing more to
+  change.
 - **The head over the plies to the end is weaker:** it orders 85.0 % of the held-out pairs
   (87.6 % at the last checkpoint; in decided positions 81.8 % against 82.3 %), falling
   evenly through the period. The bonus with it still brings +13.0 points on the fixed set.
