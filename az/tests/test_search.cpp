@@ -450,7 +450,7 @@ static void testRootTest(const PieceValues& v) {
     SearchParams p;
     p.n = 16;
     PlayerOptions opt;
-    long tested = 0, fired = 0, searches = 0;
+    long tested = 0, fired = 0, searches = 0, usedUp = 0;
     MoveList legal, reply;
     for (uint64_t g = 1; g <= 12; ++g) {
         Position start;
@@ -480,12 +480,16 @@ static void testRootTest(const PieceValues& v) {
                     CHECK(m.visits == 0 && int(m.move) != r.move);
                 }
                 CHECK(marked == r.rootFired || r.kind != RootKind::Searched);
+                // no untested move is sampled while a tested move holds
+                const int heldMoves = r.rootTested - r.rootFired;
+                if (r.kind == RootKind::Searched && heldMoves > 0) CHECK(int(r.moves.size()) - marked == heldMoves);
+                if (r.kind == RootKind::Searched && r.rootTested >= 2 * p.m) ++usedUp;
             }
             const int i = chooseMove(game, legal, rng, opt);
             game.play(legal[size_t(i)], legal.capsOf(legal[size_t(i)]));
         }
     }
-    std::printf("root test: %ld searches, %ld moves tested, %ld removed\n", searches, tested, fired);
+    std::printf("root test: %ld searches, %ld moves tested, %ld removed, the budget used up in %ld\n", searches, tested, fired, usedUp);
     CHECK(searches > 100 && fired > 0);
 }
 

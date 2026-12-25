@@ -465,8 +465,12 @@ void Search::sampleRoot() {
     removed_.clear();
     const size_t want = params_.n <= 0 ? 1 : size_t(std::max(1, params_.m));
     const int maxTests = 2 * int(want);
+    int held = 0;                               // tested moves that hold
     for (const auto& [key, i] : order) {
         if (cands_.size() == want) break;
+        // The budget of the test is used up: no move enters untested while a tested move holds. The
+        // search then has fewer moves than m. (Where every tested move loses, untested ones enter.)
+        if (params_.rootTest && result_.rootTested >= maxTests && held > 0) break;
         RootMove c;
         c.move = i;
         c.gumbel = key - root.logit[i];
@@ -498,6 +502,7 @@ void Search::sampleRoot() {
                 removed_.push_back(c);
                 continue;
             }
+            ++held;
         }
         cands_.push_back(c);
     }

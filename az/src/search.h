@@ -40,7 +40,8 @@ struct SearchParams {
     // every time (matches).
     float gumbelScale = 1;
     // The root test of the sampled moves: a move after which the opponent has a win in 3 is a proven
-    // loss, is not searched and gets no share of the improved policy.
+    // loss, is not searched and gets no share of the improved policy. At most 2 m moves are tested;
+    // after that no untested move is sampled while a tested move holds (2026-12-24).
     bool rootTest = true;
 
     // ---- Aids for self-play (design 6.4). None of them is a part of the method, all are off by
