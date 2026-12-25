@@ -88,6 +88,16 @@ the mix back to B1 has a floor named for the series as it is now, 0.94, from ite
 `iter2`, and the mix is B1.5 again from that iteration (3.3, "Back to B1"). The policy target
 stays without the bonus; the test proposed for it (section 20.4) is withdrawn.
 
+**Changed on 2026-12-24** (section 26 of the report), by the user's word: the rule that sends
+the mix back to B1 is set aside, with its floor, after it had acted at the checkpoint after
+iteration 84. With the bonus the games have become so short that a position 257 to 1,024
+plies before the end is one of the opening or the middle game, and the class says little
+about the value; B1 answers a lack of real results that the series no longer has (82 % of
+the endgame episodes end). The mix is B1.5 from iteration 90. The schedule names an empty
+floor from that iteration (`"floor": {"90": {}}`): the two AUCs stay in every report and
+neither is judged. The guards on the value that do not move with the length of the game
+stay: T3, T8 and the match.
+
 ## Changes of 2026-12-16
 
 | | Until then | Now | Where |
@@ -342,6 +352,8 @@ Shares are of plies, not of episodes.
   next checkpoint. It is a reported number and a rule for the checkpoint, not a tripwire. The
   reason for it: real results come from E episodes and full games only, and the mix B1.5 has a
   quarter fewer E plies than B1.
+- **Set aside on 2026-12-24** (see the changes of that day above): from iteration 90 of
+  `iter2` the rule judges nothing and changes the mix no more.
 - **The floor named on 2026-12-20.** At the checkpoint after iteration 52 the rule sent the
   mix back to B1 (iterations 53 and 54 were played with it): the class of 257 to 1,024 plies
   had been under 0.979 in 15 of 16 iterations. But the floor of day 1 was measured at size S
