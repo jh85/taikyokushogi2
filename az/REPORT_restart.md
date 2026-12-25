@@ -4108,3 +4108,49 @@ that were taken the bonus was what made the capture the best. The two cancel.
 - **The cost:** 2,080 episodes, about 0.9 million plies by my estimate: about 2.3 hours of
   the run, and about 4.5 hours by the clock beside it. Under the three hours you named, so
   I start it. If it is not done after 8 hours by the clock I stop it and report what is there.
+
+### 26.6 The trial's result: the capture is not the better move
+
+Played from 19:31 to 22:46 on 24 December beside iterations 89 and 90: 2,080 episodes,
+711,417 plies, 3.2 hours by the clock (I had said 0.9 million plies and 4.5 hours).
+
+| Value of the position | Positions | The capture: the mover wins | loses | no winner | The other move: wins | loses | no winner | Won, capture less other | Lost, capture less other | Plies of the wins: capture | other |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| under 0 | 80 | 8.8 % | 72.5 % | 18.8 % | 10.0 % | 73.8 % | 16.2 % | -1.2 ± 4.5 | -1.2 ± 6.0 | 155 (43 to 285) | 197 (132 to 534) |
+| 0 to 0.5 | 160 | 41.2 % | 24.4 % | 34.4 % | 45.6 % | 23.8 % | 30.6 % | -4.4 ± 5.0 | +0.6 ± 4.4 | 220 (128 to 498) | 365 (181 to 495) |
+| 0.5 to 0.9 | 200 | 73.5 % | 6.0 % | 20.5 % | 72.0 % | 7.5 % | 20.5 % | +1.5 ± 4.0 | -1.5 ± 2.5 | 267 (146 to 468) | 330 (142 to 535) |
+| 0.9 to 0.97 | 200 | 90.0 % | 1.5 % | 8.5 % | 93.0 % | 0.0 % | 7.0 % | -3.0 ± 2.4 | +1.5 ± 0.9 | 167 (62 to 348) | 171 (60 to 376) |
+| 0.97 to 0.99 | 200 | 95.0 % | 1.5 % | 3.5 % | 95.0 % | 1.0 % | 4.0 % | +0.0 ± 2.1 | +0.5 ± 1.1 | 120 (40 to 272) | 131 (45 to 262) |
+| 0.99 or more | 200 | 99.5 % | 0.0 % | 0.5 % | 100.0 % | 0.0 % | 0.0 % | -0.5 ± 0.5 | +0.0 ± 0.0 | 57 (18 to 121) | 79 (32 to 152) |
+| **decided (0.9 or more)** | 600 | 94.8 % | 1.0 % | 4.2 % | 96.0 % | 0.3 % | 3.7 % | **-1.2 ± 1.1** | +0.7 ± 0.5 | 101 (37 to 243) | 116 (43 to 254) |
+
+**By the readings named before: not told apart, in all three groups** (decided −1.2 ± 1.1;
+0.5 to 0.9 +1.5 ± 4.0; 0 to 0.5 −4.4 ± 5.0). The 7 to 10 points of the records are not
+there when both moves are played from the same positions; in decided positions a difference
+of that size is excluded by more than seven standard errors.
+
+**What the records showed was the search's own choice.** Apart by what the recorded search
+had played:
+
+| Group | The search had taken the royal: won, capture less other | It had not: won, capture less other | lost, capture less other |
+| --- | --- | --- | --- |
+| decided (0.9 or more) | +2.3 ± 1.2 (304) | **−4.7 ± 1.8** (296) | +2.0 ± 0.8 |
+| 0.5 to 0.9 | +10.8 ± 5.9 (65) | −3.0 ± 5.3 (135) | +0.7 ± 3.4 |
+| 0 to 0.5 | +7.5 ± 9.7 (40) | −8.3 ± 5.9 (120) | +2.5 ± 5.4 |
+
+- Where the search took the royal, taking it is as good or better; where it did not, the
+  capture forced on it does worse (in decided positions by 2.6 standard errors, and it loses
+  more). **The search tells the two kinds of position apart, and rightly in the main.** The
+  better results after a capture in the records came from that, not from the capture.
+- **So the value has nothing to learn here that it has missed**, and your question of why
+  it does not learn it from 69,000 positions falls away: the lower value of the capture in
+  26.3 is, on the whole, true.
+- **The wins come a little sooner after the capture:** where both episodes are won, by 6
+  plies in the median in decided positions (quartiles −80 to +53), by 14 and 30 below.
+- **What stays open:** the falling prior (26.3) and the royals left to be taken (26.4) are
+  facts of the records and this trial does not judge them. It says only that in the
+  positions where today's search declines a royal, declining is not a mistake. Whether
+  royals are left too freely because the opponent's capture is seldom looked at is the
+  other side of it and was not tried.
+- **A limit of the trial:** the other move is that of the recorded search (my reading in
+  26.5), and the play after it has the noise and the fast searches of self-play.
