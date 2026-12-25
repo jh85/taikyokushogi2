@@ -4111,8 +4111,9 @@ that were taken the bonus was what made the capture the best. The two cancel.
 
 ### 26.6 The trial's result: the capture is not the better move
 
-Played from 19:31 to 22:46 on 24 December beside iterations 89 and 90: 2,080 episodes,
-711,417 plies, 3.2 hours by the clock (I had said 0.9 million plies and 4.5 hours).
+Played from 19:31 to 22:46 on 24 December, all of it beside iteration 89: 2,080 episodes,
+711,417 plies, 3.2 hours by the clock (I had said 0.9 million plies and 4.5 hours). It cost
+the run about two hours: iteration 89 takes about 290 minutes where 170 are usual.
 
 | Value of the position | Positions | The capture: the mover wins | loses | no winner | The other move: wins | loses | no winner | Won, capture less other | Lost, capture less other | Plies of the wins: capture | other |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
