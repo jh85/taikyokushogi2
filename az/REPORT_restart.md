@@ -3972,3 +3972,139 @@ The run is in iteration 85 (size M, mix B1 by the rule, with the bonus in the ch
 move). The next checkpoint is after iteration 100, on 26 December. Open for you: whether the
 mix stays B1 or goes back to B1.5 with another floor; the two looks at the capture and the
 trial; a floor for the class of more than 1,024 plies.
+
+## 26. After the checkpoint after iteration 84: the decisions of 24 December
+
+**Decided by you on 24 December:** the mix is B1.5 again and the rule of 3.3 is set aside with
+its floor; the two looks at the capture of a royal and the trial are ordered, no repair; T9
+stays; the numbers for a mix further towards the opening and the middle game come with the
+next checkpoint.
+
+**The mix.** Iteration 89 was running when the decision came, so B1.5 holds from iteration
+90 (85 to 89 are B1). The schedule names an empty floor from iteration 90: the reports go on
+printing the two AUCs and judge neither, and the run changes the mix no more by itself.
+
+### 26.1 Why the root test did not remove the losing move (the two games of 24.2)
+
+It did what it is built to do; the games were lost one move earlier, deeper than it looks.
+
+- **Game 71, ply 2,927.** Of 1,318 legal moves 1,317 leave the last royal to be taken at
+  once and are removed before the search. The one move left was tested, the test fired, and
+  it was played as the only move: "every move tested loses, one has to be played".
+- **Game 0, ply 2,870.** The test fired on 32 of 32 moves tested. That is its budget (twice
+  the 16 sampled moves); after it the next 16 moves by the prior enter the search untested,
+  and one of them was played. It lost by force as well.
+- So in both games the position was already lost when the test fired: the other side had a
+  forced win in five after the network's move before (plies 2,868 and 2,925), valued at 0.99.
+  The test looks three plies deep at the sampled moves; a win in five is outside it.
+- **One limit of the test that these records show:** where 16 or more of the 32 tested moves
+  lose, the moves after the 32nd are searched without a test. In game 0 I cannot say from
+  the record whether one of the 1,811 moves never tested would have held.
+
+### 26.2 The leads lost in self-play in iterations 69 to 84
+
+From the game records: 189 leads lost of 15,410 with a winner (the reports count on the rows
+of training and have 159 of 14,789). Every won episode of self-play ends by the rule at the
+root (win in three, then win in one), so the question is whether the side ahead still
+thought itself ahead at its last own move.
+
+| The value at the last move the losing side's search decided | Lost leads | in a fast search | in a full search |
+| --- | --- | --- | --- |
+| **0.9 or more: lost by a move of that kind** | **29** | 21 | 8 |
+| 0 to 0.9 | 73 | 60 | 13 |
+| under 0: the lead was gone before | 87 | 65 | 22 |
+
+- **29 of 189 (15 %)** are lost as the two games of the match were: valued at 0.9 or more
+  and lost by force three plies later. The other 160 had turned before the end.
+- **Of the 8 in a full search**, where the record keeps the test: in 3 the move played was
+  itself proven lost (all moves left lose), in 5 the budget of 32 tests was used up (in 4 of
+  them not every tested move lost, so the move played was one never tested).
+- **The 21 in a fast search** have no record of the test. A fast search samples 4 moves and
+  tests 8 at most, with 8 simulations.
+- Over the periods the share of leads with a winner lost in this way is 0.07 % (iterations
+  25 to 36), 0.13 %, 0.13 % and 0.19 % (69 to 84): 3, 12, 13 and 29 leads.
+
+### 26.3 The two looks at the capture, from the records
+
+Full searches only (a quarter of the positions; the fast ones keep no detail).
+
+**Was the bonus what turned the choice? No.** In positions under 0.9 the bonus does not act,
+and there the share taken fell most. In decided positions that were not taken, the capture
+had the higher value without the bonus and the lower with it in 1 % (0.9 to 0.97), 9 % and
+14 % (0.99 or more) in iterations 69 to 84; against that, in 15 %, 11 % and 9 % of those
+that were taken the bonus was what made the capture the best. The two cancel.
+
+**What the search does with the capture where it is not taken** (iterations 69 to 84):
+
+| Value | Not taken | The capture is not among the sampled moves | Sampled and valued lower than the move played | by how much, median |
+| --- | --- | --- | --- | --- |
+| under 0 | 5,567 | 22 % | 75 % | 0.14 |
+| 0 to 0.5 | 3,292 | 17 % | 81 % | 0.17 |
+| 0.5 to 0.9 | 3,339 | 16 % | 80 % | 0.10 |
+| 0.9 to 0.97 | 834 | 18 % | 75 % | 0.04 |
+| 0.97 to 0.99 | 471 | 17 % | 68 % | 0.012 |
+| 0.99 or more | 587 | 10 % | 66 % | 0.001 |
+
+**How the prior on the capture moves** (median over the positions of the class):
+
+| Value | Iterations 25 to 36 | 37 to 52 | 53 to 68 | 69 to 84 | Not sampled at all, 25 to 36 | 69 to 84 |
+| --- | --- | --- | --- | --- | --- | --- |
+| under 0 | 0.375 | 0.169 | 0.053 | 0.015 | 1 % | 20 % |
+| 0 to 0.5 | 0.494 | 0.289 | 0.110 | 0.026 | 1 % | 15 % |
+| 0.5 to 0.9 | 0.524 | 0.293 | 0.082 | 0.027 | 0 % | 13 % |
+| 0.9 to 0.97 | 0.363 | 0.311 | 0.086 | 0.043 | 1 % | 13 % |
+| 0.97 to 0.99 | 0.598 | 0.417 | 0.139 | 0.076 | 2 % | 11 % |
+| 0.99 or more | 0.844 | 0.729 | 0.596 | 0.383 | 1 % | 4 % |
+
+- **The policy is unlearning the capture in every class of the value**, also where the
+  mover is behind and no bonus acts: from about one half to about 0.03 in four periods.
+- **It follows the search's own values:** where the capture is sampled and not played, the
+  search values it lower than the move played, by 0.10 to 0.17 below 0.9. The policy target
+  is built from those values. So the question the trial has to answer is whether that
+  valuation is right: whether the position after taking a royal is in truth worse than the
+  position after the move the search prefers.
+
+### 26.4 Royals left when all could be kept: the same thing from the other side
+
+| Iterations | Royals left when all could be kept, per 100,000 plies | The opponent takes it at once |
+| --- | --- | --- |
+| 25 to 36 | 11.4 | 36 % |
+| 37 to 52 | 12.5 | 42 % |
+| 53 to 68 | 20.6 | 34 % |
+| 69 to 84 | 42.1 | 27 % |
+
+- Yes, as far as the records can say. A royal left to be taken is taken at once in 27 % of
+  the cases, where it was 42 %; and it is left 3.4 times as often. A search of 64 simulations
+  that gives the opponent's capture a prior of 0.02 seldom looks at it, so leaving the royal
+  costs nothing in its tree.
+- Two thirds of these royals are left by the side that is behind (value under 0), in every
+  period. When the royal is taken, the side that left it loses the episode in 30 % and wins
+  16 %; when it is not, 19 % and 12 % (iterations 69 to 84).
+
+### 26.5 The trial: its size, its limits and its readings, named before it is played
+
+- **Positions:** from self-play of iterations 69 to 84, where the mover can take a royal and
+  a full search decided the move (not by rule); the first such position of an episode in its
+  class of the value; drawn at random (seed 20261224): 80 under 0, 160 from 0 to 0.5, 200 in
+  each of 0.5 to 0.9, 0.9 to 0.97, 0.97 to 0.99 and 0.99 or more. 1,040 positions.
+- **Two episodes from each.** One begins after the capture (the one played, or the capture
+  with the highest prior). The other begins after the best move that takes no royal: the
+  move played where the capture was not taken, the most visited other move of the recorded
+  search where it was. *This is my reading of "the capture forbidden at the first move":
+  the other move comes from the record of the iteration's own search and not from a new
+  search by the network of iteration 84. It needs no change of the program.*
+- **Then** the search of self-play for both sides (the network of iteration 84 with its
+  head, 64 and 8 simulations, a quarter full, noise 1/4, the bonus), the same seed in both
+  episodes of a position, a horizon of 1,024 plies. `az/python/capture_trial.py`.
+- **The measure:** the share of episodes the mover wins within the horizon, the capture less
+  the other move, position by position, with its standard error. Next to it the same for
+  the episodes lost, and the plies of the wins.
+- **The readings**, for each of three groups (decided: 0.9 or more, 600 positions; 0.5 to
+  0.9; 0 to 0.5): **the capture is the better move** if it wins more by over two standard
+  errors and does not lose more by over two; **the worse move** if it wins less by over two;
+  otherwise **not told apart**. The class under 0 is reported and not judged. With 600
+  positions the standard error should be near 2.5 points, so a difference of the 7 to 10
+  points of the records would show.
+- **The cost:** 2,080 episodes, about 0.9 million plies by my estimate: about 2.3 hours of
+  the run, and about 4.5 hours by the clock beside it. Under the three hours you named, so
+  I start it. If it is not done after 8 hours by the clock I stop it and report what is there.
