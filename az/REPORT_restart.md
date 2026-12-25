@@ -4155,3 +4155,29 @@ had played:
   other side of it and was not tried.
 - **A limit of the trial:** the other move is that of the recorded search (my reading in
   26.5), and the play after it has the noise and the fast searches of self-play.
+
+### 26.7 The root test: no untested move while a tested move holds (ordered on 24 December)
+
+**Decided by you:** no repair of the capture, the falling share stays in the page as a number;
+the hole of 26.1 and 26.2 in the root test is closed.
+
+- **The change** (`az/src/search.cpp`, `sampleRoot`): the test still looks at 2 m moves at
+  most (32 in a full search, 8 in a fast one). When that budget is used up, no further move
+  is sampled if at least one tested move holds; the search then runs with fewer than m
+  moves. Where every tested move loses, untested moves enter as before, since one has to
+  be played. Of your two ways this is the simpler and the cheaper: it tests nothing more.
+  It is one rule of the search, so it holds in full and in fast searches, in self-play and
+  in matches.
+- **Its cost: none.** It removes work. In 120 episodes played by the old and the new
+  program with the same seed (the stand-in network, no GPU), all games are move for move
+  the same; in 14 of them the new program evaluates a few positions fewer.
+- **Tested:** the test of the root test now also checks, in every search, that the moves
+  sampled and not removed are exactly the tested moves that hold whenever there is one
+  (`az/tests/test_search.cpp`; the budget is used up in one of its 154 searches). All three
+  test programs pass.
+- **From when:** the program was built apart from the run's and put in its place at 23:50
+  on 24 December, while self-play of iteration 90 was running with the old one. **It acts
+  from iteration 91**, and in the matches and finishing runs of the checkpoint after
+  iteration 100 on both sides. The old program is kept as `az/build/tk-az.before_roottest`.
+- **What it does not close:** a loss deeper than three plies (the two games of 24.2 were
+  lost five deep), and the case of game 0, where all 32 tested moves lose.
