@@ -4495,3 +4495,84 @@ different. The narrowing begins between iterations 52 and 84, with the sharper p
 and 132. Nothing is proposed here; the noise is yours to change. What I would watch is
 the first number, and whether the games by repetition follow it: an opening that is
 always the same is one both sides know to be level.
+
+## 29. The opening of self-play: a look, a remedy proposed and its test
+
+**Decided by you on 31 December (second message):** the count of occurrences in the
+royal-safety pass is corrected at the next change of the program (29.1); a remedy for the
+opening and a small test are proposed with this report (29.3, 29.4), for the episodes from
+the opening position only. Nothing of 29.3 and 29.4 is built or played.
+
+### 29.1 The royal-safety pass counts exactly
+
+Corrected in `az/src/search.cpp` (the move is made on a copy, so the node's own position
+is no longer counted as an occurrence of the position after the move). A new test
+(`testSafetyCountsExactly`) fails on the program as it was and passes now: an unsafe move
+into a position that has occurred twice, at a node below the root, is no longer visited.
+The same check as before: 40 games of self-play settings on the stand-in network are byte
+for byte the same with the option off and with either arm (the case does not arise in
+them). The corrected program is the one the follow-up of the test puts in place of the
+run's if an arm goes in; 28.5 says from which iteration it acts. The test of 28.2 itself
+was started before and plays to its end with the program as it was.
+
+### 29.2 Are the games by repetition the ones in the common line? No.
+
+Episodes from the opening position; a position at ply 20 is **common** if five or more
+episodes of its iteration are in it.
+
+| Iterations | Episodes in common positions | of them by repetition | In the other positions | of them by repetition |
+| --- | --- | --- | --- | --- |
+| 101 to 116 | 1,941 | 16.1 % | 4,837 | 11.9 % |
+| 117 to 132 | 4,730 | 10.1 % | 2,365 | 19.9 % |
+
+The repetitions are not the common line's: in the last sixteen iterations they are twice
+as frequent off it. What they follow is the iteration, in and off the line alike
+(iteration 111: 42 % and 44 %; 121: 1 % and 5 %; 126: 33 % and 35 %): it is the network of
+the iteration that takes the draw or does not. No episode ends by repetition before ply
+20. So the two findings stand side by side, and the remedy for one is not the remedy for
+the other. At ply 20 the search values the positions as level in and off the line (mean
+absolute value 0.03 to 0.07).
+
+### 29.3 The remedy I propose
+
+Of your three candidates:
+
+- **The noise at its full scale in the first plies (my proposal).** The moves stay the
+  search's own, every position still has a searched target, and nothing but the first
+  plies of the episodes from the opening position changes. It needs one option in the
+  program (the scale of the noise at the root up to a ply of the game).
+- **The first plies drawn from the prior without a search.** The cheapest, and the most
+  different positions for sure; but those plies give no targets, and a move the search
+  would have refused is played with its prior's probability. I would test it next to the
+  first and take it only if the first does not open the game enough.
+- **Episodes from the openings of the matches: I advise against these hundred.** They are
+  what the strength is measured on; a network trained from them is no longer measured on
+  positions it has not seen. Other openings made the same way (the baseline's play, another
+  seed) would do, but they are openings the network does not choose, and with the first
+  candidate they are not needed. By the search's own value the present hundred are fair:
+  mean absolute value 0.14 over the first searches, 7 of 50 above 0.3, none above 0.5.
+
+### 29.4 The test I propose, with its limits
+
+The network of iteration 132, the settings of self-play, 200 episodes from the opening
+position in each arm, cut at ply 64. About 50,000 plies in all: ten minutes of the GPU
+beside the run, or before an iteration.
+
+| Arm | The first plies |
+| --- | --- |
+| now | noise 0.25 throughout |
+| N20 | noise 1.0 up to ply 20, 0.25 after |
+| N30 | noise 1.0 up to ply 30, 0.25 after |
+| P8 | plies 0 to 7 drawn from the prior, then as now |
+
+- **Q1, different positions.** At ply 20 at least 140 different positions of 200 (the 70 %
+  of iterations 84 and 100; now 18 %), at ply 50 at least 190.
+- **Q2, not bad ones.** The position where the special plies end, valued by the searches
+  of the eight plies after it under the settings of now: the mean absolute value is at
+  most 0.15 and at most 15 % of the episodes are beyond 0.3 (the match openings: 0.14 and
+  14 %; the arm `now` is reported next to it).
+- **Reported:** the share of moves in the special plies that are among the prior's first
+  three; the moves that undo the mover's last.
+
+An arm passes with Q1 and Q2. If N20 passes I would take N20; else N30; else P8. Whether
+the arm that passes goes into the run at once or after a checkpoint is yours to say.
