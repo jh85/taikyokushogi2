@@ -4196,14 +4196,14 @@ The pages are `checkpoints/iter2_0100.md`, `iter2_0116.md`, `iter2_0132.md`.
 
 | Checkpoint | Score against the checkpoint before | At the move limit | By repetition | Without a winner | Plies from the lead to the win | Fixed set within 1,024, without the bonus | with it | L: first leads lost |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 84 | 86.0 % ± 3.2 | 6 | 2 | 14 | 597 | 85.0 % | 98.0 % | 0 of 73 |
-| 100 | 78.5 % ± 3.8 | 8 | 3 | 11 | 311 | 89.2 % | 99.2 % | 1 of 69 |
+| 84 | 86.0 % ± 3.2 | 6 | 2 | 8 | 597 | 85.0 % | 98.0 % | 0 of 73 |
+| 100 | 78.5 % ± 3.8 | 8 | 3 | 11 | 311 | 89.2 % | 98.5 % | 1 of 69 |
 | 116 | 84.5 % ± 3.3 | 6 | 3 | 9 | 320 | 89.5 % | 99.5 % | 0 of 69 |
 | 132 | 68.5 % ± 4.0 | 7 | 16 | 23 | 296 | 91.5 % | 99.5 % | 2 of 58 |
 
 The network still gains (4.7 standard errors above an even score, 50 of 50 against the
-baseline) and finishing still improves. No tripwire of self-play fired (T9 at most 1.52 %
-in one iteration). What changed at 132 is the 16 games by repetition.
+baseline) and finishing still improves. No tripwire of self-play fired (T9 at most 1.71 %
+in one iteration since iteration 85). What changed at 132 is the 16 games by repetition.
 
 ### 27.2 The two lost leads
 
@@ -4237,7 +4237,7 @@ before 69 to 83), and there were fewer because 16 games ended by repetition.
 | No royal has fallen | 13 of 16 |
 | Ended within 310 plies | 7; within 1,700: 14; the other two at plies 5,092 and 5,620 |
 | The move that completes the fourth occurrence is valued a draw by its search (q = 0.00) | 16 of 16 |
-| The side that completes it values itself at 0 or less | 16 of 16 (median -0.15; from -0.00 to -0.95) |
+| The side that completes it values itself at 0 or less | 16 of 16 (median -0.23; from -0.00 to -0.95) |
 | Completed by the network of 132; of 116 | 11; 5 |
 | The other side valued itself above +0.1 at its last search | 11 of 16 (up to +0.77) |
 | A lead that holds, given away | 1 (game 44: the network of 116 led from ply 504) |
@@ -4260,7 +4260,7 @@ own last move, in the first 300 plies of the checkpoint's match:
 network.) A match has no noise at the root, which the design names as what keeps self-play
 out of repetition (design v0.3, 5.3). **It no longer keeps self-play out of it:**
 
-| Iterations | O episodes by repetition | M | E | Full games | Moves that undo the last, O and full, first 300 plies |
+| Iterations | O episodes by repetition | M | E | Full games | Moves that undo the last, episodes from the opening position, first 300 plies (single iterations: 36 to 84; 92, 100; 108, 116; 124; 132) |
 | --- | --- | --- | --- | --- | --- |
 | 37 to 84 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.3 % to 1.6 % |
 | 85 to 100 | 0.7 % | 0.2 % | 0.2 % | 0.5 % | 2.3 % to 2.8 % |
