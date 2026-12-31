@@ -4441,6 +4441,66 @@ errors of the difference. If neither passes, the run goes on as it was.
 the checkpoint's matches play with it. The finishing runs on the fixed set stay as they
 are, so that condition (2′) means what it meant.
 
+### 28.4 The result
+
+Played 31 December, 00:53 to 05:12, network 132 against itself, the bonus on both sides.
+"Changed" is the side with the arm.
+
+| | Set a (arm A v none) | Set b (arm B v none) | Set none |
+| --- | --- | --- | --- |
+| Games | 100 | 100 | 50 |
+| Score of the changed side | 52.5 % ± 4.1 | 48.0 % ± 4.3 | 51.0 % ± 6.1 |
+| Games by repetition | 16 | 16 (and 1 by checks) | 7 (14 %) |
+| completed by the changed side, by the other | 13, 3 | 13, 3 | 3, 4 |
+| Undoing moves, whole game: changed, unchanged | 12.7 %, 10.5 % | 10.9 %, 12.6 % | 6.9 %, 13.7 % |
+| the first 300 plies | 8.2 %, 8.4 % | 7.9 %, 7.7 % | 9.2 %, 6.9 % |
+| First leads lost: changed, unchanged | 0 of 23, 0 of 25 | 0 of 22, 0 of 21 | 0 of 17, 0 of 10 |
+| At the move limit | 17 | 10 | 6 (12 %) |
+| Without a winner | 33 | 26 | 13 |
+| Plies, median (with a winner) | 519 (514) | 548 (529) | 503 (499) |
+
+By the limits of 28.3: **arm A passes** (P1: 3, at most 3; P2: 52.5 %; P3: 0 and 0; P4:
+17 of 100 against 6 of 50, +5.0 points within 11.9). **Arm B passes** likewise (3; 48.0 %;
+0 and 0; 10 of 100). B does not clearly waste fewer plies (10.9 % against 12.7 %, the
+difference 1.8 points within 9.0). So by the rule **arm A went in**.
+
+**What the limits did not ask, and what I must say: the test does not show that either
+arm helps.**
+
+- The games by repetition are as many as without the change (16 % and 16 % against 14 %).
+  What changed is who completes them: the changed side 13 of 16. It now sees the draw in
+  the tree, and where it values itself a little under zero it takes it: nine of the
+  thirteen in set a are completed at -0.04 to -0.13, the earliest at ply 42. My P1 held
+  the arm only to the games the other side completes, and so let this through; it was the
+  wrong limit for your question.
+- The to and fro is not less (8.2 % against 8.4 % in the first 300 plies; arm B 7.9 %
+  against 7.7 %). To your question whether arm A is enough against it: no.
+- No lead was lost in 250 games, by either side; the two of checkpoint 132 were not seen
+  again. The score is even.
+
+So the repetition is not a blindness of the search that seeing cures. The network values
+the side a little behind under zero, a draw is zero, and the search, shown the draw,
+prefers it. That is correct play by its own values. In self-play, where both sides now
+see it, I expect the share of episodes by repetition not to fall and perhaps to rise, and
+then the rule for B2 (four iterations under 3 %) does not come.
+
+### 28.5 In the run
+
+The follow-up did what was ordered, by itself: the run's program was replaced at 05:13
+(the old one kept as `az/build/tk-az.before_repetition`), the schedule has
+`"repetition": {"133": 1}`, and the run went on at 05:13 with iteration 133; its self-play
+plays with `--repetition 1` on GPU 0. **Arm A and the correction of the royal-safety pass
+(29.1) both act from iteration 133.** The program put in is the tested one with that
+correction; the two play the same 40 stand-in games byte for byte with each option.
+
+**What I would watch and propose** (nothing of it done): the share of O and M episodes by
+repetition in iterations 133 to 136, reported as they come. If it is not under that of
+125 to 132 (O 15.6 %), the remedy is in the value of the draw and not in seeing it: in
+self-play only, a repetition without checks valued a little under zero for the side that
+completes it (say -0.1 in the search; the recorded result stays a draw), so that a side
+at -0.05 plays on. That touches what a draw is worth in training and is yours to decide;
+it would need its own test with limits on the games by repetition as a whole.
+
 ### 28.6 Look one: why the side ahead goes to and fro
 
 From the records of self-play, iterations 125 to 132 (and 69 to 76 for comparison): the
