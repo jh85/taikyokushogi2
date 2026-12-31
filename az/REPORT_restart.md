@@ -4810,6 +4810,80 @@ episodes end; the plies of the episodes by repetition.
 
 **Nothing follows by itself.** The option does not go into the run; you decide.
 
+### 30.4 The test played: neither cost passes; the opening had already taken most of the repetitions
+
+Played 11:33 to 14:00 beside the run on GPU 0 (`RUN/probe/draw/0132`, exit 0), three arms
+of 400 episodes from the initial position, the network of iteration 132, opening N20, cut
+at 512, the same seeds. The check of the mark holds: in every episode ended by repetition
+the last ply is marked as one at which the mover could complete (0 not marked in all arms).
+
+| | c = 0 | c = 0.1 | c = 0.2 |
+| --- | --- | --- | --- |
+| ended by repetition | 16, 4.0 % ± 1.0 | 17, 4.2 % ± 1.0 | 10, 2.5 % ± 0.8 |
+| their plies (quartiles) | 81, 107, 168 | 107, 188, 352 | 223, 267, 341 |
+| ended by royals / cut at 512 | 214 / 170 | 210 / 173 | 230 / 160 |
+| different positions at ply 20 | 400 | 400 | 400 |
+| plies that return to a position seen | 1.12 % ± 0.10 | 1.58 % ± 0.2 | 1.61 % ± 0.2 |
+| moves that undo the mover's last | 4.61 % ± 0.20 | 4.94 % ± 0.2 | 4.75 % ± 0.3 |
+| of them back into a position seen | 1281 of 7849, 16 % | 1622 of 8465, 19 % | 1570 of 8167, 19 % |
+| of them one side's alone | 6568, 84 % | 6843, 81 % | 6597, 81 % |
+| a royal captured before the cut | 78.0 % ± 2.1 | 77.5 % ± 2.1 | 82.0 % ± 1.9 |
+| a royal captured by ply 256 | 35.0 % ± 2.4 | 35.2 % ± 2.4 | 35.5 % ± 2.4 |
+| ply of the first royal (quartiles) | 174, 283, 361 | 171, 275, 358 | 176, 286, 366 |
+| plies at which the completing move was there | 213 | 868 | 1090 |
+| of them not played (episodes) | 197 (50) | 850 (56) | 1075 (51) |
+| mover's value there, 16 plies later | +0.083, +0.117 | -0.015, +0.009 | -0.050, -0.014 |
+| change | +0.034 ± 0.012 | +0.024 ± 0.004 | +0.036 ± 0.003 |
+| change, the first such ply of an episode | +0.050 ± 0.020 | +0.110 ± 0.021 | +0.086 ± 0.028 |
+
+**The limits.**
+
+| Limit | c = 0.1 | c = 0.2 |
+| --- | --- | --- |
+| (a) repetitions at most half, and lower by two standard errors | fails (4.2 % against 4.0 %) | fails (2.5 % against 4.0 %: 1.2 standard errors) |
+| (b1) returning plies not higher by two standard errors | holds (+0.46 points, limit 0.48) | holds (+0.49 points, limit 0.51) |
+| (b2) undoing moves not higher | holds | holds |
+| (b3) royal captures not lower | holds | holds |
+| (c) declining costs not more than c | holds (+0.024) | holds (+0.036) |
+
+Neither arm passes. Nothing goes into the run.
+
+**What the numbers say.**
+
+- **The arm without a cost is at 4.0 % already.** Iteration 132 had 10.2 % of its episodes
+  from the initial position ended by repetition, and the same network with the opening N20
+  has 4.0 %. (Iteration 134, without N20, had 5.1 %, so not all of that is the opening.)
+  From 4 % a halving cannot meet the second half of limit (a) with 400 episodes: 2.0 %
+  against 4.0 % is 1.7 standard errors. I chose 400 for a base of 10 %; the limit was too
+  hard for the base that came. A cost of 0.2 may lower the share (10 against 16 episodes);
+  this test does not show it.
+- **The cost does not keep the episodes away from the repetition, it keeps them at it.**
+  The episodes that come to a ply at which the fourth occurrence can be completed are as
+  many in every arm (50, 56, 51 of 400 with such a ply declined). Without a cost the move
+  is declined at 4 plies of such an episode, with 0.1 at 15, with 0.2 at 21. The episodes
+  that do end by repetition end later (median ply 107, 188, 267). At these plies the mover
+  sees itself a little under zero (661 of the 850 at c = 0.1 between -0.1 and 0; at
+  c = 0.2, 623 there and 242 between -0.2 and -0.1): above -c, so it declines, and the
+  position stays what it was.
+- **That shows in (b1), which holds only just.** The plies that return to a position seen
+  rise from 1.1 % to 1.6 % in both arms, under the limit by 0.02 points. The undoing moves
+  that lead back into a position seen rise from 1281 to about 1600; those that are one
+  side's alone do not change (6568, 6843, 6597), and they are four fifths of all undoing
+  moves. The option cannot act on them, as you said.
+- **Royal captures are not later and not fewer** (35 % by ply 256 in every arm), and not
+  earlier either. The plies saved from the draws are not spent on reaching an end sooner.
+- **Declining is not paid for:** the mover's value rises after it in every arm, and
+  without a cost as well (+0.034). So the value at the edge of a repetition is a little
+  too low for the mover in general; that is not an effect of the cost.
+
+**My reading.** The cost works as built (the completing move is declined four to five
+times as often), but in self-play it buys a longer stay at the same position, not a
+different game. I would leave it out, and watch what N20 does in the run from iteration
+136: each iteration now reports its different positions at ply 20 next to its share by
+repetition. If the share stays near 4 %, there is little left for a cost to remove. If
+you want c = 0.2 settled, it needs about 1,500 episodes an arm (five hours beside the
+run for two arms), and limit (a) set against the base of 4 %.
+
 ### 30.5 The look from the records: the zero point of the value does not move
 
 `az/python/zero_point.py`, no GPU. For every iteration from 101 to 132 (133 and 134 are in
