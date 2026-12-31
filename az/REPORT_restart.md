@@ -4469,7 +4469,7 @@ arm helps.**
 
 - The games by repetition are as many as without the change (16 % and 16 % against 14 %).
   What changed is who completes them: the changed side 13 of 16. It now sees the draw in
-  the tree, and where it values itself a little under zero it takes it: nine of the
+  the tree, and where it values itself a little under zero it takes it: seven of the
   thirteen in set a are completed at -0.04 to -0.13, the earliest at ply 42. My P1 held
   the arm only to the games the other side completes, and so let this through; it was the
   wrong limit for your question.
