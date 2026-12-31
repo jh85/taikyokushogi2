@@ -463,6 +463,53 @@ static void testRepetitionInTree(const PieceValues& v) {
     }
 }
 
+// The royal-safety pass below the root counts the occurrences exactly (2026-12-31): a move that leaves
+// the royal capturable is a proven loss and has no prior unless the position after it has occurred
+// three times. Here it has occurred twice, at a node below the root, and the move must not be visited.
+static void testSafetyCountsExactly(const PieceValues& v) {
+    Encoder enc(v);
+    Search s(v, enc);
+    const Position pos = build(SENTE, {{"30jj", "KI"}, {"10f", "RO"}, {"10a", "ki"}});
+    Game game(pos);
+    MoveList legal;
+    std::vector<Alias> aliases;
+    const char* cycle[4] = {"10f10e", "10a12a", "10e10f", "12a10a"};
+    for (int ply = 0; ply < 6; ++ply) {
+        generateLegal(game.pos, legal, &aliases);
+        const int i = findMove(legal, aliases, cycle[ply % 4]);
+        CHECK(i >= 0);
+        if (i < 0) return;
+        game.play(legal[size_t(i)], legal.capsOf(legal[size_t(i)]));
+    }
+    // Sente to move; after 10e10f Gote's 12a10a puts the king on the rook's file, in a position that
+    // has occurred twice (before plies 0 and 4). It loses the king and is no repetition.
+    SearchParams p;
+    p.m = 4;
+    p.n = 256;
+    p.rootTest = false;
+    p.rootWins = false;
+    p.gumbelScale = 0;
+    Rng rng(5);
+    Sq from, to;
+    CHECK(parseSquare("10e", from) && parseSquare("10f", to));
+    // Sente loses everywhere by the value; its prior prefers the rook's move back, so that the node after it is searched well.
+    const Net net = [from, to](const Encoded& e, float value[3], std::vector<float>& logits) {
+        const float x = e.mover == SENTE ? -3.0f : 3.0f;
+        value[0] = x;
+        value[1] = 0;
+        value[2] = -x;
+        logits.assign(e.moves(), 0.0f);
+        if (e.mover == SENTE)
+            for (size_t i = 0; i < e.moves(); ++i)
+                if (e.from[i] == from && e.to[i] == to) logits[i] = 6.0f;
+    };
+    const SearchResult r = run(s, game, Context(), p, rng, net);
+    const RootMove* m = rootMoveNamed(s, r, "10e10f");
+    CHECK(m && m->visits > 60);
+    // By the stand-in Sente loses everywhere (a win has 0.0025). A visit to the king's move would count a full win.
+    if (m) CHECK(m->q.w < 0.01f);
+}
+
 // A win in 3 is claimed only if no fourth occurrence can cut it short: here the only one is a check
 // that the opponent answers by completing the fourth occurrence, and the checking side then loses.
 static void testWinIn3AndRepetition(const PieceValues& v) {
@@ -908,6 +955,7 @@ int main() {
     testRepetition(v);
     testWinIn3AndRepetition(v);
     testRepetitionInTree(v);
+    testSafetyCountsExactly(v);
     testAids(v);
     testRootTest(v);
     testTrace(v);

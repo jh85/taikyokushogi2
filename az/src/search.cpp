@@ -224,10 +224,13 @@ bool Search::safetyPass(int node) {
                 unmakeMove(nd.pos, u);
             }
             if (unsafe && left > 0 && !m.ncap && !m.promote) {
-                makeMove(nd.pos, m, caps, u);
+                // On a copy: occurrencesBefore compares with the positions of the path, this node's among
+                // them. (Until 2026-12-31 the move was made on the node's own position, which then counted
+                // as an occurrence of the position after the move at every node but the root.)
+                claimPos_ = nd.pos;
+                makeMove(claimPos_, m, caps, u);
                 bool all[2];
-                const bool ends = occurrencesBefore(nd.pos, node, (nd.enc.flags[i] & kFlagCheck) != 0, all) >= 3;
-                unmakeMove(nd.pos, u);
+                const bool ends = occurrencesBefore(claimPos_, node, (nd.enc.flags[i] & kFlagCheck) != 0, all) >= 3;
                 if (ends) unsafe = false;       // judged by the repetition rule when it is visited
             }
         }
