@@ -342,6 +342,127 @@ static void testRepetition(const PieceValues& v) {
     CHECK(s.rootEncoded().global[kGOccurrence + 2] == 1);
 }
 
+// Repetition in the tree (SearchParams::repetition).
+static const RootMove* rootMoveNamed(const Search& s, const SearchResult& r, const char* name) {
+    for (const RootMove& m : r.moves)
+        if (moveString(s.rootLegal()[s.rootEncoded().order[m.move]]) == name) return &m;
+    return nullptr;
+}
+
+static void testRepetitionInTree(const PieceValues& v) {
+    Encoder enc(v);
+    Search s(v, enc);
+    MoveList legal;
+    std::vector<Alias> aliases;
+    auto play = [&](Game& game, const char* const* cycle, int plies) {
+        for (int ply = 0; ply < plies; ++ply) {
+            generateLegal(game.pos, legal, &aliases);
+            const int i = findMove(legal, aliases, cycle[ply % 4]);
+            CHECK(i >= 0);
+            if (i < 0) return false;
+            game.play(legal[size_t(i)], legal.capsOf(legal[size_t(i)]));
+            CHECK(!game.status().over);
+        }
+        return true;
+    };
+    SearchParams p;
+    p.m = 64;
+    p.n = 512;
+    p.rootTest = false;
+    p.rootWins = false;
+    p.gumbelScale = 0;
+    // ---- Arm A, a plain repetition. Two kings and a pawn each, far apart; the kings go to and fro.
+    // After ten plies Sente is to move and its position occurs for the third time. If it goes back
+    // (20s20r), Gote's reply 10b10a completes a fourth occurrence: a draw Gote can have.
+    {
+        const Position pos = build(SENTE, {{"20r", "KI"}, {"10a", "ki"}, {"30jj", "PA"}, {"1a", "pa"}});
+        const char* cycle[4] = {"20r20s", "10a10b", "20s20r", "10b10a"};
+        // positions before plies 0, 4, 8 are the same; the root (before ply 10) is that of plies 2 and 6
+        for (int arm = 0; arm <= 2; ++arm) {
+            Game game(pos);
+            if (!play(game, cycle, 10)) return;
+            p.repetition = arm;
+            Rng rng(7);
+            const SearchResult r = run(s, game, Context(), p, rng, losingNet(GOTE));
+            CHECK(r.kind == RootKind::Searched);
+            const RootMove* back = rootMoveNamed(s, r, "20s20r");
+            CHECK(back && back->visits > 0);
+            if (!back) return;
+            if (arm == 0) {
+                CHECK(back->q.w > 0.5f);                    // the stand-in says Sente wins; the draw is seen only where the tree reaches it
+            } else {
+                CHECK(back->q.d == 1 && back->q.w == 0 && back->q.l == 0);      // exactly the draw Gote can have
+                CHECK(moveName(s, r) != "20s20r");          // and Sente, ahead, does not go back
+                CHECK(r.played.w > 0.5f);
+            }
+            // the root is not touched: its own value is the network's
+            CHECK(r.raw.w > 0.9f);
+        }
+        // The side behind is not told to avoid anything: with Gote winning by the stand-in, the same
+        // move is worth what the search finds below it, at least the draw for Gote, so not better for Sente.
+        Game game(pos);
+        if (!play(game, cycle, 10)) return;
+        p.repetition = 1;
+        Rng rng(7);
+        const SearchResult r = run(s, game, Context(), p, rng, losingNet(SENTE));
+        const RootMove* back = rootMoveNamed(s, r, "20s20r");
+        CHECK(back && back->visits > 0 && back->q.l > 0.5f);
+    }
+    // ---- Arm A, a repetition by checks. Sente's rook checks the king on files 10 and 12 with every
+    // move. The root is Sente's, third occurrence; after 12f10f Gote's 10a12a completes a fourth
+    // occurrence in which Sente gave check throughout: Gote wins by the rule, so the move loses.
+    {
+        const Position pos = build(SENTE, {{"30jj", "KI"}, {"10f", "RO"}, {"12a", "ki"}});
+        const char* cycle[4] = {"10f12f", "12a10a", "12f10f", "10a12a"};
+        Game check(pos);
+        if (!play(check, cycle, 11)) return;
+        generateLegal(check.pos, legal, &aliases);
+        const int last = findMove(legal, aliases, "10a12a");
+        CHECK(last >= 0);
+        if (last < 0) return;
+        check.play(legal[size_t(last)], legal.capsOf(legal[size_t(last)]));
+        const Status st = check.status();
+        CHECK(st.over && st.winner == GOTE);                // the rule: the side that gave check throughout loses
+        for (int arm = 0; arm <= 1; ++arm) {
+            Game game(pos);
+            if (!play(game, cycle, 10)) return;
+            p.repetition = arm;
+            Rng rng(7);
+            const SearchResult r = run(s, game, Context(), p, rng, losingNet(GOTE));
+            const RootMove* back = rootMoveNamed(s, r, "12f10f");
+            CHECK(back != nullptr);
+            if (!back || !back->visits) continue;
+            if (arm == 1) {
+                CHECK(back->q.l == 1 && back->q.w == 0);
+                CHECK(moveName(s, r) != "12f10f");
+            }
+        }
+    }
+    // ---- Arm B. After three plies of the first cycle Gote is to move; 10b10a leads back to the
+    // first position, which has occurred once. With arm B it counts as a draw and is not searched;
+    // with arm A and without, it is searched and the stand-in's value stands.
+    {
+        const Position pos = build(SENTE, {{"20r", "KI"}, {"10a", "ki"}, {"30jj", "PA"}, {"1a", "pa"}});
+        const char* cycle[4] = {"20r20s", "10a10b", "20s20r", "10b10a"};
+        int nodes[3] = {0, 0, 0};
+        for (int arm = 0; arm <= 2; ++arm) {
+            Game game(pos);
+            if (!play(game, cycle, 3)) return;
+            p.repetition = arm;
+            Rng rng(7);
+            const SearchResult r = run(s, game, Context(), p, rng, losingNet(SENTE));
+            const RootMove* back = rootMoveNamed(s, r, "10b10a");
+            CHECK(back && back->visits > 0);
+            if (!back) return;
+            nodes[arm] = r.evaluations;
+            if (arm == 2) CHECK(back->q.d == 1 && back->q.w == 0 && back->q.l == 0);
+            else CHECK(back->q.w > 0.5f);                    // Gote wins by the stand-in
+            if (arm == 2) CHECK(moveName(s, r) != "10b10a"); // Gote, ahead, does not go back
+        }
+        CHECK(nodes[0] == nodes[1]);                         // arm A changes nothing where no fourth occurrence is near
+    }
+}
+
 // A win in 3 is claimed only if no fourth occurrence can cut it short: here the only one is a check
 // that the opponent answers by completing the fourth occurrence, and the checking side then loses.
 static void testWinIn3AndRepetition(const PieceValues& v) {
@@ -786,6 +907,7 @@ int main() {
     testSafety(v);
     testRepetition(v);
     testWinIn3AndRepetition(v);
+    testRepetitionInTree(v);
     testAids(v);
     testRootTest(v);
     testTrace(v);

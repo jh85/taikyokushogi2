@@ -77,6 +77,17 @@ struct SearchParams {
     // the rules has none and no bonus. The bonus of a move that captures a royal is not negative.
     float nearSlope = 0, nearCap = 0, nearThreshold = 0.9f, nearWin = 0;
 
+    // ---- Repetition in the tree (az/REPORT_restart.md, section 28). 0: as before, only a real fourth
+    // occurrence ends a line. The rule of the game is the same in every case.
+    // 1 (arm A, exact): at a node below the root whose mover has a move that completes a fourth
+    //   occurrence, the mover can have the result the rule gives for it, so every result that passes
+    //   through the node counts at least that for its mover, and so does the node's own value.
+    // 2 (arm B, a convention, on top of 1): a position below the root that has occurred before, in the
+    //   game since the last capture or promotion or on the path, is not searched further: it counts
+    //   as what the rule would give if it were the fourth occurrence (a draw, or the loss of a side
+    //   that gave check throughout).
+    int repetition = 0;
+
     // ---- A measurement, not a search (az/python/probe.py), and never on in self-play or a match.
     // Every sampled move gets this many visits and none is dropped; n is ignored. The result then
     // has the value of every sampled move after kTraceVisits visits (SearchResult::trace). 0: off.
@@ -192,6 +203,10 @@ private:
         int visits = 0;          // simulations through this node
         bool rootSide = true;    // the mover of the node is the mover of the root
         float near = 0;          // the network's nearness of a win for the root's mover (SearchParams::nearSlope)
+        // SearchParams::repetition: the mover has a move that completes a fourth occurrence, and the
+        // best result the rule gives it for one.
+        bool claim = false;
+        Wdl claimValue;
     };
 
     int newNode();
@@ -204,6 +219,8 @@ private:
     // Encodes a node and applies the royal-safety pass. Returns false if it is then decided.
     bool prepare(int node);
     bool safetyPass(int node);
+    // SearchParams::repetition: sets claim and claimValue of a node that is prepared and not decided.
+    void findClaim(int node);
     // Whether the win in 3 by move `w` of `legal` in `p` holds against repetition. pInGame: `p` is the
     // game's present position (else it follows it by one ply that did not capture or promote).
     bool winIn3Exact(Position& p, const MoveList& legal, int w, bool pInGame);
@@ -255,6 +272,7 @@ private:
     size_t phase_ = 0;
     int roundInPhase_ = 0;
     MoveList scratch_, scratch2_;
+    Position claimPos_;
     std::vector<float> work_;
     mutable std::vector<float> nearWork_;
 };

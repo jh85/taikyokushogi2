@@ -15,7 +15,7 @@ namespace {
 constexpr float kNegInf = -std::numeric_limits<float>::infinity();
 
 bool samePosition(const Position& a, const Position& b) {
-    return a.stm == b.stm && a.pieces[SENTE] == b.pieces[SENTE] && a.pieces[GOTE] == b.pieces[GOTE] &&
+    return a.hash == b.hash && a.stm == b.stm && a.pieces[SENTE] == b.pieces[SENTE] && a.pieces[GOTE] == b.pieces[GOTE] &&
            std::memcmp(a.board, b.board, sizeof(a.board)) == 0;
 }
 
@@ -58,6 +58,7 @@ int Search::newNode() {
     nd.raw = Wdl();
     nd.rootSide = true;
     nd.near = 0;
+    nd.claim = false;
     return int(used_++);
 }
 
@@ -136,21 +137,58 @@ bool Search::decide(int node) {
     if (nd.pos.royals[x] == 0) return set(Wdl::loss());
     if (nd.pos.royals[other(x)] == 0) return set(Wdl::win());
     nd.ctx.occurrences = 1;
+    bool all[2] = {true, true};
+    int before = 0;
     if (nd.parent >= 0 && !nd.irreversibleIn) {
-        bool all[2];
-        const int before = occurrencesBefore(nd.pos, nd.parent, nd.checkIn, all);
+        before = occurrencesBefore(nd.pos, nd.parent, nd.checkIn, all);
         if (before >= 3) return set(repetitionResult(all, x));
         nd.ctx.occurrences = before + 1;
     }
     // Not a rule, but exact: the mover captures all royals with its next move.
     if (canCaptureAllRoyals(nd.pos, x)) return set(Wdl::win());
+    // A convention (SearchParams::repetition 2): a position that has occurred before is not searched further.
+    if (params_.repetition >= 2 && before >= 1) return set(repetitionResult(all, x));
     return false;
 }
 
 bool Search::prepare(int node) {
     Node& nd = *nodes_[size_t(node)];
     encoder_.encode(nd.pos, nd.ctx, nd.enc, &nd.legal);
-    return safetyPass(node);
+    if (!safetyPass(node)) return false;
+    if (params_.repetition >= 1) findClaim(node);
+    return true;
+}
+
+void Search::findClaim(int node) {
+    Node& nd = *nodes_[size_t(node)];
+    nd.claim = false;
+    // A fourth occurrence has three before it, each at least two plies after the one before: six plies
+    // lie between the first and the position after the move. Positions that can occur again: those
+    // the game keeps, the root, and the path to this node.
+    if (node == 0) return;
+    size_t depth = 0;
+    for (int c = node; c != 0 && !nodes_[size_t(c)]->irreversibleIn; c = nodes_[size_t(c)]->parent) ++depth;
+    if (game_->keptPositions() + depth < 5) return;
+    const Side x = nd.pos.stm;
+    const size_t n = nd.enc.moves();
+    claimPos_ = nd.pos;
+    for (size_t i = 0; i < n; ++i) {
+        if (nd.logit[i] == kNegInf) continue;   // a proven loss (one that ends by a fourth occurrence is not marked)
+        const Move& m = nd.legal[nd.enc.order[i]];
+        if (m.ncap || m.promote) continue;
+        Undo u;
+        makeMove(claimPos_, m, nd.legal.capsOf(m), u);
+        bool all[2];
+        const bool ends = occurrencesBefore(claimPos_, node, (nd.enc.flags[i] & kFlagCheck) != 0, all) >= 3;
+        unmakeMove(claimPos_, u);
+        if (!ends) continue;
+        const Wdl r = repetitionResult(all, x);
+        if (!nd.claim || r.scalar() > nd.claimValue.scalar()) {
+            nd.claim = true;
+            nd.claimValue = r;
+        }
+        if (r.scalar() >= 1.0f) break;
+    }
 }
 
 bool Search::safetyPass(int node) {
@@ -298,6 +336,7 @@ void Search::supply(int node, const float* valueLogits, const float* moveLogits,
     softmaxInPlace(nd.logit, nd.prior);
     applyAids(nd);
     nd.raw = leafValue(nd, valueLogits);
+    if (nd.claim && nd.raw.scalar() < nd.claimValue.scalar()) nd.raw = nd.claimValue;
     nd.expanded = true;
     ++result_.evaluations;
 }
@@ -309,6 +348,8 @@ void Search::backup(int node, Wdl value) {
         Node& cn = *nodes_[size_t(c)];
         Node& pn = *nodes_[size_t(cn.parent)];
         Edge* e = findEdge(pn, cn.parentMove);
+        // the mover of this node can have at least what completing a fourth occurrence gives it
+        if (cn.claim && value.scalar() < cn.claimValue.scalar()) value = cn.claimValue;
         value = value.flipped();
         ++e->visits;
         e->sum.w += value.w;

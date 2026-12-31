@@ -284,8 +284,10 @@ private:
         g.startKind = job.startKind;
         g.senteAgent = job.senteAgent;
         const bool nearBonus = opt_.agent[0].params.nearSlope > 0 || opt_.agent[1].params.nearSlope > 0;
+        const int repetition = std::max(opt_.agent[0].params.repetition, opt_.agent[1].params.repetition);
         g.flags = uint8_t((opt_.endAtBareRoyals ? kGameBareRoyalsEnd : 0) | (opt_.recordFastDetail ? kGameFastDetail : 0) |
-                          (opt_.finalSearch ? kGameFinalSearch : 0) | (nearBonus ? kGameNearBonus | kGameNearDetail : 0));
+                          (opt_.finalSearch ? kGameFinalSearch : 0) | (nearBonus ? kGameNearBonus | kGameNearDetail : 0) |
+                          (repetition >= 1 ? kGameRepetitionClaim : 0) | (repetition >= 2 ? kGameRepetitionSeen : 0));
         g.horizon = job.horizon;
         g.moveLimit = uint32_t(opt_.moveLimit);
         g.ctx = s.ctx;
@@ -453,7 +455,8 @@ std::string runWorker(const WorkerOptions& opt, const PieceValues& values, const
     for (const AgentSpec& a : opt.agent)
         if (a.kind == AgentKind::Search && (a.params.m < 1 || a.params.n < 0 || a.fastM < 1 || a.fastN < 0 || a.params.m > 65535 ||
                                             a.params.n > 65535 || a.params.evenVisits < 0 || a.params.evenVisits > 65535 ||
-                                            a.params.nearSlope < 0 || a.params.nearCap < 0))
+                                            a.params.nearSlope < 0 || a.params.nearCap < 0 || a.params.repetition < 0 ||
+                                            a.params.repetition > 2))
             return "search settings out of range";
     if (opt.endAtBareRoyals && !(opt.bareRoyalTable && opt.bareRoyalTable->loaded())) return "the stop at bare royals needs the bare-royal table";
     summaries.assign(jobs.size(), GameSummary());

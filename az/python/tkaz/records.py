@@ -33,6 +33,8 @@ GAME_BARE_ROYALS_END, GAME_FAST_DETAIL, GAME_FINAL_SEARCH = 1, 2, 4
 # an agent searched with the bonus for the nearer win; the detail of a search ends with the nearness and
 # the bonus of the moves it looked at (Game.near)
 GAME_NEAR_BONUS, GAME_NEAR_DETAIL = 8, 16
+# an agent searched with repetition in the tree: the claim of a fourth occurrence; a position seen before counts as its fourth
+GAME_REPETITION_CLAIM, GAME_REPETITION_SEEN = 32, 64
 # ply["kind"]: the RootKind of a search, or an engine player's move
 KIND_SEARCHED, KIND_WIN1, KIND_WIN3, KIND_ALL_LOSE, KIND_NO_MOVE, KIND_ENGINE = 0, 1, 2, 3, 4, 16
 # ply["flags"]

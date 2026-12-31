@@ -96,6 +96,9 @@ constexpr uint8_t kGameNearBonus = 8;        // an agent searched with the bonus
 // the bonus its value had at its last ranking. From them the policy target can be built with the
 // bonus or without. (The records of the first test of the bonus have kGameNearBonus without this.)
 constexpr uint8_t kGameNearDetail = 16;
+// An agent searched with SearchParams::repetition 1 or more (the claim of a fourth occurrence), 2 (a
+// position that has occurred before counts as its fourth occurrence in the tree).
+constexpr uint8_t kGameRepetitionClaim = 32, kGameRepetitionSeen = 64;
 
 struct PlyRecord {
     uint16_t from, to, mid[3];   // the move, as the engine's Move (engine squares)

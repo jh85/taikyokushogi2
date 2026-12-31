@@ -532,6 +532,7 @@ int playMain(Args a) {
     float fullProb = 1;
     long games = 0;
     bool alternate = false, bMatch = false;
+    int bRepetition = -1;
     std::string agentName[2] = {"net", "net"}, jobsPath, server, standIn, csv, valuesPath, opt;
     std::string tablePath = "engine/data/bare_royals.tkbr";
     BareRoyalTable table;
@@ -581,6 +582,10 @@ int playMain(Args a) {
         else if (opt == "--near-cap") sp.nearCap = float(std::atof(a.value(opt)));
         else if (opt == "--near-threshold") sp.nearThreshold = float(std::atof(a.value(opt)));
         else if (opt == "--near-win") sp.nearWin = float(std::atof(a.value(opt)));
+        // repetition in the tree (SearchParams::repetition): 1 the claim of a fourth occurrence, 2 also a
+        // position that has occurred before counts as its fourth occurrence. --b-repetition: of agent b alone
+        else if (opt == "--repetition") sp.repetition = std::atoi(a.value(opt));
+        else if (opt == "--b-repetition") bRepetition = std::atoi(a.value(opt));
         else if (opt == "--trace-q") w.tracePath = a.value(opt);
         else if (opt == "--b-match") bMatch = true;
         else if (opt == "--threads") w.threads = std::atoi(a.value(opt));
@@ -620,6 +625,7 @@ int playMain(Args a) {
             g.params.gumbelScale = 0;
             g.fullProb = 1;
         }
+        if (k == 1 && bRepetition >= 0) g.params.repetition = bRepetition;
         if (!parseAgent(agentName[k], g)) {      // "policy" sets n = 0
             std::fprintf(stderr, "play: unknown agent %s (net[:ID], policy[:ID], baseline, random, avoid, nomate)\n", agentName[k].c_str());
             return 2;
@@ -720,6 +726,7 @@ int main(int argc, char** argv) {
                      "                  [--bare-royals-end [--bare-royals-table FILE]] [--no-final-search] [--fast-detail]\n"
                      "                  [--b-match] [--even-visits K --trace-q FILE] [--threads T] [--slots G] [--seed S]\n"
                      "                  [--near-slope X --near-cap X --near-threshold X --near-win X]   (a test: the bonus for the nearer win)\n"
+                     "                  [--repetition 0|1|2] [--b-repetition 0|1|2]   (repetition in the tree; of agent b alone)\n"
                      "players: random, avoid, nomate, baseline\n"
                      "agents: net[:ID] (the network with the search), policy[:ID] (the network's policy alone), or a player\n");
         return 2;

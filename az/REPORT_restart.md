@@ -4347,3 +4347,96 @@ double the O episodes. Until then B1.5.
 
 The scripts of this section are scratch files and not in the repository; the numbers of
 27.4's first table are those of the iterations' `report.json`.
+
+## 28. Repetition in the tree: the two arms, their test and its limits
+
+**Decided by you on 31 December** (your answer to section 27): guard L is counted over the
+last two checkpoints together, with at least 100 first leads, limit 3 % (by that count 2 of
+127, not fired); a change in the search is built and tested in two arms before the run goes
+on, the rule of the game untouched; the mix stays B1.5 and becomes B2 from the first
+iteration after four iterations in a row with fewer than 3 % of the O episodes ended by
+repetition; two looks from the records come with this report (28.6, 28.7); the threshold of
+the bonus stays. The run stays stopped until the test is played and then goes on by itself
+by the rule of 28.3.
+
+### 28.1 What was built
+
+`SearchParams::repetition` (`az/src/search.h`), off by default; `tk-az play --repetition K`,
+and `--b-repetition K` for agent b alone. A game record says in its flags that an agent
+searched with it (32: arm A, 64: arm B).
+
+- **Arm A (1), exact.** When a node below the root is made and is not decided, the search
+  looks whether its mover has a move that completes a fourth occurrence, and keeps the best
+  result the rule gives the mover for one (a draw; a win if the other side gave check
+  throughout; its own loss is no claim). Every result that is carried up through the node
+  then counts at least that for the node's mover, and so does the node's own value. Only
+  moves that neither capture nor promote are looked at, and only where the positions that
+  can still occur again are enough for a fourth occurrence (five before the node).
+- **Arm B (2), a convention, on top of arm A.** A position below the root that has
+  occurred before (in the game since the last capture or promotion, or on the path) is not
+  searched: it counts as what the rule would give if it were the fourth occurrence. A
+  mover who can take all royals there still wins first.
+- **Not touched:** the root's own value and what is recorded of it; the rule of the game;
+  the root test; the inputs of the network. With the option off the program plays as
+  before: 40 games of self-play settings on the stand-in network are byte for byte those of
+  the run's program.
+- **Tests** (`az/tests/test_search.cpp`, `testRepetitionInTree`): a plain repetition (the
+  move back is worth exactly the draw to the side ahead and is not played; with the option
+  off the stand-in's win stands); a repetition by checks (the checking side's move back is
+  exactly a loss); arm B (a position seen once counts as a draw and is not searched, arm A
+  changes nothing there). All three test programs pass.
+- **Cost:** on the stand-in network 40 games take the same time with either arm (the two
+  runs side by side 4 min 38 and 4 min 45, alone without the option 4 min 4 and 4 min 9).
+- **Found on the way, not changed:** in the royal-safety pass of a node below the root,
+  the look whether an unsafe move ends the game by repetition counts the node's own
+  position once too often (it compares the position after the move with the node's, which
+  at that moment is the same object). The effect is that such a move keeps its prior where
+  the position has occurred twice, not three times; when it is visited it is judged
+  rightly, as a loss. The root is not affected. I left it as it is, so that the option off
+  is the program of the run; say if you want it corrected.
+
+### 28.2 The test
+
+The network of iteration 132 with its head, the search of a match of the series (64
+simulations, no noise, the bonus on both sides), played with `az/python/repetition_test.py`
+into `RUN/probe/repetition/0132`:
+
+| Set | Agent a | Agent b | Games |
+| --- | --- | --- | --- |
+| a | arm A | without | 100: the first 50 openings, both colours |
+| b | arm B | without | 100: the same |
+| none | without | without | 50: the same openings once (with one network and no noise the other colour is the same game) |
+
+The set `none` is mine, not ordered: without it the games by repetition and at the move
+limit of a match of this network against itself have nothing to be compared with. The
+three sets together take five to six hours of the GPU, by the checkpoint's match.
+
+### 28.3 The limits, named before it is played
+
+In a set, a game by repetition is completed by the side that is behind (27.3). If the
+changed side completes it, the unchanged side let it happen, and the change could not have
+prevented it. So what an arm is held to is the games **the unchanged side completes**.
+
+- **P1, the repetitions.** At most 3 of the 100 games end by a repetition that the
+  unchanged side completes. (Those the changed side completes are counted and listed.)
+- **P2, the score.** The changed side's score is not more than two standard errors under
+  50 %. (A change worth nothing scores under 50 % half of the time; I cannot hold it to
+  "not below" and learn anything.)
+- **P3, the leads lost.** The changed side loses at most two more of its first leads than
+  the unchanged side loses of its own.
+- **P4, the plies.** The share of games at the move limit is not above that of the set
+  `none` by more than two standard errors of the difference.
+- **Reported, no limit:** the moves that undo the mover's own last move (the whole game and
+  the first 300 plies; a move that stays on its square is not one), by side and game by
+  game; the plies of the games; the games without a winner and how many are led at the end.
+
+**An arm passes** if P1 to P4 hold. **What follows**, as you ordered: if arm A passes, arm
+A goes into self-play and the matches and the run goes on from iteration 133. If arm A
+does not and arm B does, arm B goes in. If both pass, **B is taken only if it clearly
+wastes fewer plies**, which I name as: the changed side's share of moves that undo its
+last, over the whole game, is lower in set b than in set a by more than two standard
+errors of the difference. If neither passes, the run goes on as it was.
+
+**In the run:** the schedule gets `"repetition": {"133": K}`; self-play and both sides of
+the checkpoint's matches play with it. The finishing runs on the fixed set stay as they
+are, so that condition (2′) means what it meant.
