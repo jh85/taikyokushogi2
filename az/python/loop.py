@@ -221,6 +221,30 @@ def repetition_options(k):
     return ["--repetition", str(int(k))]
 
 
+def opening_of(run, series, i):
+    """How the episodes from the initial position open in self-play of iteration i (az/REPORT_restart.md, 29.3):
+    the schedule's "opening", {"136": {"gumbel": 1.0, "plies": 20}} (the noise at the root before that ply of the
+    game) or {"136": {"prior_plies": 8}} (the plies before it drawn from the prior without a search); None: as
+    every other ply."""
+    return scheduled(run, series, "opening", i, None)
+
+
+def opening_options(opening):
+    """The options of `tk-az play` for the opening; the build must have them."""
+    if not opening:
+        return []
+    import subprocess
+    r = subprocess.run([sp.TK_AZ], capture_output=True, text=True)
+    if "--open-gumbel" not in r.stdout + r.stderr:
+        raise RuntimeError("%s has no options for the opening, and the schedule of the series asks for them: build the current source" % sp.TK_AZ)
+    out = []
+    if opening.get("plies"):
+        out += ["--open-gumbel", str(opening["gumbel"]), "--open-gumbel-plies", str(int(opening["plies"]))]
+    if opening.get("prior_plies"):
+        out += ["--open-prior-plies", str(int(opening["prior_plies"]))]
+    return out
+
+
 def near_options(near):
     """The options of `tk-az play` for the bonus."""
     return ["--near-slope", str(near["slope"]), "--near-cap", str(near["cap"]), "--near-threshold", str(near["threshold"]), "--near-win", str(near["win"])]
@@ -599,7 +623,7 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
         near = dict(near, network=play_net, head=head)
     repetition = repetition_of(run, series, i)
     if not os.path.exists(done):
-        play_options = play_options + repetition_options(repetition)
+        play_options = play_options + repetition_options(repetition) + opening_options(opening_of(run, series, i))
         arc.expire(i)
         rng = np.random.default_rng(cfg["seed"] * 1000 + i)
         mean_plies = dict(sp.MEAN_PLIES)
@@ -624,11 +648,13 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
         arc.save()
         write_json(done, {"plan": {A.START_NAMES[k]: v for k, v in count.items()}, "play": sp.totals_of(output),
                           "policy_match": sp.finish_match(d_iter, "policy_match"), "server": stats,
-                          "seconds": time.time() - t_start, "near": near, "repetition": repetition})
+                          "seconds": time.time() - t_start, "near": near, "repetition": repetition,
+                          "opening": opening_of(run, series, i)})
     selfplay = json.load(open(done))
     rep["selfplay"] = selfplay
     rep["near"] = selfplay.get("near")           # what the games were played with
     rep["repetition"] = selfplay.get("repetition", 0)
+    rep["opening"] = selfplay.get("opening")
     rep["policy_match"] = dict(selfplay["policy_match"], network=net_path)
     files = sorted(glob.glob(os.path.join(d_iter, "games", "g-*.tkg")))
 
@@ -714,6 +740,14 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
     rep["far_from_the_end"] = report.far_from_the_end(rep, history, *floor_of(run, series, i))
     rep["reported"] = report.reported(rep, history, reference)
     rep["reported"]["value far from the end"] = rep["far_from_the_end"]["text"]
+    # the opening of self-play next to the repetitions (ordered on 2026-12-31; az/REPORT_restart.md, 29 and 30)
+    import looks
+    o = looks.opening_of_iteration(files, processes=cfg["processes"])
+    if o and o["episodes"]:
+        rep["opening_positions"] = o
+        rep["reported"]["the opening"] = "episodes from the initial position: %d; at ply %d in %d different positions of %d (the most frequent %d); ended by repetition %d (%.1f %%)%s" % (
+            o["episodes"], o["ply"], o["different"], o["reached"], o["most_frequent"], o["by_repetition"], 100 * o["by_repetition"] / o["episodes"],
+            "; opened with %s" % json.dumps(rep["opening"]) if rep.get("opening") else "")
     write_json(os.path.join(d_iter, "report.json"), rep)
     say(run, "%s %d: %s" % (series, i, summary_line(rep)))
     fired = [k for k, (f, _t) in trip.items() if f]
