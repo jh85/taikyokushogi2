@@ -54,6 +54,9 @@ FIXED = "finish"        # the folder in RUN/probe/endings with the fixed set of 
 # comes to a first lead (the mean value over 200 plies 0.9 or more), the share it loses. Named on 2026-12-17
 # before the first such match: without the bonus 1 of 150, 1 of 164 and 2 of 151 in the three matches.
 LEADS_LOST = 0.03
+# Since 2026-12-31 the guard counts over the last two checkpoints together and needs at least this many first
+# leads in them: at 3 % one match of 100 games fires on 2 lost leads whenever fewer than 67 games have a lead.
+LEADS_LEAST = 100
 
 
 def paths(run, series, iteration):
@@ -129,6 +132,11 @@ def run_main(a):
             extra = loop.near_options(near)
             result["near"] = dict(near, heads=heads)
             save()
+        # repetition in the tree is part of how the agents play once self-play has it: both sides
+        repetition = loop.repetition_of(run, a.series, a.iteration)
+        extra = extra + loop.repetition_options(repetition)
+        result["repetition"] = repetition
+        save()
         import time
         t0 = time.time()
         with sp.Server(networks, os.path.join(out, "server.log")) as server:
@@ -234,7 +242,7 @@ def run_main(a):
         ll = x["leads_lost"]
         loop.say(run, "checkpoint %s %d: a first lead in %d of %d games against the network of iteration %d: the side ahead wins %d, loses %d, %d without a winner%s" % (
             a.series, a.iteration, ll["leads"], ll["games"], a.previous, ll["won"], ll["lost"], ll["no_winner"],
-            "; played with the bonus for the nearer win, the guard stops the run above %.0f %% lost" % (100 * LEADS_LOST) if result.get("near") else ""))
+            "; played with the bonus for the nearer win, the guard stops the run above %.0f %% lost over the last two checkpoints together (at least %d first leads)" % (100 * LEADS_LOST, LEADS_LEAST) if result.get("near") else ""))
     if x.get("no_winner"):
         nw = x["no_winner"]
         loop.say(run, "checkpoint %s %d: %d of %d games against the network of iteration %d have no winner; %d of them are led at 0.9 or more at the end (%s)" % (
@@ -268,18 +276,32 @@ def run_main(a):
     return 0
 
 
-def stop_reason(result):
+def leads_lost_together(result, before=None):
+    """The guard on leads lost (2026-12-31): the first leads and those lost in the match of this checkpoint and
+    of the checkpoint before it together, if that one was played with the bonus too: (lost, leads, checkpoints counted)."""
+    ll = result.get("limit", {}).get("leads_lost") if result.get("near") else None
+    if not ll:
+        return 0, 0, 0
+    lost, leads, n = ll["lost"], ll["leads"], 1
+    lb = (before or {}).get("limit", {}).get("leads_lost") if (before or {}).get("near") else None
+    if lb:
+        lost, leads, n = lost + lb["lost"], leads + lb["leads"], 2
+    return lost, leads, n
+
+
+def stop_reason(result, before=None):
     """Why a run stops on this checkpoint by what the checkpoint itself measures, or None: condition (2') on
-    the fixed set of the finishing test (2026-12-16). The match below 45 % is read by days.py."""
+    the fixed set of the finishing test (2026-12-16), and the leads lost in the matches played with the bonus,
+    over this checkpoint and the one before (`before`, its result) together. The match below 45 % is read by days.py."""
     fixed = result.get("finishing_fixed")
     if fixed and not fixed["condition_2"]:
         c = {int(k): v for k, v in fixed["search_less_baseline_against_the_baseline"].items()}[1024]
         return "condition (2') does not hold on the fixed positions of the finishing test: within 1,024 plies the search wins %.1f %%, the baseline %.1f %% (%+.1f ± %.1f points)" % (
             100 * c["search"], 100 * c["baseline"], 100 * c["difference"], 100 * c["standard_error"])
-    ll = result.get("limit", {}).get("leads_lost")
-    if result.get("near") and ll and ll["lost"] > LEADS_LOST * ll["leads"]:
-        return "leads lost in the match played with the bonus for the nearer win: %d of %d first leads (%.1f %%), above %.0f %%" % (
-            ll["lost"], ll["leads"], 100 * ll["lost"] / ll["leads"], 100 * LEADS_LOST)
+    lost, leads, n = leads_lost_together(result, before)
+    if leads >= LEADS_LEAST and lost > LEADS_LOST * leads:
+        return "leads lost in the matches played with the bonus for the nearer win, the last %d checkpoints together: %d of %d first leads (%.1f %%), above %.0f %%" % (
+            n, lost, leads, 100 * lost / leads, 100 * LEADS_LOST)
     return None
 
 
@@ -553,7 +575,11 @@ def write_report(run, series, iteration, folder=None):
             add("**Leads lost in the match** against the network of iteration %d. A first lead: the mean value of the searches over 200 plies is 0.9 or more for a side for the first time, "
                 "whether it holds or not. Of %d games %d have one: the side ahead wins %d, **loses %d** (%s), %d have no winner. Without the bonus it was 1 of 150, 1 of 164 and 2 of 151.%s" % (
                     prev, ll["games"], ll["leads"], ll["won"], ll["lost"], pct(ll["rate"], 1), ll["no_winner"],
-                    " The guard on a match played with the bonus stops the run above %s." % pct(LEADS_LOST) if r.get("near") else ""))
+                    " The guard on matches played with the bonus stops the run above %s of the first leads of the last two checkpoints together, with at least %d of them (since 2026-12-31; until then of one match)." % (pct(LEADS_LOST), LEADS_LEAST) if r.get("near") else ""))
+            if r.get("repetition"):
+                add("")
+                add("The matches of this checkpoint are played with repetition in the tree on both sides (`REPORT_restart.md`, section 28): %s." % (
+                    {1: "arm A, the claim of a fourth occurrence", 2: "arm B, a position that has occurred before counts as its fourth occurrence"}[r["repetition"]]))
         if any(rep.get("leads") for rep in near_reports):
             add("")
             add("**Leads in self-play.** A lead: the first searched position of an episode valued at 0.9 or more for a side. T9 stops the run when, with the bonus, more than %s of the "

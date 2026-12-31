@@ -203,6 +203,24 @@ def floor_of(run, series, i):
     return (entries[max(entries)], max(entries)) if entries else (None, None)
 
 
+def repetition_of(run, series, i):
+    """Repetition in the tree (SearchParams::repetition; az/REPORT_restart.md, section 28) as self-play of
+    iteration i and the matches of a checkpoint after it play: the schedule's "repetition", {"133": 1}.
+    0: without; 1: the claim of a fourth occurrence; 2: also a position that has occurred before counts as its fourth."""
+    return int(scheduled(run, series, "repetition", i, 0) or 0)
+
+
+def repetition_options(k):
+    """The options of `tk-az play` for repetition in the tree; the build must have it."""
+    if not k:
+        return []
+    import subprocess
+    r = subprocess.run([sp.TK_AZ], capture_output=True, text=True)
+    if "--repetition" not in r.stdout + r.stderr:
+        raise RuntimeError("%s has no repetition in the tree, and the schedule of the series asks for it: build the current source" % sp.TK_AZ)
+    return ["--repetition", str(int(k))]
+
+
 def near_options(near):
     """The options of `tk-az play` for the bonus."""
     return ["--near-slope", str(near["slope"]), "--near-cap", str(near["cap"]), "--near-threshold", str(near["threshold"]), "--near-win", str(near["win"])]
@@ -579,7 +597,9 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
         torch.cuda.empty_cache()
         play_options = play_options + near_options(near)
         near = dict(near, network=play_net, head=head)
+    repetition = repetition_of(run, series, i)
     if not os.path.exists(done):
+        play_options = play_options + repetition_options(repetition)
         arc.expire(i)
         rng = np.random.default_rng(cfg["seed"] * 1000 + i)
         mean_plies = dict(sp.MEAN_PLIES)
@@ -604,10 +624,11 @@ def run_iteration(run, cfg, series, i, plies, steps, armed):
         arc.save()
         write_json(done, {"plan": {A.START_NAMES[k]: v for k, v in count.items()}, "play": sp.totals_of(output),
                           "policy_match": sp.finish_match(d_iter, "policy_match"), "server": stats,
-                          "seconds": time.time() - t_start, "near": near})
+                          "seconds": time.time() - t_start, "near": near, "repetition": repetition})
     selfplay = json.load(open(done))
     rep["selfplay"] = selfplay
     rep["near"] = selfplay.get("near")           # what the games were played with
+    rep["repetition"] = selfplay.get("repetition", 0)
     rep["policy_match"] = dict(selfplay["policy_match"], network=net_path)
     files = sorted(glob.glob(os.path.join(d_iter, "games", "g-*.tkg")))
 

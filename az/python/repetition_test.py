@@ -161,14 +161,69 @@ def read_main(a):
     return 0
 
 
+def judge(result):
+    """The limits of az/REPORT_restart.md, 28.3, named before the test was played, and what follows from them:
+    {"arm": 0, 1 or 2, "a": {...}, "b": {...}, "b_wastes_fewer": ...}."""
+    none = result["none"]
+    p0 = none["move_limit"] / none["games"]
+    out = {}
+    for name in ("a", "b"):
+        r = result[name]
+        s, leads = r["score"], r["first_leads"]
+        p1 = r["move_limit"] / r["games"]
+        se = math.sqrt(p1 * (1 - p1) / r["games"] + p0 * (1 - p0) / none["games"])
+        checks = {
+            "P1": (r["repetition"]["completed_by"][1] <= 3, "%d games by a repetition the unchanged side completes (at most 3); the changed side completes %d" % (
+                r["repetition"]["completed_by"][1], r["repetition"]["completed_by"][0])),
+            "P2": (s["score"] >= 0.5 - 2 * s["standard_error"], "score %.1f %% ± %.1f (not more than two standard errors under 50 %%)" % (100 * s["score"], 100 * s["standard_error"])),
+            "P3": (leads["a"]["lost"] <= leads["b"]["lost"] + 2, "first leads lost: the changed side %d of %d, the unchanged side %d of %d (at most two more)" % (
+                leads["a"]["lost"], leads["a"]["leads"], leads["b"]["lost"], leads["b"]["leads"])),
+            "P4": (p1 - p0 <= 2 * se, "at the move limit %d of %d, without the change %d of %d (difference %+.1f points, two standard errors %.1f)" % (
+                r["move_limit"], r["games"], none["move_limit"], none["games"], 100 * (p1 - p0), 200 * se)),
+        }
+        out[name] = {"passes": all(ok for ok, _t in checks.values()), "checks": {k: {"holds": bool(ok), "text": t} for k, (ok, t) in checks.items()}}
+    ua, ub = result["a"]["undo"]["a"], result["b"]["undo"]["a"]
+    se = math.sqrt(ua[1] ** 2 + ub[1] ** 2)
+    out["b_wastes_fewer"] = {"holds": bool(ua[0] - ub[0] > 2 * se),
+                             "text": "moves that undo the mover's last, the changed side over the whole game: arm A %.1f %%, arm B %.1f %% (difference %+.1f points, two standard errors %.1f)" % (
+                                 100 * ua[0], 100 * ub[0], 100 * (ub[0] - ua[0]), 200 * se)}
+    if out["a"]["passes"] and out["b"]["passes"]:
+        out["arm"] = 2 if out["b_wastes_fewer"]["holds"] else 1
+    else:
+        out["arm"] = 1 if out["a"]["passes"] else 2 if out["b"]["passes"] else 0
+    return out
+
+
+def judge_main(a):
+    """Prints the judgement and, with --apply, writes the arm into the schedule of the series from --from on."""
+    run = os.path.abspath(a.run)
+    out = folder(run, a.iteration)
+    j = judge(json.load(open(os.path.join(out, "result.json"))))
+    loop.write_json(os.path.join(out, "judgement.json"), j)
+    for name in ("a", "b"):
+        print("arm %s: %s" % (name.upper(), "passes" if j[name]["passes"] else "does not pass"))
+        for k, c in j[name]["checks"].items():
+            print("   %s %s: %s" % (k, "holds" if c["holds"] else "FAILS", c["text"]))
+    print("B clearly wastes fewer plies: %s: %s" % ("yes" if j["b_wastes_fewer"]["holds"] else "no", j["b_wastes_fewer"]["text"]))
+    print("what follows: %s" % {0: "neither arm passes: the run goes on as it was", 1: "arm A goes in", 2: "arm B goes in"}[j["arm"]])
+    if a.apply and j["arm"]:
+        import days
+        days.set_schedule(run, "repetition", a.since, j["arm"])
+        loop.say(run, "repetition in the tree: arm %s from iteration %d on, in self-play and in the matches (az/REPORT_restart.md, section 28)" % ("AB"[j["arm"] - 1], a.since))
+    print("ARM=%d" % j["arm"])
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
-    for name, fn in (("play", play_main), ("read", read_main)):
+    for name, fn in (("play", play_main), ("read", read_main), ("judge", judge_main)):
         p = sub.add_parser(name)
         p.add_argument("--run", required=True)
         p.add_argument("--iteration", type=int, required=True)
         p.add_argument("--games", type=int, default=100)
+        p.add_argument("--apply", action="store_true", help="judge: write the arm into the schedule")
+        p.add_argument("--since", type=int, default=133, help="judge --apply: the first iteration that plays with it")
         p.set_defaults(fn=fn)
     a = ap.parse_args()
     return a.fn(a)
