@@ -4181,3 +4181,169 @@ the hole of 26.1 and 26.2 in the root test is closed.
   iteration 100 on both sides. The old program is kept as `az/build/tk-az.before_roottest`.
 - **What it does not close:** a loss deeper than three plies (the two games of 24.2 were
   lost five deep), and the case of game 0, where all 32 tested moves lose.
+
+## 27. Checkpoints 100, 116 and 132: the run stopped by guard L; the repetitions; the mix
+
+**State on 31 December.** The run stopped itself on 30 December at 15:10, after the
+checkpoint after iteration 132: guard L (20.3) counted 2 of 58 first leads lost in the
+checkpoint's match, 3.4 % against a limit of 3 %. It stays stopped on your word. Nothing was
+changed. Everything below is read from the records, without the GPU. On 25 December a power
+outage cut iteration 96 in its self-play; the run was started again and lost about 80 minutes.
+
+### 27.1 The three checkpoints
+
+The pages are `checkpoints/iter2_0100.md`, `iter2_0116.md`, `iter2_0132.md`.
+
+| Checkpoint | Score against the checkpoint before | At the move limit | By repetition | Without a winner | Plies from the lead to the win | Fixed set within 1,024, without the bonus | with it | L: first leads lost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 84 | 86.0 % ± 3.2 | 6 | 2 | 14 | 597 | 85.0 % | 98.0 % | 0 of 73 |
+| 100 | 78.5 % ± 3.8 | 8 | 3 | 11 | 311 | 89.2 % | 99.2 % | 1 of 69 |
+| 116 | 84.5 % ± 3.3 | 6 | 3 | 9 | 320 | 89.5 % | 99.5 % | 0 of 69 |
+| 132 | 68.5 % ± 4.0 | 7 | 16 | 23 | 296 | 91.5 % | 99.5 % | 2 of 58 |
+
+The network still gains (4.7 standard errors above an even score, 50 of 50 against the
+baseline) and finishing still improves. No tripwire of self-play fired (T9 at most 1.52 %
+in one iteration). What changed at 132 is the 16 games by repetition.
+
+### 27.2 The two lost leads
+
+Both are the checkpoint's own network (iteration 132), and in both it held the lead for a
+long time without ending the game.
+
+- **Game 42** (9,836 plies). One royal each from ply 690, 197 pieces against 48. From ply
+  980 to ply 7,595 **no piece is taken by either side**, and the value stands at 0.85 to
+  0.89 for the network of 132: under the 0.9 from which the bonus acts. The lead by the
+  guard's measure begins at ply 7,548. At ply 9,831 the other side plays a move its prior
+  has at 0.67; at ply 9,832 the root test fires on 32 of 32 tested moves and the game is
+  lost by a win in three. It is the case of 26.1 again (lost five deep, one move before the
+  test sees it). The game was 164 plies from the move limit.
+- **Game 45** (2,701 plies). One royal against two, but 145 pieces against 85 and four
+  times the material. Both networks value it at about 0.9 for the network of 132 from ply
+  900 to ply 2,226. Then, with no capture, the value falls from +0.88 to -0.34 within two
+  plies: the search finds it, the network alone still says +0.85 one ply before. After that
+  the other side takes 60 pieces in 300 plies. The value of both networks was wrong for
+  1,300 plies, or right until one move; the record cannot say which.
+
+**What I take from them.** Neither is a move the bonus chose against a better one, as far
+as the records show. Both are leads that were not finished. The count itself is small: over
+the five checkpoints before, 5 of 369 first leads were lost (1.4 %); at that rate 2 or more
+in 58 comes about one time in five. The guard fired because there were fewer leads (58,
+before 69 to 83), and there were fewer because 16 games ended by repetition.
+
+### 27.3 The sixteen games by repetition
+
+| | |
+| --- | --- |
+| No royal has fallen | 13 of 16 |
+| Ended within 310 plies | 7; within 1,700: 14; the other two at plies 5,092 and 5,620 |
+| The move that completes the fourth occurrence is valued a draw by its search (q = 0.00) | 16 of 16 |
+| The side that completes it values itself at 0 or less | 16 of 16 (median -0.15; from -0.00 to -0.95) |
+| Completed by the network of 132; of 116 | 11; 5 |
+| The other side valued itself above +0.1 at its last search | 11 of 16 (up to +0.77) |
+| A lead that holds, given away | 1 (game 44: the network of 116 led from ply 504) |
+
+So these are not blind shuffles. The search knows the fourth occurrence is a draw
+(`search.cpp`, by the rule), and **the side that is behind, or level, takes the draw**. The
+side ahead lets it: it moves a piece to and fro and comes back to a position for the third
+time; the reply that completes the repetition has a prior near zero, so its 15 simulations
+on the move do not look at it.
+
+**The to and fro has grown, in both networks.** The share of moves that undo the mover's
+own last move, in the first 300 plies of the checkpoint's match:
+
+| Checkpoint | 52 | 68 | 84 | 100 | 116 | 132 |
+| --- | --- | --- | --- | --- | --- | --- |
+| the checkpoint's network | 4.1 % | 2.2 % | 2.9 % | 3.5 % | 5.2 % | 9.7 % |
+| the one before | 2.2 % | 3.1 % | 1.8 % | 3.0 % | 5.8 % | 9.1 % |
+
+(The network of 116 undoes 5.2 % against 100 and 9.1 % against 132: it is the pair, not one
+network.) A match has no noise at the root, which the design names as what keeps self-play
+out of repetition (design v0.3, 5.3). **It no longer keeps self-play out of it:**
+
+| Iterations | O episodes by repetition | M | E | Full games | Moves that undo the last, O and full, first 300 plies |
+| --- | --- | --- | --- | --- | --- |
+| 37 to 84 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.3 % to 1.6 % |
+| 85 to 100 | 0.7 % | 0.2 % | 0.2 % | 0.5 % | 2.3 % to 2.8 % |
+| 101 to 116 | 12.9 % | 3.1 % | 0.6 % | 11.8 % | 3.3 % to 4.7 % |
+| 117 to 124 | 10.6 % | 6.1 % | 0.7 % | 10.8 % | 5.4 % |
+| 125 to 132 | 15.6 % | 7.2 % | 0.9 % | 16.4 % | 4.6 % |
+
+It begins near iteration 100, is at 9 % of the O episodes in iteration 104, and swings
+widely after that (45 % in iteration 111, 3 % in 121, 33 % in 126). In self-play it is the
+same thing as in the match: of 1,036 such episodes of iterations 100 to 132 whose last
+search is recorded, the completing move is valued a draw in all, and the side that
+completes it values itself under 0 in 80 % to 92 %. The episodes are short (median 72 to
+145 plies) and end with the board full.
+
+**What it does to the training.** An episode that ends by repetition has a real result, a
+draw. So about one opening episode in seven now teaches that the position, the board still
+full, is worth 0, and the share of O episodes "with a real result" (27.4) counts them. I
+have not measured what this does to the value; the mean absolute value in the first 300
+plies of O and full episodes went from 0.48 (iteration 100) to 0.41 (132).
+
+**What I do not know.** Why the side ahead began to move to and fro near iteration 100.
+Three things changed shortly before: the mix went from B1 back to B1.5 (iteration 90), the
+root test was closed for untested moves (91), and the episodes had become short and decided
+(27.4). I have no evidence for any of them and name none as the cause.
+
+### 27.4 The numbers for the mix (owed since 24 December)
+
+**Episodes with a real result, and by repetition among them** (means of the iterations):
+
+| Iterations | Mix | O: real | of it repetition | plies | M: real | repetition | plies | E: real | plies | Full: real | plies |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 37 to 52 | B1.5 | 1 % | 0.0 | 510 | 6 % | 0.0 | 501 | 65 % | 545 | 90 % | 2,621 |
+| 53 to 68 | B1, B1.5 | 3 % | 0.0 | 508 | 8 % | 0.0 | 498 | 68 % | 530 | 91 % | 2,407 |
+| 69 to 84 | B1.5 | 33 % | 0.0 | 469 | 21 % | 0.0 | 474 | 75 % | 461 | 98 % | 1,050 |
+| 85 to 89 | B1 | 55 % | 0.2 | 443 | 42 % | 0.0 | 432 | 83 % | 355 | 97 % | 736 |
+| 90 to 100 | B1.5 | 60 % | 0.9 | 427 | 55 % | 0.3 | 393 | 85 % | 314 | 97 % | 694 |
+| 101 to 116 | B1.5 | 73 % | 12.9 | 377 | 69 % | 3.1 | 347 | 86 % | 288 | 96 % | 656 |
+| 117 to 132 | B1.5 | 73 % | 13.1 | 375 | 77 % | 6.7 | 312 | 84 % | 281 | 97 % | 597 |
+
+Less the repetitions, 60 % of the O episodes and 70 % of the M episodes of iterations 117
+to 132 end with a winner inside their horizon of 512 plies; in iterations 37 to 52 it was
+1 % and 6 %.
+
+**Full games of self-play, before and after the first royal falls** (median, quartiles):
+
+| Iterations | Games | A royal falls | Ply of the first fall | Pieces on the board then | Plies from it to the end | Plies of the game | With a winner | By repetition |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 to 36 | 352 | 97 % | 1,419 (542 to 2,558) | 270 | 1,208 (376 to 2,222) | 3,005 | 80 % | 0 |
+| 37 to 52 | 608 | 98 % | 1,041 (418 to 2,015) | 330 | 674 (137 to 1,731) | 2,236 | 90 % | 0 |
+| 53 to 68 | 659 | 98 % | 850 (363 to 1,786) | 337 | 634 (136 to 1,640) | 1,983 | 91 % | 0 |
+| 69 to 84 | 1,602 | 100 % | 358 (202 to 559) | 226 | 167 (47 to 473) | 624 | 98 % | 0 |
+| 85 to 100 | 2,276 | 99 % | 308 (190 to 427) | 196 | 127 (41 to 299) | 464 | 97 % | 12 |
+| 101 to 116 | 2,494 | 89 % | 290 (156 to 383) | 200 | 122 (39 to 300) | 405 | 84 % | 313 |
+| 117 to 132 | 2,790 | 87 % | 311 (209 to 402) | 161 | 103 (33 to 222) | 408 | 84 % | 383 |
+
+A full game of self-play is now 400 plies and no longer 3,000: the first royal falls near
+ply 300 and the game ends some 100 plies later. About half of a full game's plies lie
+before the first fall, as before.
+
+**My proposal for the mix.** The reason that held the mix at B1.5 is gone: episodes from
+the opening and the middle game used to be cut without a result (1 % and 6 % real), and now
+most of them end. The game is decided in its first 300 to 400 plies, and that is where B2
+(O 20, M 40, E 30, full 10) puts the weight. So I propose B2. **But not before the
+repetitions are dealt with:** they sit in the O, the full and the M episodes, and B2 would
+double the O episodes. Until then B1.5.
+
+### 27.5 What I recommend, for your decision
+
+1. **Guard L.** I would not read its firing as a fault of the bonus (27.2). The limit of
+   3 % fires at 2 lost leads whenever fewer than 67 games have a lead. Whether to keep it
+   as it is, or to count it over two checkpoints together, is yours to say; I do not move it.
+2. **The repetitions are the thing to deal with before the run goes on**, in my view. The
+   remedy I would test first is in the search alone and leaves the rule of the game as it
+   is: inside the tree, a position that has already occurred in the game counts as a draw
+   at its next occurrence, not only at the fourth. The side ahead then sees that going back
+   is worth 0 and not its +0.3, and stops going back. It costs no GPU time in play. I have
+   not built it. Before it acts I would name a test with its limits, as before: a match of
+   the network of 132 with the change against itself without, and the count of repetitions
+   and of moves that undo the last in both.
+3. **The mix:** B2 after that, B1.5 until then (27.4).
+4. **Not proposed:** a change to the bonus threshold for games like game 42 (a lead that
+   stands at 0.86 to 0.89 for 6,600 plies). It is one game; the games at the move limit are
+   7 of 100 and not rising.
+
+The scripts of this section are scratch files and not in the repository; the numbers of
+27.4's first table are those of the iterations' `report.json`.
