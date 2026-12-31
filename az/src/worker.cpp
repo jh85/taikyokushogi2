@@ -154,6 +154,8 @@ struct Slot {
     bool waiting = false;        // its search has positions out
     bool last = false;           // that search is of the last position of a truncated episode
     bool full = false;
+    bool opening = false;        // the episode starts from the initial position
+    bool special = false;        // the search is one of the opening's (WorkerOptions::openGumbel, openPriorPlies)
     GameSummary sum;
 };
 
@@ -288,6 +290,10 @@ private:
         g.flags = uint8_t((opt_.endAtBareRoyals ? kGameBareRoyalsEnd : 0) | (opt_.recordFastDetail ? kGameFastDetail : 0) |
                           (opt_.finalSearch ? kGameFinalSearch : 0) | (nearBonus ? kGameNearBonus | kGameNearDetail : 0) |
                           (repetition >= 1 ? kGameRepetitionClaim : 0) | (repetition >= 2 ? kGameRepetitionSeen : 0));
+        const bool cost = opt_.agent[0].params.repetitionCost > 0 || opt_.agent[1].params.repetitionCost > 0;
+        s.opening = job.sfen.empty() && s.ctx.ply == 0;
+        g.flags2 = uint8_t((s.opening && opt_.openGumbelPlies > 0 ? kGame2OpenNoise : 0) | (s.opening && opt_.openPriorPlies > 0 ? kGame2OpenPrior : 0) |
+                           (cost ? kGame2RepetitionCost : 0));
         g.horizon = job.horizon;
         g.moveLimit = uint32_t(opt_.moveLimit);
         g.ctx = s.ctx;
@@ -334,6 +340,16 @@ private:
                 p.m = a.fastM;
                 p.n = a.fastN;
             }
+            s.special = false;
+            if (s.opening && !last && s.ctx.ply < opt_.openPriorPlies) {
+                s.special = true;
+                s.full = false;
+                p.n = 0;
+                p.gumbelScale = 1;
+            } else if (s.opening && !last && s.ctx.ply < opt_.openGumbelPlies) {
+                s.special = true;
+                p.gumbelScale = opt_.openGumbel;
+            }
             s.last = last;
             s.network = a.network;
             s.near = p.nearSlope > 0;
@@ -370,6 +386,7 @@ private:
         const Move m = legal[size_t(r.engineMove)];
         const Sq* caps = legal.capsOf(m);
         s.rec.addSearch(m, caps, r, s.full, detail);
+        if (s.special) s.rec.markOpening();
         s.game->play(m, caps);
         advanceContext(s.ctx, m, caps);
         ++s.plies;
@@ -455,7 +472,7 @@ std::string runWorker(const WorkerOptions& opt, const PieceValues& values, const
     for (const AgentSpec& a : opt.agent)
         if (a.kind == AgentKind::Search && (a.params.m < 1 || a.params.n < 0 || a.fastM < 1 || a.fastN < 0 || a.params.m > 65535 ||
                                             a.params.n > 65535 || a.params.evenVisits < 0 || a.params.evenVisits > 65535 ||
-                                            a.params.nearSlope < 0 || a.params.nearCap < 0 || a.params.repetition < 0 ||
+                                            a.params.nearSlope < 0 || a.params.nearCap < 0 || a.params.repetition < 0 || a.params.repetitionCost < 0 || a.params.repetitionCost > 1 ||
                                             a.params.repetition > 2))
             return "search settings out of range";
     if (opt.endAtBareRoyals && !(opt.bareRoyalTable && opt.bareRoyalTable->loaded())) return "the stop at bare royals needs the bare-royal table";

@@ -87,6 +87,15 @@ struct SearchParams {
     //   as what the rule would give if it were the fourth occurrence (a draw, or the loss of a side
     //   that gave check throughout).
     int repetition = 0;
+    // ---- A test for self-play (az/REPORT_restart.md, section 30): what a draw by repetition is worth
+    // in the search. 0: the rule's draw. c > 0: a fourth occurrence without checks (a plain draw by
+    // the rule) counts in the tree as a draw for a share 1 - c and as a loss for the share c for the
+    // side whose move completes it, and as the win for that share for the other side: win less loss
+    // is -c for the side that completes. So a move that completes the repetition, at the root or
+    // below it, and with SearchParams::repetition the claim of one, are worth -c to their mover. The
+    // rule of the game and the result of a game that ends so are not touched; a repetition by checks
+    // and the convention of repetition 2 keep the rule's result. Never on in a match.
+    float repetitionCost = 0;
 
     // ---- A measurement, not a search (az/python/probe.py), and never on in self-play or a match.
     // Every sampled move gets this many visits and none is dropped; n is ignored. The result then
@@ -221,6 +230,9 @@ private:
     bool safetyPass(int node);
     // SearchParams::repetition: sets claim and claimValue of a node that is prepared and not decided.
     void findClaim(int node);
+    // The result of a fourth occurrence for the side `view`, completed by a move of `completer`: the
+    // rule's, or with SearchParams::repetitionCost what the search counts for it.
+    Wdl fourthOccurrence(const bool all[2], Side view, Side completer) const;
     // Whether the win in 3 by move `w` of `legal` in `p` holds against repetition. pInGame: `p` is the
     // game's present position (else it follows it by one ply that did not capture or promote).
     bool winIn3Exact(Position& p, const MoveList& legal, int w, bool pInGame);

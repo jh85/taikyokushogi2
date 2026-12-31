@@ -160,6 +160,7 @@ void GameRecorder::begin(const GameStart& s) {
     h_.moveLimit = s.moveLimit;
     h_.startSinceIrreversible = uint16_t(std::min(s.ctx.sinceIrreversible, 65535));
     h_.flags = s.flags;
+    h_.flags2 = s.flags2;
     h_.lastKnown = s.ctx.lastKnown;
     h_.lastNcap = uint8_t(std::min<size_t>(s.ctx.lastCaptured.size(), 36));
     h_.lastFrom = uint16_t(s.ctx.lastFrom);

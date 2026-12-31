@@ -81,7 +81,7 @@ struct GameHeader {
     uint8_t flags;               // kGame...
     uint8_t lastKnown;           // the move before the start position (engine squares), if known
     uint8_t lastNcap;
-    uint8_t reserved;
+    uint8_t flags2;              // kGame2... (0 in the records before 2026-12-31)
     uint16_t lastFrom, lastTo;
     uint16_t lastCaptured[36];
     AgentRecord agent[2];
@@ -99,6 +99,10 @@ constexpr uint8_t kGameNearDetail = 16;
 // An agent searched with SearchParams::repetition 1 or more (the claim of a fourth occurrence), 2 (a
 // position that has occurred before counts as its fourth occurrence in the tree).
 constexpr uint8_t kGameRepetitionClaim = 32, kGameRepetitionSeen = 64;
+// GameHeader::flags2. The opening of an episode from the initial position was played otherwise
+// (WorkerOptions::openGumbel, openPrior; its plies have kPlyOpening); an agent searched with
+// SearchParams::repetitionCost.
+constexpr uint8_t kGame2OpenNoise = 1, kGame2OpenPrior = 2, kGame2RepetitionCost = 4;
 
 struct PlyRecord {
     uint16_t from, to, mid[3];   // the move, as the engine's Move (engine squares)
@@ -116,6 +120,7 @@ struct PlyRecord {
 constexpr uint8_t kPlyEngine = 16;
 constexpr uint8_t kPlyFull = 1;              // searched with the full settings
 constexpr uint8_t kPlyDetail = 2;            // logits and visited moves are in the pool
+constexpr uint8_t kPlyOpening = 8;           // played with the settings of the opening (WorkerOptions::openGumbel, openPrior)
 constexpr uint8_t kPlyNoMove = 4;            // no move was played: the search of the last position
 
 struct DetailHeader {
@@ -138,7 +143,7 @@ constexpr char kGameMagic[8] = {'T', 'K', 'G', 'A', 'M', 'E', '0', '1'};
 struct GameStart {
     uint64_t seed = 0;
     uint32_t job = 0, archiveId = 0;
-    uint8_t startKind = 0, senteAgent = 0, flags = 0;
+    uint8_t startKind = 0, senteAgent = 0, flags = 0, flags2 = 0;
     uint32_t horizon = 0, moveLimit = 0;
     Context ctx;                 // of the start position
     std::string sfen;
@@ -149,6 +154,7 @@ struct GameStart {
 class GameRecorder {
 public:
     void begin(const GameStart& start);
+    void markOpening() { if (!plies_.empty()) plies_.back().flags |= kPlyOpening; }   // the ply just added
     void addSearch(const Move& m, const Sq* caps, const SearchResult& r, bool full, bool detail);
     void addEngine(const Move& m, const Sq* caps, int engineIndex, int legal);
     void addFinal(const SearchResult& r, bool full, bool detail);     // the search of the last position; no move

@@ -463,6 +463,101 @@ static void testRepetitionInTree(const PieceValues& v) {
     }
 }
 
+// What a draw by repetition is worth in the search (SearchParams::repetitionCost, a test for self-play).
+static void testRepetitionCost(const PieceValues& v) {
+    Encoder enc(v);
+    Search s(v, enc);
+    MoveList legal;
+    std::vector<Alias> aliases;
+    auto play = [&](Game& game, const char* const* cycle, int plies) {
+        for (int ply = 0; ply < plies; ++ply) {
+            generateLegal(game.pos, legal, &aliases);
+            const int i = findMove(legal, aliases, cycle[ply % 4]);
+            CHECK(i >= 0);
+            if (i < 0) return false;
+            game.play(legal[size_t(i)], legal.capsOf(legal[size_t(i)]));
+            CHECK(!game.status().over);
+        }
+        return true;
+    };
+    auto near = [](float a, float b) { return std::fabs(a - b) < 1e-6f; };
+    SearchParams p;
+    p.m = 64;
+    p.n = 512;
+    p.rootTest = false;
+    p.rootWins = false;
+    p.gumbelScale = 0;
+    p.repetitionCost = 0.25f;
+    const Position pos = build(SENTE, {{"20r", "KI"}, {"10a", "ki"}, {"30jj", "PA"}, {"1a", "pa"}});
+    const char* cycle[4] = {"20r20s", "10a10b", "20s20r", "10b10a"};
+    // ---- At the root. After eleven plies Gote is to move and 10b10a completes the fourth occurrence.
+    // The move is worth -0.25 to Gote, with the claim of arm A and without; Gote, losing by the
+    // stand-in, still plays it. The game that ends so is a draw as before.
+    for (int arm = 0; arm <= 1; ++arm) {
+        Game game(pos);
+        if (!play(game, cycle, 11)) return;
+        p.repetition = arm;
+        Rng rng(7);
+        const SearchResult r = run(s, game, Context(), p, rng, losingNet(GOTE));
+        const RootMove* back = rootMoveNamed(s, r, "10b10a");
+        CHECK(back && back->visits > 0);
+        if (!back) return;
+        CHECK(back->q.w == 0 && near(back->q.d, 0.75f) && near(back->q.l, 0.25f));
+        CHECK(moveName(s, r) == "10b10a");
+        CHECK(r.raw.l > 0.9f);                              // the root's own value is the network's
+        generateLegal(game.pos, legal, &aliases);
+        const int i = findMove(legal, aliases, "10b10a");
+        game.play(legal[size_t(i)], legal.capsOf(legal[size_t(i)]));
+        const Status st = game.status();
+        CHECK(st.over && st.winner < 0 && st.reason == EndReason::RepetitionDraw);
+    }
+    // A side that the stand-in puts ahead of -0.25 does not play it: with Gote winning it plays on.
+    {
+        Game game(pos);
+        if (!play(game, cycle, 11)) return;
+        p.repetition = 1;
+        Rng rng(7);
+        const SearchResult r = run(s, game, Context(), p, rng, losingNet(SENTE));
+        CHECK(moveName(s, r) != "10b10a");
+    }
+    // ---- Below the root, with the claim. After ten plies Sente is to move; if it goes back, Gote can
+    // complete the fourth occurrence, which is worth -0.25 to Gote: the move back is worth +0.25 to Sente.
+    {
+        Game game(pos);
+        if (!play(game, cycle, 10)) return;
+        p.repetition = 1;
+        Rng rng(7);
+        const SearchResult r = run(s, game, Context(), p, rng, losingNet(SENTE));
+        const RootMove* back = rootMoveNamed(s, r, "20s20r");
+        CHECK(back && back->visits > 0);
+        if (!back) return;
+        // Gote wins by the stand-in, so its claim is not what counts: the move back loses for Sente.
+        CHECK(back->q.l > 0.5f);
+        Game game2(pos);
+        if (!play(game2, cycle, 10)) return;
+        Rng rng2(7);
+        const SearchResult r2 = run(s, game2, Context(), p, rng2, losingNet(GOTE));
+        const RootMove* back2 = rootMoveNamed(s, r2, "20s20r");
+        CHECK(back2 && back2->visits > 0);
+        if (!back2) return;
+        // Gote loses by the stand-in and has the claim, at its cost: exactly +0.25 for Sente.
+        CHECK(near(back2->q.w, 0.25f) && near(back2->q.d, 0.75f) && back2->q.l == 0);
+    }
+    // ---- A repetition by checks keeps the rule's result: the checking side's move back is a loss.
+    {
+        const Position chk = build(SENTE, {{"30jj", "KI"}, {"10f", "RO"}, {"12a", "ki"}});
+        const char* cyc[4] = {"10f12f", "12a10a", "12f10f", "10a12a"};
+        Game game(chk);
+        if (!play(game, cyc, 10)) return;
+        p.repetition = 1;
+        Rng rng(7);
+        const SearchResult r = run(s, game, Context(), p, rng, losingNet(GOTE));
+        const RootMove* back = rootMoveNamed(s, r, "12f10f");
+        CHECK(back != nullptr);
+        if (back && back->visits) CHECK(back->q.l == 1 && back->q.w == 0);
+    }
+}
+
 // The royal-safety pass below the root counts the occurrences exactly (2026-12-31): a move that leaves
 // the royal capturable is a proven loss and has no prior unless the position after it has occurred
 // three times. Here it has occurred twice, at a node below the root, and the move must not be visited.
@@ -955,6 +1050,7 @@ int main() {
     testRepetition(v);
     testWinIn3AndRepetition(v);
     testRepetitionInTree(v);
+    testRepetitionCost(v);
     testSafetyCountsExactly(v);
     testAids(v);
     testRootTest(v);

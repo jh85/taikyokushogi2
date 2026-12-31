@@ -16,7 +16,7 @@ AGENT = np.dtype([("kind", "u1"), ("root_test", "u1"), ("sample_from_improved", 
 HEADER = np.dtype([("size", "<u4"), ("ply_count", "<u4"), ("pool_bytes", "<u4"), ("seed", "<u8"), ("job", "<u4"),
                    ("archive_id", "<u4"), ("start_kind", "u1"), ("sente_agent", "u1"), ("end", "u1"), ("winner", "i1"),
                    ("start_ply", "<u4"), ("horizon", "<u4"), ("move_limit", "<u4"), ("start_since_irreversible", "<u2"),
-                   ("flags", "u1"), ("last_known", "u1"), ("last_ncap", "u1"), ("reserved", "u1"), ("last_from", "<u2"),
+                   ("flags", "u1"), ("last_known", "u1"), ("last_ncap", "u1"), ("flags2", "u1"), ("last_from", "<u2"),
                    ("last_to", "<u2"), ("last_captured", "<u2", (36,)), ("agent", AGENT, (2,)), ("start_sfen_bytes", "<u2"),
                    ("final_sfen_bytes", "<u2")])
 PLY = np.dtype([("from", "<u2"), ("to", "<u2"), ("mid", "<u2", (3,)), ("n_land", "u1"), ("promote", "u1"), ("ncap", "u1"),
@@ -35,10 +35,13 @@ GAME_BARE_ROYALS_END, GAME_FAST_DETAIL, GAME_FINAL_SEARCH = 1, 2, 4
 GAME_NEAR_BONUS, GAME_NEAR_DETAIL = 8, 16
 # an agent searched with repetition in the tree: the claim of a fourth occurrence; a position seen before counts as its fourth
 GAME_REPETITION_CLAIM, GAME_REPETITION_SEEN = 32, 64
+# header["flags2"]: the opening of an episode from the initial position was played with other noise, or its first
+# plies drawn from the prior (their plies have PLY_OPENING); an agent searched with a cost of the draw by repetition
+GAME2_OPEN_NOISE, GAME2_OPEN_PRIOR, GAME2_REPETITION_COST = 1, 2, 4
 # ply["kind"]: the RootKind of a search, or an engine player's move
 KIND_SEARCHED, KIND_WIN1, KIND_WIN3, KIND_ALL_LOSE, KIND_NO_MOVE, KIND_ENGINE = 0, 1, 2, 3, 4, 16
 # ply["flags"]
-PLY_FULL, PLY_DETAIL, PLY_NO_MOVE = 1, 2, 4
+PLY_FULL, PLY_DETAIL, PLY_NO_MOVE, PLY_OPENING = 1, 2, 4, 8
 NOT_KNOWN = 0xFFFF      # ply["sorted"] of an engine player's move
 
 

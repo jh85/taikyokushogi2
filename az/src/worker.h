@@ -76,6 +76,13 @@ struct WorkerOptions {
     // A truncated episode ends with a full search of its last position (not played), so that the
     // record has a value to bootstrap from.
     bool finalSearch = true;
+    // Training options for the opening of self-play (az/REPORT_restart.md, 29.3), off by default, for the
+    // episodes that start from the initial position only; the plies are those of the game.
+    // openGumbel: the scale of the noise at the root in the plies before openGumbelPlies (after them
+    // the agent's own). openPriorPlies: the plies before it are drawn from the network's prior without
+    // a search (no simulations, noise 1, recorded as fast searches without detail).
+    float openGumbel = 0;
+    int openGumbelPlies = 0, openPriorPlies = 0;
     bool recordFastDetail = false;       // also keep logits and visited moves of the fast searches
     // For the measurement SearchParams::evenVisits: a CSV file with a line for every sampled move of
     // every search that has a trace. Empty: none.

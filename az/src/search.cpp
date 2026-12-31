@@ -125,6 +125,12 @@ bool Search::winIn3Exact(Position& p, const MoveList& legal, int w, bool pInGame
     return exact;
 }
 
+Wdl Search::fourthOccurrence(const bool all[2], Side view, Side completer) const {
+    const float c = params_.repetitionCost;
+    if (c > 0 && !all[SENTE] && !all[GOTE]) return view == completer ? Wdl{0, 1 - c, c} : Wdl{c, 1 - c, 0};
+    return repetitionResult(all, view);
+}
+
 bool Search::decide(int node) {
     Node& nd = *nodes_[size_t(node)];
     const Side x = nd.pos.stm;
@@ -141,7 +147,7 @@ bool Search::decide(int node) {
     int before = 0;
     if (nd.parent >= 0 && !nd.irreversibleIn) {
         before = occurrencesBefore(nd.pos, nd.parent, nd.checkIn, all);
-        if (before >= 3) return set(repetitionResult(all, x));
+        if (before >= 3) return set(fourthOccurrence(all, x, other(x)));   // the move into the node completed it
         nd.ctx.occurrences = before + 1;
     }
     // Not a rule, but exact: the mover captures all royals with its next move.
@@ -182,7 +188,7 @@ void Search::findClaim(int node) {
         const bool ends = occurrencesBefore(claimPos_, node, (nd.enc.flags[i] & kFlagCheck) != 0, all) >= 3;
         unmakeMove(claimPos_, u);
         if (!ends) continue;
-        const Wdl r = repetitionResult(all, x);
+        const Wdl r = fourthOccurrence(all, x, x);
         if (!nd.claim || r.scalar() > nd.claimValue.scalar()) {
             nd.claim = true;
             nd.claimValue = r;
