@@ -589,6 +589,7 @@ int playMain(Args a) {
         // a test for self-play (SearchParams::repetitionCost): a draw by repetition is worth -C in the search to the side that completes it
         else if (opt == "--repetition-cost") sp.repetitionCost = float(std::atof(a.value(opt)));
         // training options for the opening of the episodes from the initial position (WorkerOptions::openGumbel, openPriorPlies)
+        else if (opt == "--mark-repetition") w.markRepetition = true;       // a measurement
         else if (opt == "--open-gumbel") w.openGumbel = float(std::atof(a.value(opt)));
         else if (opt == "--open-gumbel-plies") w.openGumbelPlies = std::atoi(a.value(opt));
         else if (opt == "--open-prior-plies") w.openPriorPlies = std::atoi(a.value(opt));
@@ -735,6 +736,7 @@ int main(int argc, char** argv) {
                      "                  [--repetition 0|1|2] [--b-repetition 0|1|2]   (repetition in the tree; of agent b alone)\n"
                      "                  [--repetition-cost C]   (a test for self-play: a draw by repetition is worth -C in the search to the side that completes it)\n"
                      "                  [--open-gumbel X --open-gumbel-plies K] [--open-prior-plies K]   (training options: the opening of the episodes from the initial position)\n"
+                     "                  [--mark-repetition]   (a measurement: the record marks the plies at which the mover could complete a fourth occurrence)\n"
                      "players: random, avoid, nomate, baseline\n"
                      "agents: net[:ID] (the network with the search), policy[:ID] (the network's policy alone), or a player\n");
         return 2;

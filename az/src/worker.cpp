@@ -385,7 +385,9 @@ private:
         const MoveList& legal = s.search->rootLegal();
         const Move m = legal[size_t(r.engineMove)];
         const Sq* caps = legal.capsOf(m);
+        const bool couldRepeat = opt_.markRepetition && s.search->rootCanRepeat();
         s.rec.addSearch(m, caps, r, s.full, detail);
+        if (couldRepeat) s.rec.markCouldRepeat();
         if (s.special) s.rec.markOpening();
         s.game->play(m, caps);
         advanceContext(s.ctx, m, caps);

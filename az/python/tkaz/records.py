@@ -42,6 +42,7 @@ GAME2_OPEN_NOISE, GAME2_OPEN_PRIOR, GAME2_REPETITION_COST = 1, 2, 4
 KIND_SEARCHED, KIND_WIN1, KIND_WIN3, KIND_ALL_LOSE, KIND_NO_MOVE, KIND_ENGINE = 0, 1, 2, 3, 4, 16
 # ply["flags"]
 PLY_FULL, PLY_DETAIL, PLY_NO_MOVE, PLY_OPENING = 1, 2, 4, 8
+PLY_COULD_REPEAT = 32   # a measurement (tk-az play --mark-repetition): the mover had a move that completes a fourth occurrence
 NOT_KNOWN = 0xFFFF      # ply["sorted"] of an engine player's move
 
 

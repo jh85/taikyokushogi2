@@ -165,6 +165,22 @@ bool Search::prepare(int node) {
     return true;
 }
 
+bool Search::rootCanRepeat() {
+    Node& root = *nodes_[0];
+    if (game_->keptPositions() < 5) return false;      // too few positions that can occur again for a fourth occurrence
+    claimPos_ = root.pos;
+    for (size_t i = 0; i < root.legal.size(); ++i) {
+        const Move& m = root.legal[i];
+        if (m.ncap || m.promote) continue;
+        Undo u;
+        makeMove(claimPos_, m, root.legal.capsOf(m), u);
+        const bool ends = game_->seen(claimPos_).count >= 3;
+        unmakeMove(claimPos_, u);
+        if (ends) return true;
+    }
+    return false;
+}
+
 void Search::findClaim(int node) {
     Node& nd = *nodes_[size_t(node)];
     nd.claim = false;

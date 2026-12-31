@@ -121,6 +121,8 @@ constexpr uint8_t kPlyEngine = 16;
 constexpr uint8_t kPlyFull = 1;              // searched with the full settings
 constexpr uint8_t kPlyDetail = 2;            // logits and visited moves are in the pool
 constexpr uint8_t kPlyOpening = 8;           // played with the settings of the opening (WorkerOptions::openGumbel, openPrior)
+// A measurement (WorkerOptions::markRepetition): the mover had a legal move that completes a fourth occurrence.
+constexpr uint8_t kPlyCouldRepeat = 32;
 constexpr uint8_t kPlyNoMove = 4;            // no move was played: the search of the last position
 
 struct DetailHeader {
@@ -154,6 +156,7 @@ struct GameStart {
 class GameRecorder {
 public:
     void begin(const GameStart& start);
+    void markCouldRepeat() { if (!plies_.empty()) plies_.back().flags |= kPlyCouldRepeat; }
     void markOpening() { if (!plies_.empty()) plies_.back().flags |= kPlyOpening; }   // the ply just added
     void addSearch(const Move& m, const Sq* caps, const SearchResult& r, bool full, bool detail);
     void addEngine(const Move& m, const Sq* caps, int engineIndex, int legal);

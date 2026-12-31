@@ -83,6 +83,8 @@ struct WorkerOptions {
     // a search (no simulations, noise 1, recorded as fast searches without detail).
     float openGumbel = 0;
     int openGumbelPlies = 0, openPriorPlies = 0;
+    // A measurement: a ply at which the mover had a move that completes a fourth occurrence gets kPlyCouldRepeat.
+    bool markRepetition = false;
     bool recordFastDetail = false;       // also keep logits and visited moves of the fast searches
     // For the measurement SearchParams::evenVisits: a CSV file with a line for every sampled move of
     // every search that has a trace. Empty: none.

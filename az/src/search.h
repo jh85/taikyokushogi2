@@ -180,6 +180,9 @@ public:
     // The engine's legal move list of the root, and the sorted list.
     const MoveList& rootLegal() const { return nodes_[0]->legal; }
     const Encoded& rootEncoded() const { return nodes_[0]->enc; }
+    // A measurement: whether the mover of the root has a legal move that completes a fourth occurrence
+    // (one that neither captures nor promotes). Only while the game is as it was at start().
+    bool rootCanRepeat();
 
     // The visit schedule of sequential halving: for `candidates` moves and n simulations, how many
     // moves are considered in each phase and how many visits each of them gets there.
