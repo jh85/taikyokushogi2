@@ -4636,3 +4636,176 @@ beside the run, or before an iteration.
 
 An arm passes with Q1 and Q2. If N20 passes I would take N20; else N30; else P8. Whether
 the arm that passes goes into the run at once or after a checkpoint is yours to say.
+
+### 29.5 The test played: N20 passes and is in from iteration 136
+
+Played 31 December, 11:16 to 11:32, beside the run on GPU 0 (`az/python/opening_test.py`,
+`RUN/probe/opening/0132`): the network of iteration 132 with its head, the settings of
+self-play of iteration 133, 200 episodes from the initial position in each arm, cut at ply
+64, the same jobs and seed.
+
+| | now | N20 | N30 | P8 |
+| --- | --- | --- | --- | --- |
+| Different positions at ply 20 (the most frequent) | 40 of 200 (31) | 200 (1) | 200 (1) | 200 (1) |
+| at ply 50 | 197 (2) | 200 | 200 | 200 |
+| The position where the special plies end, by the 8 searches after it: mean absolute value | | 0.140 | 0.195 | 0.052 |
+| beyond 0.3 | | 9 % | 21 % | 1 % |
+| The same at ply 8: mean, beyond 0.3 | 0.019, 0 % | 0.064, 0 % | 0.064, 0 % | 0.052, 1 % |
+| at ply 20 | 0.097, 0 % | 0.140, 9 % | 0.140, 10 % | 0.105, 6 % |
+| at ply 30 | 0.185, 23 % | 0.183, 20 % | 0.195, 21 % | 0.176, 18.5 % |
+| The move played in the special plies: the prior's first, among its first three | 81 %, 99 % (plies 0 to 19) | 50 %, 70 % | 49 %, 70 % | 39 %, 51 % |
+| Moves that undo the mover's last | 3.2 % | 2.3 % | 1.9 % | 2.0 % |
+
+By the limits of 29.4: **N20 passes** (Q1: 200 and 200; Q2: 0.140, at most 0.15, and 9 %,
+at most 15 %). **N30 does not** (Q2: 0.195 and 21 %). **P8 passes** (0.052 and 1 %). By the
+order you gave, **N20 is taken**.
+
+What the limits did not ask and I should say:
+
+- N20 passes Q2 narrowly (0.140 against 0.15). The positions it reaches at ply 20 are
+  valued further from level than those of the arm `now` (0.097), as one expects of moves
+  the search would not have chosen; none is beyond 0.5.
+- N30's failure says little about N30. At ply 30 every arm is at 0.18 to 0.19 with about
+  20 % beyond 0.3, the arm `now` included: by then the search's values of this network have
+  spread whatever the opening was. Q2 at ply 30 was a limit the present play does not meet
+  either; I named it without having looked.
+- P8 gives the same 200 different positions with positions nearer to level, and its eight
+  plies give no policy targets. It was third in the order and was not needed.
+
+**In the run.** The schedule of the series has `"opening": {"136": {"gumbel": 1.0,
+"plies": 20}}`: **from iteration 136 on**, the episodes that start from the initial
+position (O and full) are searched with the noise at its full scale before ply 20 of the
+game, and as before after it. Iteration 135 was already playing (since 10:56) and is as
+before. The run's program was replaced at 11:32 by the one of 30.1 (the old one kept as
+`az/build/tk-az.before_opening`); with the options off it plays byte for byte as the old
+one. Every iteration now reports "the opening": the episodes from the initial position,
+their different positions at ply 20 and the most frequent, and how many of them ended by
+repetition. For the last three iterations, from the records:
+
+| Iteration | Episodes from the initial position | Different positions at ply 20 (the most frequent) | Ended by repetition |
+| --- | --- | --- | --- |
+| 132 | 410 | 75 (70) | 42 (10.2 %) |
+| 133 (arm A in) | 382 | 54 (73) | 46 (12.0 %) |
+| 134 | 412 | 77 (86) | 21 (5.1 %) |
+
+By start: iteration 133 O 13.0 %, M 4.3 %, E 0.3 %, full 10.2 %; iteration 134 O 5.5 %,
+M 5.9 %, E 0.7 %, full 4.5 % (125 to 132: O 8.5 % to 32.7 %). As you say, two iterations
+tell nothing about arm A.
+
+## 30. The value of a draw by repetition in self-play: the option, its test and its limits
+
+**Decided by you on 31 December (third message):** arm A stays in. The opening test of 29.4
+is played beside the run and the arm that passes goes in by itself (29.5). A cost of the
+draw by repetition is built now and tested as self-play, not as a match; it does not go
+into the run, you decide with the numbers. One look from the records comes with it (30.5).
+The rule for B2 stays. The run itself was restarted after the reboot at 10:56 on 31
+December with iteration 135; nothing was lost (it had stopped itself after iteration 134).
+
+### 30.1 What was built
+
+`SearchParams::repetitionCost` (`az/src/search.h`), `tk-az play --repetition-cost C`, off
+by default. With C > 0, **in the search only**, a fourth occurrence without checks (a
+plain draw by the rule) counts as a draw for the share 1 - C and as a loss for the share C
+for the side whose move completes it, and as a win for that share for the other side: win
+less loss is -C for the side that completes. It acts in two places:
+
+- a move that completes the fourth occurrence, at the root or below it, is worth -C to its
+  mover (not 0);
+- the claim of arm A: a node whose mover can complete a fourth occurrence is worth at
+  least -C to that mover (not at least 0).
+
+**Not touched:** the rule of the game; the result of an episode that does end by
+repetition (a draw, recorded as before); a repetition by checks (the rule's loss and win);
+a draw when both sides gave check throughout; arm B's convention; the matches and every
+test of strength (the option is never given to them, and agent b of `--b-match` has it
+off). A record says in a new byte of flags that an agent searched with it.
+
+**Your three questions.**
+
+- **The stored search values hold the cost.** It is in the tree, not in the choice alone:
+  where a completing move or a claim is reached by the visits of a root, the values that
+  are backed up contain -C in place of 0, and so do the three values a ply records (the
+  value of the move played, the root's mixed value) and the values of the moves the search
+  looked at. The network's own value of the root is as before.
+- **The policy target holds it too, and that is how the option is meant to act.** The
+  target is built from the recorded priors and the recorded values of the visited moves,
+  so a completing move, and a move that walks into a claim of the opponent's that the
+  opponent would take, get less of it or more of it by C.
+- **The value target is touched, a little, and not through the result.** An episode by
+  repetition still ends in a draw. But the value target of a position is the lambda-return
+  over the search's values of the plies after it (each ply 1/128 of what is left), and a
+  cut episode ends in the mean of the search's values of its last 16 plies. Where those
+  values hold the cost, the target does. The size at one ply is at most C times the share
+  of the root's visits that end in a completion or a claim; it is there only at plies
+  where a fourth occurrence is within the tree's reach. The test counts the plies at which
+  the completing move was there at all (30.4). If you want the value target wholly
+  untouched, the search has to carry two sums, one for the choice and one to record, as
+  the bonus for the nearer win does at the root; that is not built.
+
+**Tests** (`testRepetitionCost` in `az/tests/test_search.cpp`): the completing move at the
+root is worth exactly -C with and without arm A, a side at a loss still plays it, a side
+ahead of -C does not, and the game it ends is a draw by the rule; below the root the claim
+is worth exactly -C to its mover; a repetition by checks keeps the rule's result. All
+three test programs pass. **With every new option off the program plays as the run's:** 40
+games of self-play settings on the stand-in network are byte for byte the same, game by
+game, without and with arm A.
+
+Built with it, off by default as well:
+
+- the two options for the opening of 29.3 (`--open-gumbel X --open-gumbel-plies K`,
+  `--open-prior-plies K`), for episodes that start from the initial position only; their
+  plies are marked in the record;
+- a measurement, `--mark-repetition`: the record marks every ply at which the mover had a
+  legal move that completes a fourth occurrence. It changes nothing in play (the same 40
+  games are the same byte for byte). The stand-in games have no such ply, so the mark is
+  checked in the test itself: the last ply of every episode that ends by repetition must
+  carry it, and 30.4 says how many do not.
+
+### 30.2 The test
+
+The network of iteration 132 with its head, the settings of self-play of iteration 133
+(noise 0.25, arm A, the bonus), 400 episodes from the initial position in each arm, cut at
+ply 512, the same jobs and the same seed in every arm, all opened as the arm of 29.5:
+
+| Arm | The draw by repetition in the search |
+| --- | --- |
+| c0 | 0 (the run as it is) |
+| c1 | -0.1 for the side that completes it |
+| c2 | -0.2 |
+
+400 and not fewer: network 132 played iteration 133, where 13 % of the O episodes ended by
+repetition; with 400 episodes a halving is about three standard errors. It is about 160,000
+plies an arm, the three arms side by side on GPU 0 beside the run
+(`az/python/draw_test.py`, into `RUN/probe/draw/0132`).
+
+### 30.3 The limits, named before it is played
+
+An arm with a cost is held to all of these, each against arm c0. "Two standard errors" is
+of the difference between the two arms, over the episodes.
+
+- **(a) The repetitions, as a whole.** The share of episodes ended by repetition, whoever
+  completes them, is at most half of c0's, and lower by more than two standard errors.
+- **(b) The plies are not spent another way.**
+  - b1: the share of plies whose move leads to a position the episode has already seen is
+    not higher by more than two standard errors;
+  - b2: the share of moves that undo the mover's last is not higher by more than two
+    standard errors;
+  - b3: the share of episodes with a royal captured before the cut, and the share with one
+    captured by ply 256, are neither lower by more than two standard errors.
+  The ply of the first royal captured is reported (quartiles) without a limit: the
+  episodes that no longer end by repetition go on and capture late, so the arms' medians
+  are not of the same episodes.
+- **(c) Declining does not cost more than c.** Over the plies at which the completing move
+  was there and was not played: the mover's search value 16 plies later less its value at
+  that ply is, in the mean, not under -c. (After the end of the episode the result stands
+  for the later value: a win 1, a loss -1, no winner 0; in an episode cut before, the
+  mover's last search.) Reported next to it: the same by the value at the ply, for the
+  first such ply of an episode alone, and for c0, where a side declines too when it is
+  ahead.
+
+**Reported for all arms, no limit:** the moves that undo the mover's last, divided into
+those that lead back into a position the episode has seen (the only ones the option can
+act on) and those that are one side's alone; the different positions at ply 20; how the
+episodes end; the plies of the episodes by repetition.
+
+**Nothing follows by itself.** The option does not go into the run; you decide.
