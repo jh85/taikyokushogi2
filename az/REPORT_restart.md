@@ -4440,3 +4440,58 @@ errors of the difference. If neither passes, the run goes on as it was.
 **In the run:** the schedule gets `"repetition": {"133": K}`; self-play and both sides of
 the checkpoint's matches play with it. The finishing runs on the fixed set stay as they
 are, so that condition (2′) means what it meant.
+
+### 28.6 Look one: why the side ahead goes to and fro
+
+From the records of self-play, iterations 125 to 132 (and 69 to 76 for comparison): the
+fully searched plies in which the search chose among two or more visited moves and the
+move played takes nothing. A move **undoes** if it takes the piece back to the square it
+came from with the mover's last move. First 300 plies of the game, by the search's value
+for the mover:
+
+| Value for the mover | Undoing moves, share of the quiet moves (69 to 76) | Where it undoes: the played move has the highest value of those visited | elsewhere | Played less the best other visited move, median: where it undoes | elsewhere | The played move is the prior's first: where it undoes | elsewhere |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| under -0.1 | 8.0 % (0.8 %) | 27 % | 34 % | -0.016 | -0.007 | 64 % | 38 % |
+| -0.1 to +0.1 | 11.1 % (0.8 %) | 18 % | 32 % | -0.024 | -0.016 | 64 % | 47 % |
+| +0.1 to +0.5 | 6.3 % (1.0 %) | 25 % | 42 % | -0.030 | -0.010 | 53 % | 31 % |
+| +0.5 to +0.9 | 5.0 % (1.2 %) | 20 % | 33 % | -0.024 | -0.013 | 66 % | 41 % |
+| +0.9 or more | 2.6 % (1.9 %) | 17 % | 20 % | -0.006 | -0.002 | 74 % | 46 % |
+
+**The answer to your question is no.** Where the mover goes back, its other sampled moves
+are not all lower: a visited move with a higher value is there more often than elsewhere,
+and the move back is worth 0.02 to 0.03 less than the best of them at the median. What
+carries the move back is the prior: it is the prior's first move in 53 % to 74 % of these
+positions (31 % to 47 % elsewhere), with a prior of 0.20 to 0.24. The values of the
+visited moves lie close together (the others are lower by 0.02 or more in about 60 %, as
+elsewhere), and among moves that close the prior decides. So it is not waiting because
+every move that commits looks worse. It is a habit of the policy that the search does not
+contradict, and the policy target then confirms it. It is also not a matter of the side
+ahead alone: the share is highest in level positions and for the side behind.
+
+A limit of this look: only fully searched plies have their moves recorded (a quarter of
+them), and I cannot tell from the record which of the other moves "commit".
+
+### 28.7 Look two: does self-play still explore the opening
+
+Episodes from the opening position (O and full), the noise at the root 0.25 throughout:
+
+| Iteration | Episodes | Different positions at ply 20 (the most frequent) | at ply 50 | at ply 100 | Plies 0 to 19: the move played is the prior's first | in its first three | The first's prior | Plies 20 to 49: first | first three | Plies 50 to 99: first | first three |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 36 | 226 | 226 (1) | 226 | 226 | 13 % | 19 % | 0.09 | 29 % | 37 % | 26 % | 35 % |
+| 52 | 238 | 238 (1) | 238 | 238 | 21 % | 38 % | 0.13 | 26 % | 36 % | 28 % | 37 % |
+| 84 | 367 | 286 (9) | 367 | 367 | 68 % | 87 % | 0.40 | 55 % | 81 % | 51 % | 75 % |
+| 100 | 399 | 276 (15) | 398 of 398 | 395 of 395 | 66 % | 94 % | 0.41 | 53 % | 79 % | 52 % | 77 % |
+| 116 | 411 | 229 (15) | 410 of 411 | 399 of 399 | 74 % | 91 % | 0.43 | 55 % | 77 % | 50 % | 74 % |
+| 132 | 410 | **75 (70)** | 387 of 401 | 390 of 390 | 80 % | 99 % | 0.54 | 63 % | 86 % | 45 % | 72 % |
+
+(The played move's rank is of fully searched plies only.)
+
+**It explores the first twenty plies hardly any more.** At iteration 132 the 410 episodes
+are in 75 different positions at ply 20, and 70 of them in one; in the first twenty plies
+the move played is among the prior's first three in 99 % of the searches. By ply 50 the
+episodes have come apart again (387 different positions of 401), and by ply 100 all are
+different. The narrowing begins between iterations 52 and 84, with the sharper policy
+(the first move's prior 0.13, then 0.40, now 0.54), and it has fallen steeply between 116
+and 132. Nothing is proposed here; the noise is yours to change. What I would watch is
+the first number, and whether the games by repetition follow it: an opening that is
+always the same is one both sides know to be level.
