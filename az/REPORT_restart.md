@@ -4809,3 +4809,61 @@ act on) and those that are one side's alone; the different positions at ply 20; 
 episodes end; the plies of the episodes by repetition.
 
 **Nothing follows by itself.** The option does not go into the run; you decide.
+
+### 30.5 The look from the records: the zero point of the value does not move
+
+`az/python/zero_point.py`, no GPU. For every iteration from 101 to 132 (133 and 134 are in
+the file as well), over the episodes from the initial position (O and full, the episodes
+of 29.2): the mean of the search's value for the mover (the root's mixed value, win less
+loss) over the searched plies 20 to 99 at which its absolute value is under 0.2; about
+19,000 such plies an iteration.
+
+| Over iterations 101 to 132 | Mean | Lowest, highest iteration | Standard deviation over the iterations | Correlation with the share of episodes by repetition |
+| --- | --- | --- | --- | --- |
+| Both sides together | -0.005 | -0.009, +0.001 | 0.002 | -0.36 |
+| Sente as mover | -0.004 | -0.022, +0.017 | 0.010 | -0.30 |
+| Gote as mover | -0.006 | -0.026, +0.010 | 0.009 | +0.15 |
+| Both sides, plies 100 to 299 | -0.001 | -0.004, +0.001 | 0.001 | -0.16 |
+| Both sides, plies 20 to 99, all searched plies (not the level ones alone) | -0.018 | -0.022, -0.010 | 0.003 | -0.08 |
+
+The six iterations with the most episodes by repetition and the six with the fewest:
+
+| Iteration | By repetition | Mover, both sides (plies 20 to 99, level) | Sente | Gote | Both sides, plies 100 to 299 | Mean of the episodes that end by repetition | of the others |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 111 | 43.1 % | -0.009 | -0.022 | +0.004 | -0.002 | -0.010 | -0.006 |
+| 126 | 33.7 % | -0.005 | -0.018 | +0.007 | +0.000 | -0.004 | -0.004 |
+| 112 | 26.5 % | -0.005 | -0.003 | -0.008 | -0.001 | -0.004 | -0.003 |
+| 129 | 22.5 % | -0.004 | -0.012 | +0.004 | -0.003 | -0.003 | -0.001 |
+| 114 | 22.5 % | -0.008 | -0.006 | -0.011 | -0.004 | -0.012 | -0.003 |
+| 123 | 21.2 % | -0.006 | +0.005 | -0.017 | -0.001 | -0.002 | -0.004 |
+| 117 | 5.0 % | -0.003 | +0.015 | -0.022 | -0.001 | -0.002 | -0.001 |
+| 116 | 4.6 % | -0.007 | -0.006 | -0.008 | -0.002 | -0.009 | -0.004 |
+| 103 | 4.5 % | -0.006 | -0.005 | -0.007 | -0.002 | +0.004 | -0.005 |
+| 102 | 2.5 % | -0.006 | -0.003 | -0.008 | -0.002 | +0.004 | -0.004 |
+| 121 | 2.4 % | -0.004 | -0.003 | -0.005 | +0.001 | +0.001 | -0.003 |
+| 101 | 1.3 % | -0.002 | -0.006 | +0.003 | -0.002 | +0.011 | +0.001 |
+
+**The answer to your question is no, or so little that it does not matter for c.**
+
+- The mover is under zero on average in level positions, in every iteration but one, but
+  by 0.005: the zero point lies between -0.009 and +0.001 in all 32 iterations, and at
+  plies 100 to 299 between -0.004 and +0.001. It does not drift.
+- What moves with the iteration is which side the network prefers: Sente as mover between
+  -0.022 and +0.017, Gote between -0.026 and +0.010, the one against the other
+  (correlation -0.92). That is a lean to one side and not a zero point: both sides do
+  not think themselves behind together.
+- The share by repetition follows the zero point weakly, in the direction you supposed
+  (correlation -0.36 over 32 iterations, about two standard errors; without iteration
+  111, which has the lowest zero and the most repetitions, -0.22). The whole range of the
+  zero point is 0.01. Iterations 116 (4.6 %) and 114 (22.5 %) have the same -0.007 and
+  -0.008.
+- Within an iteration, the episodes that end by repetition are not ones in which the
+  mover was valued lower before (-0.002 in the mean against the others; the episodes
+  differ among themselves by 0.015).
+
+So a drift is not what c has to exceed: 0.1 is ten times the largest zero point seen. What
+c has to exceed is what the side that completes thinks of its own position at that moment:
+in the match test seven of thirteen completed at -0.04 to -0.13 (28.4), and the test of
+30.4 gives it for self-play. I do not know what makes one iteration's network take the
+draw six times as often as the next one's; this look only says it is not the level of the
+value in the first hundred plies.
