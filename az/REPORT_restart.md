@@ -4941,3 +4941,140 @@ in the match test seven of thirteen completed at -0.04 to -0.13 (28.4), and the 
 30.4 gives it for self-play. I do not know what makes one iteration's network take the
 draw six times as often as the next one's; this look only says it is not the level of the
 value in the first hundred plies.
+
+## 31. After the draw test: the opening in the run, the rule for B2 taken out, the undoing moves that are one side's alone
+
+Your answer to 30.4: the cost of a draw stays out and c = 0.2 is not settled further; arm A
+stays in. This section holds the three things you asked for. All of it is from the records
+(`az/python/undo_look.py`, no GPU; files in `RUN/probe/undo`).
+
+### 31.1 The opening acts in the run from iteration 136
+
+- **The schedule is taken.** `selfplay.json` of iterations 136, 137 and 138 holds
+  `"opening": {"gumbel": 1.0, "plies": 20}` (135: none), and the program of self-play runs
+  with `--open-gumbel 1.0 --open-gumbel-plies 20` (read from the process of iteration 138).
+- **The plies are marked.** In 136, 137 and 138 every episode from the initial position
+  (418, 389, 371) has the header's mark and exactly 20 plies marked as opening plies; no
+  episode from an M or E start has either (2623, 2673 and the rest of 138). In 135: none.
+
+Each iteration, episodes from the initial position (O and full):
+
+| Iteration | Different positions at ply 20 | By repetition, O | By repetition, full | Plies that undo | one side's alone | back into a position seen |
+| --- | --- | --- | --- | --- | --- | --- |
+| 132 | 75 of 410 | 25 of 263, 9.5 % | 17 of 147, 11.6 % | 3.79 % | 6957, 3.19 % | 1313, 0.60 % |
+| 133 | 54 of 382 | 33 of 254, 13.0 % | 13 of 128, 10.2 % | 4.91 % | 7473, 4.13 % | 1397, 0.77 % |
+| 134 | 77 of 412 | 14 of 255, 5.5 % | 7 of 157, 4.5 % | 5.24 % | 9183, 4.26 % | 2095, 0.97 % |
+| 135 | 76 of 385 | 37 of 241, 15.4 % | 15 of 144, 10.4 % | 4.55 % | 7068, 3.77 % | 1454, 0.78 % |
+| **136** | 418 of 418 | 12 of 273, 4.4 % | 11 of 145, 7.6 % | 4.54 % | 8120, 3.83 % | 1518, 0.72 % |
+| **137** | 389 of 389 | 21 of 243, 8.6 % | 9 of 146, 6.2 % | 4.62 % | 8434, 3.88 % | 1602, 0.74 % |
+| **138** | 371 of 371 | 17 of 250, 6.8 % | 8 of 121, 6.6 % | 5.29 % | 8734, 4.33 % | 1939, 0.96 % |
+
+- **The opening does what it was built for:** no two episodes are in the same position at
+  ply 20.
+- **The repetitions are fewer, but not at the test's 4 %.** O and full together: 6.6 % in
+  136 to 138 (78 of 1178), against 10.1 % in 133 to 135 (119 of 1179) and 13.0 % in 129 to
+  132. The test of 30.4 had 4.0 % ± 1.0 with the network of 132; the run is above that,
+  and single iterations move by several points (O: 4.4 %, 8.6 %, 6.8 %).
+- **The undoing moves are not changed by the opening** (4.5 % to 5.3 % of the plies, as
+  before), and the division is the same: about five in six are one side's alone.
+
+The command for the following iterations:
+`.venv/bin/python az/python/undo_look.py read --run az/data/run1 --iterations 139 ...`, then `show`.
+
+### 31.2 The rule for B2 is out of the run
+
+`to_b2` and its call are removed from `az/python/days.py` (commit 4137457). The run was
+stopped after iteration 138 and started again without the rule at 23:41 with iteration 139
+(a line in the run's log). The rule could not have fired before: the O share was 4.4 %,
+8.6 % and 6.8 % in 136 to 138. The mix is B1.5 and stays so until the checkpoint after 148.
+
+One thing to know: after that checkpoint the run goes on by itself into iteration 149 if
+the match is at 45 % or more. My proposal for the mix will be with the checkpoint's report;
+if you want the run to wait there for your decision, say so and I stop it after the
+checkpoint.
+
+### 31.3 The undoing moves that are one side's alone: are they paid for
+
+**Their share from iteration 69.** All episodes of the iteration; share of the plies.
+
+| Iteration | Plies that undo | one side's alone | back into a position seen |
+| --- | --- | --- | --- |
+| 69 | 0.53 % | 0.52 % | 0.01 % |
+| 77 | 0.91 % | 0.86 % | 0.05 % |
+| 85 | 1.36 % | 1.24 % | 0.12 % |
+| 93 | 1.64 % | 1.54 % | 0.10 % |
+| 101 | 2.18 % | 2.00 % | 0.18 % |
+| 109 | 2.77 % | 2.39 % | 0.38 % |
+| 117 | 3.20 % | 2.83 % | 0.37 % |
+| 125 | 3.98 % | 3.54 % | 0.44 % |
+| 133 | 4.39 % | 3.77 % | 0.62 % |
+| 138 | 4.79 % | 4.07 % | 0.72 % |
+
+It has risen in every step, ninefold in 69 iterations, and it has not stopped rising. Where
+they are, iterations 129 to 135, among the quiet searched plies (no capture, no promotion):
+
+- by the mover's value: 6.8 % to 7.9 % where the mover is under -0.1, 2.9 % to 4.0 % where
+  it is above zero: the side behind undoes twice as often as the side ahead;
+- by the ply of the game: 8.1 %, 8.9 %, 7.3 %, 6.5 % in the first four hundreds, 4.2 % after
+  ply 400; in level positions from the initial position 9.4 % in plies 100 to 299;
+- full searches 4.1 %, fast searches 4.4 %: it is not the small search that does it.
+
+**Does the side that loses undo more?** Episodes with a winner, the plies before either
+side's value first passes 0.3 (at least 20 such plies; median 41 to 56), undoing moves
+that are one side's alone as a share of the side's plies:
+
+| Iterations | Episodes | Loser | Winner | Loser less winner, by episode |
+| --- | --- | --- | --- | --- |
+| 69 to 101 (five) | 1310 | 1.51 % | 1.27 % | +0.23 ± 0.12 points |
+| 109, 117, 125 | 1373 | 3.85 % | 3.33 % | +0.62 ± 0.18 |
+| 129 to 135 | 3001 | 3.39 % | 3.50 % | -0.33 ± 0.13 |
+| 136 to 138 | 1069 | 4.87 % | 4.26 % | +0.21 ± 0.24 |
+| 129 to 135, from the initial position only | 1994 | 2.66 % | 2.94 % | -0.67 ± 0.12 |
+| 136 to 138, from the initial position only | 685 | 3.54 % | 3.44 % | -0.26 ± 0.22 |
+
+No. The sign changes from one group to the next, and in the largest group the winner
+undoes more. While the game is level, undoing does not tell who will lose.
+
+**The value 16 plies later.** The mover's value 16 plies after the move less its value
+there (after the end the result, as in 30.3), for the undoing moves that are one side's
+alone, less the same for the other quiet moves in the same cell. A cell is the value there
+(ten bands), the hundred of the game's ply and the start of the episode (initial position,
+M, E). Standard errors over the episodes.
+
+| Iterations | Plies | Change after undoing | After other quiet moves, same cells | Less |
+| --- | --- | --- | --- | --- |
+| 69 to 101 (five) | 60,348 | -0.0048 | +0.0025 | -0.0072 ± 0.0006 |
+| 109, 117, 125 | 85,452 | -0.0067 | +0.0034 | -0.0101 ± 0.0006 |
+| 129 to 135 | 251,966 | -0.0063 | +0.0034 | -0.0097 ± 0.0003 |
+| 136 to 138 | 119,671 | -0.0073 | +0.0031 | -0.0103 ± 0.0005 |
+
+- It is negative in every band of the value (129 to 135: -0.006 under -0.5, -0.008 to
+  -0.014 between -0.5 and +0.1, -0.020 to -0.022 between +0.1 and +0.5, -0.009 above), in
+  every part of the game (-0.013 to -0.019 before ply 400, -0.007 after) and for every
+  start (initial position -0.013, M -0.014, E -0.004).
+- The undoing moves that lead back into a position seen are the same: -0.008 ± 0.0006 in
+  129 to 135, -0.010 ± 0.0008 in 136 to 138.
+- This is a comparison and not a test. An undoing move may mark a position in which the
+  mover has nothing better (the piece is driven back), and then the hundredth is the
+  position's and not the move's.
+
+**So: they are paid for, with a hundredth of the value each, and no more than that shows.**
+The price has been the same since iteration 69, when they were half a percent of the
+plies; what has grown is their number, not their price. With one ply in 25 that is 0.0004
+of value a ply, and it does not decide who wins while the game is level.
+
+**My view on a remedy: none now.**
+
+- A cost in the search is the tool at hand, and 30.4 shows what such a cost buys: it is
+  obeyed, and the side stays where it is by another move. An undoing move that is one
+  side's alone has many substitutes (move the piece on, move another and back), so I would
+  expect the same here, more so.
+- The moves are most frequent where the mover is behind and has no way forward. That is
+  the same picture as the repetitions: the side behind waits. If there is a cause to act
+  on, it is there (what the value and the policy learn of positions a little under zero),
+  and not at the undoing move itself.
+- What I would do is keep the number in view: the share has risen for 69 iterations
+  without a pause. I will give it with each iteration's numbers (31.1) and at the
+  checkpoint after 148. If it passes, say, one ply in ten, or the price per move grows,
+  that would be the time to look again, and then first at what the side behind does with
+  its other moves.
