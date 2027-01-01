@@ -188,7 +188,6 @@ def after(run, st, name):
         fired = [k for k, v in report_of(run, i)["tripwires"].items() if v["fired"]]
         if fired:
             return "tripwire %s fired in iteration %d" % (", ".join(fired), i)
-        to_b2(run, i)
     if name.startswith("checkpoint "):
         import checkpoint
         # the leads lost count over this checkpoint and the one before it (st["checkpoint"]: the decision that moves it comes after)
@@ -203,28 +202,9 @@ def after(run, st, name):
     return None
 
 
-# The mix goes to B2 (O 20, M 40, E 30, full 10) from the first iteration after B2_IN_A_ROW iterations in a row with
-# fewer than B2_BELOW of the O episodes ended by repetition (decided on 2026-12-31; az/REPORT_restart.md, 27.4 and 28).
-B2_BELOW, B2_IN_A_ROW = 0.03, 4
-
-
-def to_b2(run, i):
-    """After iteration i: writes B2 into the schedule from iteration i + 1 if the rule says so. Returns whether it did."""
-    import loop
-    if loop.mix_name(loop.config(run), run, SERIES, i + 1) != "B1.5":
-        return False
-    shares = []
-    for k in range(i - B2_IN_A_ROW + 1, i + 1):
-        r = report_of(run, k) if k >= 1 else None
-        o = (r or {}).get("episodes", {}).get("O")
-        if not o or not o.get("episodes"):
-            return False
-        shares.append(o.get("repetition", 0.0))
-    if max(shares) >= B2_BELOW or not set_schedule(run, "mix", i + 1, "B2"):
-        return False
-    say(run, "decision: the mix is B2 from iteration %d (O episodes ended by repetition in iterations %d to %d: %s; under %.0f %% in %d in a row)" % (
-        i + 1, i - B2_IN_A_ROW + 1, i, ", ".join("%.1f %%" % (100 * s) for s in shares), 100 * B2_BELOW, B2_IN_A_ROW))
-    return True
+# The rule that took the mix to B2 inside a period (O episodes ended by repetition under 3 % in four iterations in a
+# row; az/REPORT_restart.md, 27.4 and 28) is taken out (2026-12-31; 31.2): with the share near 4 % it would be met or
+# missed by chance, and a change of the mix comes at a checkpoint, not inside a period.
 
 
 def decide(run, st):
