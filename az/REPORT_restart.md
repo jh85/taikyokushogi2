@@ -5078,3 +5078,25 @@ of value a ply, and it does not decide who wins while the game is level.
   checkpoint after 148. If it passes, say, one ply in ten, or the price per move grows,
   that would be the time to look again, and then first at what the side behind does with
   its other moves.
+
+## 32. For the checkpoint after 148
+
+Decided on 1 January: the run does not stop at the checkpoint; at 45 % or more it goes on
+into 149 on B1.5, and my proposal for the mix comes with the checkpoint's report. No
+remedy for the undoing moves; their share and price are given with each checkpoint (mark:
+one ply in ten, or a price that grows).
+
+The page of a checkpoint (`az/python/checkpoint.py`) now says, with the matches:
+
+- **whether both sides search with repetition in the tree.** From the checkpoint after 148
+  they do: arm A, on both sides of the match against the previous checkpoint's network,
+  as in self-play since 133. The baseline does not search. The checkpoints up to 132 were
+  played without it on either side.
+- **the games by repetition**, one line each: the plies, who completed the fourth
+  occurrence, its search value at that ply, the mean of its last 20 searches and of the
+  other side's (the numbers of 28.4).
+
+For the comparison, the same from the records of the checkpoint after 132 (iteration 132
+against 116, no arm on either side): 16 of 100 games by repetition; the network of the
+checkpoint completes 11, the other side 5; 15 of the 16 are completed at a value under
+zero, 8 at -0.2 or lower, 7 between -0.11 and zero.

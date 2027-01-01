@@ -264,6 +264,13 @@ def run_main(a):
                                                          "; ".join("%s %+.1f ± %.1f" % (name, 100 * c["first"]["won_taken_less_not"][0], 100 * c["first"]["won_taken_less_not"][1])
                                                                    for name, c in x.items() if "won_taken_less_not" in c["first"])))
 
+    if "by_repetition" not in result:
+        try:
+            result["by_repetition"] = {n: by_repetition(os.path.join(out, n)) for n in matches if n != "baseline"}
+            save()
+        except Exception as e:                                  # a look at the records: it does not stop a checkpoint
+            loop.say(run, "checkpoint %s %d: the games by repetition could not be read (%s)" % (a.series, a.iteration, e))
+
     # ---- 6. the report
     path = write_report(run, a.series, a.iteration)
     loop.say(run, "checkpoint %s %d: report in %s" % (a.series, a.iteration, path))
@@ -274,6 +281,28 @@ def run_main(a):
         loop.say(run, "checkpoint %s %d: %s" % (a.series, a.iteration, reason))
         return 3
     return 0
+
+
+def by_repetition(prefix):
+    """The games of a match (record files PREFIX-*.tkg) that end by repetition: who completes the fourth
+    occurrence (agent 0 is the network of the checkpoint), at which value of its search at that ply, and the
+    mean of each side's own last 20 searches, each for itself (az/REPORT_restart.md, 28.4)."""
+    import numpy as np
+    from tkaz import records
+    games, out = 0, []
+    for path in sorted(glob.glob(prefix + "-*.tkg")):
+        for g in records.read_games(path):
+            games += 1
+            h, n = g.header, g.moves
+            if records.END_NAMES[int(h["end"])] != "repetition" or n < 4:
+                continue
+            sente_moves = ((n - 1) % 2 == 0) == (g.start_sfen.split()[1] == "b")
+            sa = int(h["sente_agent"])
+            p = g.plies[:n]
+            v = p["mix"][:, 0].astype(float) - p["mix"][:, 2].astype(float)
+            out.append({"job": int(h["job"]), "plies": n, "completed_by": sa if sente_moves else 1 - sa, "value_at_the_ply": float(v[n - 1]),
+                        "completer_value": float(np.mean(v[n - 1::-2][:20])), "other_value": float(np.mean(v[n - 2::-2][:20]))})
+    return {"games": games, "list": sorted(out, key=lambda m: m["plies"])}
 
 
 def leads_lost_together(result, before=None):
@@ -423,6 +452,36 @@ def write_report(run, series, iteration, folder=None):
     if s["standard_error"] > 0:
         add("Against the network of iteration %d the score is %.1f %% ± %.1f: %.1f standard errors %s an even score." % (
             prev, 100 * s["score"], 100 * s["standard_error"], abs(s["score"] - 0.5) / s["standard_error"], "above" if s["score"] >= 0.5 else "below"))
+    if "repetition" in r:
+        add("")
+        add("**Repetition in the tree.** %s" % (
+            "Both sides of every match search with %s (`REPORT_restart.md`, section 28), as self-play does from the iteration the schedule names; "
+            "the baseline does not search. The checkpoints up to iteration 132 were played without it on either side." % (
+                {1: "arm A, the claim of a fourth occurrence", 2: "arm B, a position that has occurred before counts as its fourth occurrence"}[r["repetition"]])
+            if r["repetition"] else "Neither side of the matches searches with repetition in the tree."))
+    else:
+        add("")
+        add("**Repetition in the tree.** Neither side of the matches searches with it (the checkpoint is from before it was built).")
+    for n in ("previous", "stage_a"):
+        br = (r.get("by_repetition") or {}).get(n)
+        if not br:
+            continue
+        rows = br["list"]
+        mine = [m for m in rows if m["completed_by"] == 0]
+        add("")
+        add("**Games by repetition against %s:** %d of %d; the network of the checkpoint completes %d of them, the other side %d. "
+            "The value is the completing side's own search, for itself: at the ply that completes the fourth occurrence, and the mean of its last 20 searches; "
+            "the other side's is the mean of its last 20, for itself." % (names[n], len(rows), br["games"], len(mine), len(rows) - len(mine)))
+        if rows:
+            add("")
+            add("| Game | Plies | Completed by | Its value at that ply | Its last 20 searches | The other side's last 20 |")
+            add("| --- | --- | --- | --- | --- | --- |")
+            for m in rows:
+                add("| %d | %d | %s | %+.2f | %+.2f | %+.2f |" % (m["job"], m["plies"], "the network of the checkpoint" if m["completed_by"] == 0 else "the other side",
+                                                                m["value_at_the_ply"], m["completer_value"], m["other_value"]))
+            under = [m for m in rows if m["value_at_the_ply"] < 0]
+            add("")
+            add("Completed at a value under zero: %d of %d; at -0.2 or lower: %d." % (len(under), len(rows), sum(1 for m in rows if m["value_at_the_ply"] <= -0.2)))
     if "where" in r:
         add("")
         add("## Where the games are won")
@@ -576,10 +635,6 @@ def write_report(run, series, iteration, folder=None):
                 "whether it holds or not. Of %d games %d have one: the side ahead wins %d, **loses %d** (%s), %d have no winner. Without the bonus it was 1 of 150, 1 of 164 and 2 of 151.%s" % (
                     prev, ll["games"], ll["leads"], ll["won"], ll["lost"], pct(ll["rate"], 1), ll["no_winner"],
                     " The guard on matches played with the bonus stops the run above %s of the first leads of the last two checkpoints together, with at least %d of them (since 2026-12-31; until then of one match)." % (pct(LEADS_LOST), LEADS_LEAST) if r.get("near") else ""))
-            if r.get("repetition"):
-                add("")
-                add("The matches of this checkpoint are played with repetition in the tree on both sides (`REPORT_restart.md`, section 28): %s." % (
-                    {1: "arm A, the claim of a fourth occurrence", 2: "arm B, a position that has occurred before counts as its fourth occurrence"}[r["repetition"]]))
         if any(rep.get("leads") for rep in near_reports):
             add("")
             add("**Leads in self-play.** A lead: the first searched position of an episode valued at 0.9 or more for a side. T9 stops the run when, with the bonus, more than %s of the "
