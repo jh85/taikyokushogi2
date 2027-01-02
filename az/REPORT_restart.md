@@ -5100,3 +5100,99 @@ For the comparison, the same from the records of the checkpoint after 132 (itera
 against 116, no arm on either side): 16 of 100 games by repetition; the network of the
 checkpoint completes 11, the other side 5; 15 of the 16 are completed at a value under
 zero, 8 at -0.2 or lower, 7 between -0.11 and zero.
+
+## 33. The checkpoint after 148, the numbers of 136 to 148 and my proposal for the mix
+
+The checkpoint ran on 2 January, 03:39 to 08:32; its page is `az/checkpoints/iter2_0148.md`.
+No guard fired, and the run went on into iteration 149 on B1.5 at 08:32, as decided.
+
+### 33.1 The match
+
+| | After 132 (against 116) | After 148 (against 132) |
+| --- | --- | --- |
+| Repetition in the tree | neither side | arm A on both sides |
+| Score | – | **75.0 % ± 3.8** (66 won, 18 without a winner, 16 lost) |
+| Games by repetition | 16 of 100 | **4 of 100** |
+| completed by the checkpoint's network, by the other | 11, 5 | 3, 1 |
+| completed at a value under zero; at -0.2 or lower | 15; 8 | 2; 0 |
+| At the move limit | 7 | 14 |
+| First leads: won, lost, no winner | 52, 2, 4 of 58 | 66, **0**, 8 of 74 |
+| Against the baseline | – | 50 of 50 |
+
+- The score is 6.6 standard errors above even: the period with its two changes (arm A at
+  133, the opening at 136) did not cost strength.
+- The four games by repetition are all completed within 0.02 of zero (-0.01, +0.00, -0.00,
+  +0.02): none is a side behind taking the draw. In the match the match's openings are
+  used, not N20.
+- No lead was lost. Fourteen games are at the move limit, five of them led at 0.9 or more
+  at the end.
+- Finishing: condition (2') holds on both sets (+21.8 ± 2.1 and +14.0 ± 2.2 points against
+  the baseline). The weight of the policy target stays 0.5.
+
+### 33.2 Iterations 136 to 148: the opening, the repetitions, the undoing moves
+
+Episodes from the initial position (O and full). All thirteen iterations have every
+episode in a different position at ply 20 but one pair in 146 (365 of 366).
+
+| Iteration | By repetition, O | By repetition, full | Together | Plies that undo | one side's alone | back into a position seen |
+| --- | --- | --- | --- | --- | --- | --- |
+| 136 | 4.4 % | 7.6 % | 5.5 % | 4.54 % | 8120, 3.83 % | 1518, 0.72 % |
+| 137 | 8.6 % | 6.2 % | 7.7 % | 4.62 % | 8434, 3.88 % | 1602, 0.74 % |
+| 138 | 6.8 % | 6.6 % | 6.7 % | 5.29 % | 8734, 4.33 % | 1939, 0.96 % |
+| 139 | 4.3 % | 4.7 % | 4.4 % | 5.11 % | 7488, 4.05 % | 1970, 1.07 % |
+| 140 | 7.2 % | 9.4 % | 8.1 % | 6.43 % | 9489, 5.01 % | 2676, 1.41 % |
+| 141 | 10.7 % | 9.3 % | 10.1 % | 6.22 % | 9850, 4.84 % | 2802, 1.38 % |
+| 142 | 8.1 % | 15.0 % | 10.8 % | 5.94 % | 10722, 4.59 % | 3146, 1.35 % |
+| 143 | 5.0 % | 9.4 % | 6.5 % | 5.96 % | 8229, 4.75 % | 2086, 1.21 % |
+| 144 | 7.8 % | 6.0 % | 7.0 % | 5.93 % | 10602, 4.67 % | 2860, 1.26 % |
+| 145 | 6.8 % | 7.7 % | 7.1 % | 5.99 % | 9204, 4.65 % | 2658, 1.34 % |
+| 146 | 7.5 % | 8.7 % | 7.9 % | 5.80 % | 9372, 4.61 % | 2419, 1.19 % |
+| 147 | 10.2 % | 10.8 % | 10.4 % | 6.31 % | 9343, 4.80 % | 2958, 1.52 % |
+| 148 | 12.2 % | 17.6 % | 14.1 % | 6.99 % | 9868, 5.09 % | 3683, 1.90 % |
+
+- **The repetitions are fewer than before the opening, but they are coming back.** 136 to
+  148 together: 406 of 4952, 8.2 % (129 to 135: about 12 %). The last two iterations are
+  at 10.4 % and 14.1 %, as high as before. The opening took away the episodes that
+  repeated one line; it did not take away the reason to repeat.
+- **The undoing moves, all episodes of the iteration:** 4.8 % of the plies at 138, 6.2 %
+  at 148 (one side's alone 4.1 % to 4.8 %, back into a position seen 0.7 % to 1.5 %). That
+  is 0.14 points an iteration, twice the pace of 69 to 138. Against the mark of one ply in
+  ten: at this pace in about 27 iterations.
+- **Their price has not grown:** -0.0093 ± 0.0002 in 136 to 148 (129 to 135: -0.0097),
+  and -0.0089 ± 0.0003 for those that lead back. The side that loses does not undo more
+  (by episode -0.07 ± 0.12 points).
+
+### 33.3 The numbers for the mix
+
+Means of the iterations; the first line is 27.4's last.
+
+| Iterations | O: with a winner | by repetition | cut | plies | M: with a winner | by repetition | plies | E: with a winner | plies | Full: plies | by repetition |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 117 to 132 | 60 % | 13.1 % | 27 % | 374 | 70 % | 6.6 % | 312 | 83 % | 281 | 597 | 13.6 % |
+| 133 to 135 | 55 % | 11.3 % | 34 % | 391 | 70 % | 4.9 % | 316 | 82 % | 287 | 673 | 8.3 % |
+| 136 to 148 | **48 %** | 7.7 % | **44 %** | 418 | 67 % | 5.5 % | 319 | 80 % | 305 | 726 | 9.2 % |
+
+The games have become longer: a full game is 726 plies and no longer 597, and an O
+episode is now cut at its horizon of 512 plies in 44 % of the cases (27 % before). Fewer
+than half of the O episodes end with a winner.
+
+### 33.4 My proposal: the mix stays B1.5 for the period from 149
+
+- **The reason I gave for B2 has become weaker, not stronger.** In 27.4 I proposed B2
+  because most O and M episodes ended with a winner (60 % and 70 %). Now it is 48 % of the
+  O episodes. B2 would double the episodes of the kind that is cut most and whose value
+  target is then the search's own value.
+- **The condition I set is not met.** B2 was to wait until the repetitions were dealt
+  with. They are at 8 % over the period and at 14 % in the last iteration.
+- **The run gains at B1.5:** 75 % against the checkpoint before, no lead lost, the
+  endings hold.
+- **A change now could not be read.** The period 133 to 148 has two changes; the next
+  would be the first at one setting from start to end. After it the match, the share by
+  repetition and the undoing moves can be set against this checkpoint's without a change
+  in between.
+
+So: B1.5 from 149 to 164, nothing else changed. What I would look at with the checkpoint
+after 164, before any proposal: whether the O episodes go on getting longer and being cut
+(that touches your thought of 1 January: a cut episode ends in the search's own value, so
+a side a little behind has no reason to act), and whether the share by repetition stays
+near 14 %.
